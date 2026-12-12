@@ -192,8 +192,9 @@ Cloudflare Tunnel e mídia no R2. O TLS termina na Cloudflare e o CT não abre
 
 - [Aplicativo Android](https://github.com/ferforastieri/siao/releases/latest/download/app-release.apk)
 - [Repositório](https://github.com/ferforastieri/siao)
-- Site e aplicativo web: `siao.fer.tec.br` previsto, aguardando a autorização
-  do túnel e do DNS. O endereço antigo não é mais publicado pelo Cloudflare.
+- Site e aplicativo web: `siao.vira.ia.br` definido, aguardando a autorização
+  da zona, do túnel e do DNS. O endereço antigo não é mais publicado pelo
+  Cloudflare.
 
 ## Licença
 
