@@ -11,11 +11,12 @@ import 'core/query/app_query_provider.dart';
 import 'core/socket/socket_client.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
+import 'core/toast/toast_controller.dart';
+import 'core/toast/toast_overlay.dart';
+import 'core/update/update_checker.dart';
 import 'core/widgets/app_brand.dart';
 import 'core/widgets/app_scroll_behavior.dart';
 import 'core/widgets/skeleton.dart';
-import 'core/toast/toast_controller.dart';
-import 'core/toast/toast_overlay.dart';
 import 'data/family_repository.dart';
 import 'features/shell/presentation/app_router.dart';
 
@@ -39,6 +40,7 @@ Future<void> main() async {
   final location = LocationController(socket, auth);
   final theme = ThemeController();
   final toast = ToastController();
+  final updateChecker = UpdateChecker(toast: toast);
   final queryReset = ValueNotifier(0);
   String? lastUserId;
   String? lastPreferencesUserId;
@@ -57,6 +59,7 @@ Future<void> main() async {
   ));
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(updateChecker.check());
     Future<void>(() async {
       await notifications.requestStartupPermissions();
       await location.requestStartupPermissions();
@@ -120,7 +123,6 @@ Future<void> main() async {
   }).catchError((_) {});
 }
 
-
 class MyFamilyApp extends StatelessWidget {
   const MyFamilyApp({
     super.key,
@@ -169,32 +171,31 @@ class MyFamilyApp extends StatelessWidget {
         return AppBrandScope(
           auth: auth,
           child: MaterialApp.router(
-          title: 'Sião',
-          debugShowCheckedModeBanner: false,
-          scrollBehavior: const AppScrollBehavior(),
-          theme: buildAppTheme(
-            color: theme.color,
-            mode: theme.mode,
-            font: theme.font,
-            primary: theme.primary,
-          ),
-          routerConfig:
-              buildRouter(
-                auth,
-                notifications,
-                chat,
-                theme,
-                toast,
-                repository,
-                location,
+            title: 'Sião',
+            debugShowCheckedModeBanner: false,
+            scrollBehavior: const AppScrollBehavior(),
+            theme: buildAppTheme(
+              color: theme.color,
+              mode: theme.mode,
+              font: theme.font,
+              primary: theme.primary,
+            ),
+            routerConfig: buildRouter(
+              auth,
+              notifications,
+              chat,
+              theme,
+              toast,
+              repository,
+              location,
+            ),
+            builder: (context, child) => _AppTextScale(
+              child: ToastOverlay(
+                controller: toast,
+                child: _SystemSafeArea(child: child ?? const SizedBox.shrink()),
               ),
-          builder: (context, child) => _AppTextScale(
-            child: ToastOverlay(
-              controller: toast,
-              child: _SystemSafeArea(child: child ?? const SizedBox.shrink()),
             ),
           ),
-        ),
         );
       },
     );

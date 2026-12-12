@@ -100,6 +100,25 @@ class _ToastCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (toast.actionLabel != null && toast.onAction != null) ...[
+                  const SizedBox(width: 4),
+                  TextButton(
+                    onPressed: () {
+                      toast.onAction!.call();
+                      controller.clear();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: color,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(44, 36),
+                      textStyle: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    child: Text(toast.actionLabel!),
+                  ),
+                ],
               ],
             ),
           ),

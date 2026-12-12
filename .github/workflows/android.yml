@@ -55,7 +55,9 @@ jobs:
         env:
           GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
         run: |
-          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Última versão" --notes "APK mais recente do Sião."
+          VERSION="$(awk '/^version:/{print $2}' frontend/app/pubspec.yaml | cut -d+ -f1)"
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Sião $VERSION" --notes "APK mais recente do Sião."
+          gh release edit latest --title "Sião $VERSION"
           gh release upload latest frontend/app/build/app/outputs/flutter-apk/app-release.apk --clobber
           gh release edit latest --latest
       - name: Attach APK to release
