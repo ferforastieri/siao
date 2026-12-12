@@ -20,7 +20,8 @@ R2 é apenas o bucket privado `siao-media` para a mídia.
 - O app continua Flutter e o site continua Jaspr. Se o Fernando mudar uma das
   duas plataformas, a documentação será ajustada.
 - A infraestrutura do CT 135 está preparada, mas o primeiro deploy da stack
-  nova ainda não foi executado. Falta o workflow na `main`. O domínio
+  nova ainda não foi executado. O workflow de deploy já está versionado; o
+  primeiro disparo depende do merge na `main`. O domínio
   `siao.vira.ia.br` já está publicado pelo Worker `siao-proxy`, que encaminha
   para o hostname de origem `siao-origin.fer.tec.br` e para o túnel `siao`; a
   validação da origem no CT 135 e do WSS está em andamento. Ver
@@ -176,7 +177,9 @@ Cloudflare Tunnel e mídia no R2. O TLS termina na Cloudflare e o CT não abre
   de origem `siao-origin.fer.tec.br` e ao túnel `siao`; o Caddy interno é
   opcional e fica em `127.0.0.1:8080`.
 - **Deploy** pelo workflow `.gitea/workflows/deploy.yml`, com o Gitea
-  espelhando o GitHub e o `act_runner` no próprio CT.
+  espelhando o GitHub e o `act_runner` no próprio CT. O helper só roda depois
+  de `bun install --frozen-lockfile`, `bun test` e `bun run typecheck` verdes
+  em `server/`.
 - **Backup** pelo `vzdump` diário do CT, com o MongoDB em modo snapshot
   crash-consistent. A mídia fica no R2, fora do `vzdump`. Ainda faltam teste de
   restauração completa e cópia externa do `vzdump`.

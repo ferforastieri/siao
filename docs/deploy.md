@@ -4,7 +4,7 @@ Runbook da stack nova no CT 135 do servidor do Fernando. A infraestrutura foi pr
 
 - Status: infraestrutura preparada, domínio publicado e primeiro deploy pendente. A mídia vai para o Cloudflare R2; o backup do CT é só o `vzdump` do host.
 - Alvo: CT 135 com Bun 1.4.5, Elysia, MongoDB 8.0.40 local e mídia no Cloudflare R2, atrás de um Cloudflare Tunnel dedicado.
-- Fora de escopo: deploy manual, migração de dados, criação do workflow e implementação do R2 nesta entrega de documentação.
+- Fora de escopo: deploy manual, migração de dados e implementação do R2 nesta entrega de documentação.
 
 Referência das decisões: [issue #6](https://github.com/ferforastieri/siao/issues/6) e [issue #7](https://github.com/ferforastieri/siao/issues/7).
 
@@ -51,7 +51,7 @@ O desenho atual não tem Caddy instalado. Se os estáticos forem separados da AP
 | Ingress | `cloudflared-siao` 2026.12.0, túnel dedicado `siao`, sem portas públicas; domínio `siao.vira.ia.br` publicado pelo Worker `siao-proxy` até o hostname de origem `siao-origin.fer.tec.br` |
 | Caddy | não instalado; se entrar, fica interno em `127.0.0.1:8080` e sem TLS próprio |
 | Runner | `act_runner` v0.2.13, nome `siao-ct135`, label `siao:host` (label `siao` em modo host), online |
-| Workflow | `.gitea/workflows/deploy.yml` com `runs-on: siao`, checkout em `/opt/siao/app`, `bun install`/`bun test` em `/opt/siao/app/server`, `sudo siao-deploy` e validação de `/health` |
+| Workflow | `.gitea/workflows/deploy.yml` com `runs-on: siao`, checkout em `/opt/siao/app`, `bun install --frozen-lockfile`/`bun test`/`bun run typecheck` em `/opt/siao/app/server`, `sudo siao-deploy` e validação de `/health` |
 | Gitea | CT 134 espelha o GitHub a cada 1 min; o sync foi testado e o Gitea só dispara o deploy |
 | Releases | `/opt/siao/releases/<data>-<sha>`, symlink `current`, 3 releases guardadas e rollback automático |
 | Mídia | Cloudflare R2, bucket `siao-media`, privado, endpoint S3 `https://3511b03a1384eea0ca5e69de8d026bf5.r2.cloudflarestorage.com`; upload e download por URL pré-assinada, sem domínio público |
@@ -485,10 +485,14 @@ O código e os PRs continuam no GitHub. O Gitea do CT 134 mantém um espelho de 
 
 O `act_runner` v0.2.13 está registrado no CT 135 como `siao-ct135`, com label `siao:host` (label `siao`, modo host), online. O workflow roda como o usuário `siao` e usa `sudo` apenas no helper.
 
-Workflow `.gitea/workflows/deploy.yml` na `main`:
+Workflow `.gitea/workflows/deploy.yml` na `main` (o arquivo é a fonte da verdade; o bloco abaixo é a cópia de referência):
 
 ```yaml
+# Deploy da API no CT 135. O Gitea espelha a main do GitHub e o act_runner
+# roda no proprio CT; o checkout persistente fica em /opt/siao/app e o helper
+# cria a release a partir dele. Nenhum segredo e usado no workflow.
 name: deploy
+
 on:
   push:
     branches: [main]
@@ -498,25 +502,40 @@ jobs:
   deploy:
     runs-on: siao
     steps:
-      - name: Checkout
+      - name: Update checkout
+        working-directory: /opt/siao/app
         run: |
-          cd /opt/siao/app
-          git fetch origin main
+          set -eu
+          git fetch --prune origin
           git reset --hard origin/main
+          git log -1 --format='deploying %H %s'
 
-      - name: Install
+      - name: Install dependencies
         working-directory: /opt/siao/app/server
-        run: bun install --frozen-lockfile
+        run: |
+          set -eu
+          bun --version
+          bun install --frozen-lockfile
 
       - name: Test
         working-directory: /opt/siao/app/server
-        run: bun test
+        run: |
+          set -eu
+          bun test
 
-      - name: Deploy
+      - name: Typecheck
+        working-directory: /opt/siao/app/server
+        run: |
+          set -eu
+          bun run typecheck
+
+      - name: Deploy release
         run: sudo /usr/local/sbin/siao-deploy
 
-      - name: Health
-        run: curl -fsS http://127.0.0.1:3000/health
+      - name: Check health
+        run: |
+          set -eu
+          curl -fsS http://127.0.0.1:3000/health
 ```
 
 Ordem real do deploy:
@@ -528,6 +547,7 @@ merge na main no GitHub
   -> checkout em /opt/siao/app (git fetch + reset --hard origin/main)
   -> bun install --frozen-lockfile em server/
   -> bun test em server/
+  -> bun run typecheck em server/
   -> sudo /usr/local/sbin/siao-deploy
   -> release em /opt/siao/releases/<data>-<sha>
   -> bun run --cwd /opt/siao/releases/<data>-<sha>/server db:indexes
@@ -552,7 +572,7 @@ Regras:
 - Não fazer deploy manual. O caminho é o workflow.
 - Um deploy por vez. O helper usa um lock.
 - Nenhum segredo no repositório, no workflow ou em variável de build do Flutter.
-- O workflow atual cobre a API. O build do app Flutter e do site Jaspr entra quando os estáticos forem integrados ao repositório; não faz parte deste contrato inicial.
+- O workflow atual cobre a API e só chama o helper depois de `bun install --frozen-lockfile`, `bun test` e `bun run typecheck` verdes em `server/`. O build do app Flutter e do site Jaspr entra quando os estáticos forem integrados ao repositório; não faz parte deste contrato inicial.
 - Se o espelho do Gitea atrasar ou falhar, o deploy não começa. Isso é operação do Sérgio, não um motivo para rodar o helper à mão.
 
 ## 12. Release e rollback
@@ -670,7 +690,7 @@ sudo ufw status verbose
 
 ## 16. Checklist de cutover
 
-Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram verificados por mim.
+Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio ou entregues no repositório; não foram verificados em produção.
 
 - [x] CT 135 criado em `192.168.15.39`, 2 vCPU, 2 GB, 40 GB, Ubuntu 24.04.5, sem portas públicas.
 - [x] MongoDB 8.0.40 local, replica set, autenticação e usuário `siao` com `readWrite`.
@@ -682,7 +702,8 @@ Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram v
 - [ ] Cópia externa do `vzdump`.
 - [x] Credenciais R2 no `siao.env` e token `siao-media-rw` testado (list/PUT/GET/DELETE).
 - [ ] CORS do bucket `siao-media` e URLs pré-assinadas de upload/download validadas.
-- [ ] `/health` real e workflow `.gitea/workflows/deploy.yml` na `main`.
+- [x] Workflow `.gitea/workflows/deploy.yml` versionado no repositório.
+- [ ] Primeiro disparo do workflow na `main` e `/health` real do backend validados no CT.
 - [x] Túnel `siao` criado; `cloudflared-siao` ativo e token em `/etc/cloudflared/tunnel.token` com `600`.
 - [x] CNAME proxied de `siao-origin.fer.tec.br` para o túnel `siao`; domínio `siao.vira.ia.br` publicado pelo Worker `siao-proxy`.
 - [ ] Validação da origem no CT 135: `/health` público responde `200` com `mode: "bootstrap"`, mas a origem ainda não foi confirmada.
@@ -703,7 +724,7 @@ Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram v
 
 - Não acessei o CT 135. Os valores de IP, versões, serviço, runner, espelho e backup vêm do levantamento do Sérgio.
 - O primeiro deploy real não foi executado.
-- O `/health` real e o workflow ainda não estão na `main` nesta entrega.
+- O workflow `.gitea/workflows/deploy.yml` está versionado e foi validado por sintaxe e pelos mesmos comandos rodados localmente, mas nunca foi disparado no runner; o primeiro deploy real e o `/health` do backend no CT 135 continuam pendentes.
 - O domínio `siao.vira.ia.br` está publicado pelo Worker `siao-proxy` até `siao-origin.fer.tec.br`. O `/health` público respondeu `200` com `mode: "bootstrap"` em 12/12 às 18:54, mas não confirmei que a resposta vem do processo do CT 135; o WSS público não foi validado.
 - Não inspecionei o código do Worker `siao-proxy` nem o ingress gerenciado no painel da Cloudflare.
 - O `vzdump` foi informado pelo Sérgio: último backup manual do CT 135 em 12/12 às 14:27, 882 MB, `zstd -t` OK. O primeiro depois da mudança para o R2 ainda não foi medido.

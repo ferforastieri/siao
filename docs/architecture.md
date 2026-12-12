@@ -275,7 +275,7 @@ Push:
 - Não há múltiplas regiões, CDN ou replicação de Mongo no primeiro corte.
 - Não há vídeo transcode, miniatura ou antivírus no primeiro corte. O upload valida tipo e tamanho.
 - Não há busca full-text. Fica para uma fase posterior, se o volume justificar.
-- Ainda não há deploy automático: o `act_runner` já está online no CT 135, mas o workflow `.gitea/workflows/deploy.yml` será criado com a API.
+- O deploy automático está definido em `.gitea/workflows/deploy.yml`: o Gitea espelha a `main`, o `act_runner` roda `bun install --frozen-lockfile`, `bun test` e `bun run typecheck` em `server/` e só então chama o `siao-deploy`. O primeiro disparo ainda não foi executado.
 
 ## 15. Pendências que dependem de outras pessoas
 
