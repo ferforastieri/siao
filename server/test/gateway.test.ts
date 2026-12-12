@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { JwtTicketService } from "../src/auth/jwt.ts";
+import type { SessionState } from "../src/auth/types.ts";
 import {
   connect,
   connectReady,
+  FakePrincipalRepository,
   InMemoryTicketStore,
   issueTestToken,
   startHarness,
@@ -13,6 +15,27 @@ import {
   waitForMessage,
   type Harness,
 } from "./helpers.ts";
+
+class DelayedPrincipalRepository extends FakePrincipalRepository {
+  activeChecks = 0;
+  maxActiveChecks = 0;
+
+  constructor(private readonly delayMs: number) {
+    super();
+  }
+
+  override async sessionState(
+    userId: string,
+    tenantId: string,
+    sessionId: string,
+  ): Promise<SessionState> {
+    this.activeChecks += 1;
+    this.maxActiveChecks = Math.max(this.maxActiveChecks, this.activeChecks);
+    await new Promise((resolve) => setTimeout(resolve, this.delayMs));
+    this.activeChecks -= 1;
+    return super.sessionState(userId, tenantId, sessionId);
+  }
+}
 
 async function withHarness(
   run: (harness: Harness) => Promise<void>,
@@ -74,6 +97,15 @@ describe("HTTP e handshake", () => {
       const token = await issueTestToken(harness);
       await expect(
         connect(harness, { token, protocols: ["siao.v2"] }),
+      ).rejects.toThrow();
+    });
+  });
+
+  test("rejeita conexão sem subprotocolo", async () => {
+    await withHarness(async (harness) => {
+      const token = await issueTestToken(harness);
+      await expect(
+        connect(harness, { token, protocols: [] }),
       ).rejects.toThrow();
     });
   });
@@ -315,6 +347,55 @@ describe("WebSocket autenticado", () => {
       {
         config: { WS_MAX_IN_FLIGHT: "1", WS_MAX_QUEUE: "1" },
         actions,
+      },
+    );
+  });
+
+  test("consulta de sessão conta no limite de ações em voo", async () => {
+    const principals = new DelayedPrincipalRepository(15);
+    const total = 30;
+
+    await withHarness(
+      async (harness) => {
+        const token = await issueTestToken(harness);
+        const { ws } = await connectReady(harness, { token });
+        principals.maxActiveChecks = 0;
+
+        const responses = new Promise<void>((resolve, reject) => {
+          let received = 0;
+          const timer = setTimeout(
+            () => reject(new Error("Timeout aguardando 30 respostas.")),
+            5000,
+          );
+          ws.addEventListener("message", (event) => {
+            const message = JSON.parse(String(event.data)) as Record<string, unknown>;
+            if (typeof message.id !== "string") return;
+            received += 1;
+            if (received === total) {
+              clearTimeout(timer);
+              resolve();
+            }
+          });
+        });
+
+        for (let index = 0; index < total; index += 1) {
+          ws.send(
+            JSON.stringify({
+              id: `sess-${index}`,
+              action: "ping",
+              payload: {},
+            }),
+          );
+        }
+
+        await responses;
+        expect(principals.maxActiveChecks).toBeGreaterThan(0);
+        expect(principals.maxActiveChecks).toBeLessThanOrEqual(2);
+        ws.close();
+      },
+      {
+        config: { WS_MAX_IN_FLIGHT: "2", WS_MAX_QUEUE: "32" },
+        principals,
       },
     );
   });

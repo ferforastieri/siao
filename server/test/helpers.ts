@@ -291,7 +291,7 @@ export async function connect(
 
   const ws = new WebSocket(url, {
     headers,
-    ...(options.protocols ? { protocols: options.protocols } : {}),
+    protocols: options.protocols ?? ["siao.v1"],
   });
   trackClose(ws);
   await waitForOpen(ws);

@@ -70,10 +70,10 @@ export class WsGateway {
 
   assertProtocol(request: Request): void {
     const header = request.headers.get("sec-websocket-protocol");
-    if (!header) return;
-    const protocols = header.split(",").map((value) => value.trim());
+    const protocols =
+      header?.split(",").map((value) => value.trim()) ?? [];
     if (!protocols.includes("siao.v1")) {
-      throw new AppError("BAD_REQUEST", "Protocolo WebSocket não suportado.");
+      throw new AppError("BAD_REQUEST", "Subprotocolo WebSocket siao.v1 obrigatório.");
     }
   }
 
@@ -85,6 +85,11 @@ export class WsGateway {
       this.assertProtocol(request);
     } catch (error) {
       if (error instanceof AppError) {
+        this.deps.logger.info("ws_handshake_rejected", {
+          status: 400,
+          code: error.code,
+          reason: error.message,
+        });
         return jsonResponse(400, {
           ok: false,
           error: { code: error.code, message: error.message },
@@ -98,6 +103,11 @@ export class WsGateway {
       principal = await this.deps.authenticator.authenticate(request);
     } catch (error) {
       if (error instanceof HandshakeError) {
+        this.deps.logger.info("ws_handshake_rejected", {
+          status: error.status,
+          code: error.code,
+          reason: error.message,
+        });
         return jsonResponse(error.status, {
           ok: false,
           error: { code: error.code, message: error.message },
@@ -110,11 +120,9 @@ export class WsGateway {
       });
     }
 
-    const headers: Record<string, string> = {};
-    const requested = request.headers.get("sec-websocket-protocol");
-    if (requested?.split(",").map((value) => value.trim()).includes("siao.v1")) {
-      headers["Sec-WebSocket-Protocol"] = "siao.v1";
-    }
+    const headers: Record<string, string> = {
+      "Sec-WebSocket-Protocol": "siao.v1",
+    };
 
     const upgraded = server.upgrade(request, {
       data: { principal, connectionId: createId("conn") },
@@ -241,30 +249,6 @@ export class WsGateway {
       return;
     }
 
-    let sessionState: SessionState;
-    try {
-      sessionState = await this.deps.authenticator.validateSession(state.principal);
-    } catch (error) {
-      this.deps.logger.error("ws_session_check_error", {
-        connectionId: ws.data.connectionId,
-        userId: state.principal.userId,
-        sessionId: state.principal.sessionId,
-        error: errorMessage(error),
-      });
-      this.sendError(
-        ws,
-        envelope.id,
-        new AppError("SERVICE_UNAVAILABLE", "Não foi possível validar a sessão."),
-        requestId,
-      );
-      ws.close(1011, "session_check_failed");
-      return;
-    }
-    if (sessionState !== "active") {
-      this.rejectSession(ws, state, sessionState, requestId, envelope.id);
-      return;
-    }
-
     const handler = this.actions.get(envelope.action);
     if (!handler) {
       this.sendError(
@@ -287,20 +271,52 @@ export class WsGateway {
     });
 
     try {
-      const result = await state.gate.run(async () => {
-        const context: ActionContext = {
-          principal: state.principal,
-          payload: envelope.payload,
-          requestId,
-          connection: {
-            id: ws.data.connectionId,
-            acknowledgePong: (nonce) => this.acknowledgePong(state, nonce),
-          },
-        };
-        return handler(context);
-      });
+      const outcome = await state.gate.run(
+        async (): Promise<
+          { kind: "result"; data: unknown } | { kind: "closed" }
+        > => {
+          let sessionState: SessionState;
+          try {
+            sessionState = await this.deps.authenticator.validateSession(
+              state.principal,
+            );
+          } catch (error) {
+            this.deps.logger.error("ws_session_check_error", {
+              connectionId: ws.data.connectionId,
+              userId: state.principal.userId,
+              sessionId: state.principal.sessionId,
+              error: errorMessage(error),
+            });
+            this.sendError(
+              ws,
+              envelope.id,
+              new AppError("SERVICE_UNAVAILABLE", "Não foi possível validar a sessão."),
+              requestId,
+            );
+            ws.close(1011, "session_check_failed");
+            return { kind: "closed" };
+          }
+          if (sessionState !== "active") {
+            this.rejectSession(ws, state, sessionState, requestId, envelope.id);
+            return { kind: "closed" };
+          }
 
-      this.sendResponse(ws, envelope.id, result, requestId);
+          const context: ActionContext = {
+            principal: state.principal,
+            payload: envelope.payload,
+            requestId,
+            connection: {
+              id: ws.data.connectionId,
+              acknowledgePong: (nonce) => this.acknowledgePong(state, nonce),
+            },
+          };
+          return { kind: "result", data: await handler(context) };
+        },
+      );
+
+      if (outcome.kind === "closed") return;
+
+      this.sendResponse(ws, envelope.id, outcome.data, requestId);
       this.deps.logger.info("ws_action_ok", {
         requestId,
         connectionId: ws.data.connectionId,
