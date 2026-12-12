@@ -82,7 +82,8 @@ export class MongoPrincipalRepository implements PrincipalRepository {
     ) {
       return "expired";
     }
-    if (session.tenantId && session.tenantId !== tenantId) return "revoked";
+    // switch-tenant rotates sid and tenantId together; a null tenant is not a wildcard.
+    if (session.tenantId !== tenantId) return "revoked";
     return "active";
   }
 
