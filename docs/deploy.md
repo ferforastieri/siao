@@ -244,9 +244,9 @@ As senhas são geradas no servidor, guardadas no gerenciador de segredos do Fern
 
 ### 6.3 Índices
 
-O deploy é o dono dos índices. O helper `siao-deploy` roda `bun run db:indexes` antes de trocar o symlink e reiniciar o `siao.service`; se o comando falhar, o deploy falha e não publica a release. Nenhum índice destrutivo entra no deploy. O boot da API não cria índice.
+O deploy é o dono dos índices. O helper `siao-deploy` roda `bun --cwd /opt/siao/current/server run db:indexes` antes de trocar o symlink e reiniciar o `siao.service`; se o comando falhar, o deploy falha e não publica a release. Nenhum índice destrutivo entra no deploy. O boot da API não cria índice.
 
-Backup: o MongoDB não tem dump lógico dedicado. O `vzdump` do host captura `/var/lib/mongodb` em modo snapshot com o `mongod` rodando; a cópia é crash-consistent, como um desligamento abrupto, e não um dump consistente do banco. A restauração precisa validar os dados e rodar `bun run db:indexes`.
+Backup: o MongoDB não tem dump lógico dedicado. O `vzdump` do host captura `/var/lib/mongodb` em modo snapshot com o `mongod` rodando; a cópia é crash-consistent, como um desligamento abrupto, e não um dump consistente do banco. A restauração precisa validar os dados e rodar `bun --cwd /opt/siao/current/server run db:indexes`.
 
 ## 7. Variáveis de ambiente
 
@@ -337,7 +337,7 @@ Wants=network-online.target mongod.service
 Type=simple
 User=siao
 Group=siao
-WorkingDirectory=/opt/siao/current
+WorkingDirectory=/opt/siao/current/server
 EnvironmentFile=/etc/siao/siao.env
 ExecStart=/usr/local/bin/bun run start
 Restart=on-failure
@@ -356,6 +356,8 @@ WantedBy=multi-user.target
 ```
 
 `ReadWritePaths` libera `/opt/siao/shared/tmp` e `/opt/siao/shared/quarantine` para escrita persistente. Com `ProtectSystem=strict`, o restante do filesystem fica somente leitura, exceto o `/tmp` privado do serviço. As duas pastas precisam existir antes do restart; o `siao-deploy` as cria com `siao:siao` e `0750`.
+
+A release mantém o layout do repositório, com o pacote da API em `server/`. Por isso o `WorkingDirectory` aponta para `/opt/siao/current/server` e o helper roda os índices com `bun --cwd /opt/siao/current/server run db:indexes`.
 
 O `ExecStart` exato depende do `package.json` da API. O contrato é: escutar em `127.0.0.1:3000`, responder `/health` e encerrar de forma limpa no `SIGTERM`, drenando as conexões WS.
 
@@ -526,7 +528,7 @@ merge na main no GitHub
   -> bun test em server/
   -> sudo /usr/local/sbin/siao-deploy
   -> release em /opt/siao/releases/<data>-<sha>
-  -> bun run db:indexes
+  -> bun --cwd /opt/siao/current/server run db:indexes
   -> troca do symlink current
   -> systemctl restart siao.service
   -> curl http://127.0.0.1:3000/health
@@ -536,7 +538,7 @@ merge na main no GitHub
 Contrato do `siao-deploy`:
 
 - É o único comando com `sudo` permitido para o usuário `siao`.
-- Cria a release com data e SHA, copia os artefatos e roda `bun run db:indexes`.
+- Cria a release com data e SHA, copia os artefatos e roda `bun --cwd /opt/siao/current/server run db:indexes`.
 - Garante `/opt/siao/shared/tmp` e `/opt/siao/shared/quarantine` com dono `siao:siao` e permissão `0750` antes do restart.
 - Troca o symlink `current`, reinicia `siao.service` e valida `GET /health`.
 - Se o health falhar, volta para a release anterior e reinicia o serviço.
@@ -605,7 +607,7 @@ O destino fica em `/dev/sda1` (931,5 GB), disco físico separado do `nvme0n1` (4
 
 O job cobre o rootfs inteiro do CT 135, incluindo `/var/lib/mongodb`, `/opt/siao/shared/tmp` e `/opt/siao/shared/quarantine`. Não há bind mount. A mídia final fica no R2 e não entra no `vzdump`.
 
-O MongoDB é capturado em modo snapshot, com o `mongod` rodando. A cópia é crash-consistent, como um desligamento abrupto, não um dump lógico. A restauração precisa validar os dados e rodar `bun run db:indexes`.
+O MongoDB é capturado em modo snapshot, com o `mongod` rodando. A cópia é crash-consistent, como um desligamento abrupto, não um dump lógico. A restauração precisa validar os dados e rodar `bun --cwd /opt/siao/current/server run db:indexes`.
 
 Último backup do CT 135: manual de 12/12 às 14:27, 882 MB, `zstd -t` OK. O primeiro depois da mudança para o R2 ainda não foi medido.
 
@@ -626,7 +628,7 @@ O que falta: testar a restauração completa do CT 135 e definir uma cópia do `
 1. Selecionar o backup `all 1` do CT 135 no Proxmox.
 2. Restaurar o rootfs do CT.
 3. Subir o `siao.service` e validar `/health`.
-4. Rodar `bun run db:indexes`.
+4. Rodar `bun --cwd /opt/siao/current/server run db:indexes`.
 5. Validar o MongoDB com uma leitura e uma escrita.
 6. Testar login, upload e download de mídia pelo R2.
 

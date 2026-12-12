@@ -37,7 +37,7 @@ Origin: https://siao.example.com
 Cookie: siao_access=<jwt>
 ```
 
-O servidor responde `101` e ecoa `siao.v1`. Se o subprotocolo não for suportado, responde `400` antes do upgrade; `4004` só se a falha ocorrer depois do upgrade.
+O servidor responde `101` e ecoa `siao.v1`. Sem o subprotocolo ou com um subprotocolo não suportado, responde `400` antes do upgrade; `4004` só se a falha ocorrer depois do upgrade.
 
 Regras de versão:
 
@@ -56,7 +56,7 @@ Origem:
 
 ### 3.1 Cookie de sessão
 
-No navegador e no Android, quando o cookie está disponível, o upgrade leva `siao_access`. O servidor valida o JWT e carrega o principal. Token sem `exp`, inválido ou expirado recebe `401` antes do upgrade. O socket fecha no vencimento do `exp`, e a sessão em `authSessions` é revalidada antes de cada ação; logout ou revogação impede a reconexão e derruba o socket.
+No navegador e no Android, quando o cookie está disponível, o upgrade leva `siao_access`. O servidor valida o JWT e carrega o principal. Token sem `exp`, inválido ou expirado recebe `401` antes do upgrade. O socket fecha no vencimento do `exp`, e a sessão em `authSessions` é revalidada antes de cada ação; logout ou revogação impede a reconexão e derruba o socket. A revalidação exige o mesmo `tenantId` da conexão e conta no limite de ações em voo da conexão.
 
 Vantagem: uma ida a menos. Limitação: alguns clientes Android não enviam `Cookie` no upgrade com a mesma facilidade que o navegador.
 
@@ -129,7 +129,7 @@ Assim que o upgrade é aceito, o servidor envia:
 
 O cliente só deve considerar a sessão utilizável depois de `session.ready`.
 
-A troca de família passa por `POST /api/auth/switch-tenant`, que rotaciona os cookies. O cliente fecha o socket antigo e abre outro; o novo `session.ready` traz o tenant e as permissões atualizadas. Se o usuário não tiver vínculo com o tenant pedido, o HTTP retorna `403` e o socket antigo não muda de contexto.
+A troca de família passa por `POST /api/auth/switch-tenant`, que rotaciona os cookies e emite um novo `sid` ligado ao novo tenant. O cliente fecha o socket antigo e abre outro; o novo `session.ready` traz o tenant e as permissões atualizadas. O socket antigo não muda de contexto: a revalidação exige `authSessions.tenantId` igual ao tenant da conexão, sem `null` como curinga, então o `sid` antigo deixa de valer para o tenant novo. Se o usuário não tiver vínculo com o tenant pedido, o HTTP retorna `403` e o socket antigo não muda de contexto.
 
 ## 4. Envelope
 

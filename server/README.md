@@ -77,13 +77,13 @@ As principais estão em `.env.example`:
 
 ## Handshake do WebSocket
 
-O cliente abre `GET /ws` com o subprotocolo `siao.v1`.
+O cliente abre `GET /ws` com o subprotocolo `siao.v1`. Sem ele, o upgrade é recusado com `400`.
 
 1. **Cookie**: `siao_access` com JWT HS256. Claims obrigatórias: `sub` (usuário), `tenantId`, `sid` (sessão) e `exp` (vencimento). O JWT usa `iss=siao-api` e `aud=siao-app`.
 2. **Ticket**: `?ticket=t_...`, válido por 60 segundos, uso único e guardado apenas como hash em `wsTickets`. O ticket carrega `sub`, `tenantId` e `sid`, nunca permissões.
-3. O principal é recarregado de `users`, `memberships`, `tenants` e `authSessions`. Sessão revogada ou expirada, tenant suspenso, excluído, demo expirada ou vínculo ausente recusam o upgrade.
+3. O principal é recarregado de `users`, `memberships`, `tenants` e `authSessions`. Sessão revogada ou expirada, tenant suspenso, excluído, demo expirada ou vínculo ausente recusam o upgrade. O `tenantId` da sessão precisa ser igual ao tenant da conexão; `null` não vale como curinga.
 4. Navegador precisa mandar `Origin` na allowlist. Cliente sem `Origin` só autentica com ticket.
-5. O servidor aceita uma conexão ativa por `sid`. Uma conexão nova fecha a anterior com `4001` e motivo `session_replaced`. O `exp` do access token fecha o socket no vencimento, e a sessão é revalidada antes de cada ação.
+5. O servidor aceita uma conexão ativa por `sid`. Uma conexão nova fecha a anterior com `4001` e motivo `session_replaced`. O `exp` do access token fecha o socket no vencimento, e a sessão é revalidada antes de cada ação, dentro do mesmo limite de ações em voo da conexão.
 
 O endpoint HTTP que emite tickets entra com o módulo de auth. O serviço `JwtTicketService.issue` já está pronto para ele.
 
@@ -115,7 +115,7 @@ Ações desta fundação: `ping`, `echo` (diagnóstico) e `session.pong`. Os dom
 - O cliente responde `session.pong` com o mesmo `nonce`.
 - Sem pong em `WS_HEARTBEAT_TIMEOUT_MS`, o socket fecha com `1001`.
 - JSON acima de `WS_MAX_PAYLOAD_BYTES` recebe `PAYLOAD_TOO_LARGE` e fecha com `1008`.
-- Acima de 8 ações em processamento, a próxima espera na fila; com 32 na fila, retorna `RATE_LIMITED`.
+- Acima de 8 ações em processamento, a próxima espera na fila; com 32 na fila, retorna `RATE_LIMITED`. A revalidação de sessão conta como ação em processamento.
 
 ## Índices
 
@@ -129,7 +129,7 @@ A fundação cobre:
 - `tenants`: slug único, status, demo e IDs do Stripe.
 - `memberships`: vínculo único por tenant/usuário e listagens.
 
-O deploy roda `bun run db:indexes` antes do restart. O boot da API não cria índice. No desenvolvimento, `bun run dev` executa `db:indexes` uma vez antes de iniciar o servidor.
+O deploy roda `bun --cwd /opt/siao/current/server run db:indexes` antes do restart. O boot da API não cria índice. No desenvolvimento, `bun run dev` executa `db:indexes` uma vez antes de iniciar o servidor.
 
 ## Testes e typecheck
 
