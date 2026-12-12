@@ -9,8 +9,9 @@ mais de uma família e alternar entre elas sem criar outra conta.
 ## Estado atual
 
 O projeto está em transição para uma stack nova: **Bun + Elysia + MongoDB**, em
-um CT no servidor do Fernando. O Cloudflare do Sião já foi removido, incluindo
-Worker, D1, R2, fila, Durable Objects, domínio e DNS.
+um CT no servidor do Fernando. O Cloudflare antigo do Sião já foi removido,
+incluindo Worker, D1, R2 antigo, fila, Durable Objects, domínio e DNS. O novo
+R2 é apenas o bucket privado `siao-media` para a mídia.
 
 - A documentação da stack alvo está em [`docs/`](docs/).
 - O código em `workers/api` e `workers/web` é a implementação legada em
@@ -20,7 +21,8 @@ Worker, D1, R2, fila, Durable Objects, domínio e DNS.
   duas plataformas, a documentação será ajustada.
 - A infraestrutura do CT 135 está preparada, mas o primeiro deploy da stack
   nova ainda não foi executado. Faltam o workflow na `main`, a autorização do
-  túnel Cloudflare e o domínio final. Ver [`docs/deploy.md`](docs/deploy.md).
+  túnel Cloudflare, o domínio final e as credenciais do R2. Ver
+  [`docs/deploy.md`](docs/deploy.md).
 
 ## O que dá para fazer
 
@@ -44,10 +46,10 @@ flowchart LR
   Site["Site Jaspr"] -->|"HTTPS"| Edge
   Edge -->|"túnel siao"| Tunnel["cloudflared no CT 135"]
   Tunnel -->|"/ws"| WS["API Bun e Elysia"]
-  Tunnel -->|"/api/auth, /api/media, /health"| HTTP["HTTP"]
+  Tunnel -->|"/api/auth, /health"| HTTP["HTTP"]
   WS --> Mongo[("MongoDB 8")]
   HTTP --> Mongo
-  WS --> Media[("Mídia em disco")]
+  WS --> R2[("Cloudflare R2<br/>bucket siao-media")]
   WS --> Push["FCM e Web Push"]
 ```
 
@@ -55,13 +57,14 @@ flowchart LR
 - **Ingresso** por Cloudflare Tunnel dedicado, com TLS na borda. O CT não abre
   80/443; o Caddy interno é opcional e fica em `127.0.0.1:8080`.
 - **HTTP** fica para `/health`, login, refresh, logout, troca de tenant,
-  mídia binária, localização em segundo plano com Bearer e webhook do Stripe.
-  A lista completa e as demais exceções de bootstrap estão em
+  localização em segundo plano com Bearer e webhook do Stripe. A lista completa
+  e as demais exceções de bootstrap estão em
   [`docs/architecture.md`](docs/architecture.md).
 - **MongoDB** guarda usuários, famílias, membros, conteúdo, chat, localização,
   notificações, jogos e billing.
-- **Mídia** fica em `/srv/siao/media`, com URL assinada e curta. O binário não
-  passa pelo WebSocket.
+- **Mídia** fica no Cloudflare R2, bucket privado `siao-media`, com URL
+  pré-assinada de curta duração. O binário não passa pelo WebSocket nem pelo
+  HTTP da API.
 - **Push** usa FCM no Android e Web Push no navegador.
 - **Tempo real** usa salas por família e por conversa, com heartbeat,
   reconexão e backpressure definidos em
@@ -153,17 +156,18 @@ jaspr serve
 
 ## Deploy
 
-O deploy da stack nova será feito no CT 135, com Bun, MongoDB 8 local e
-Cloudflare Tunnel. O TLS termina na Cloudflare e o CT não abre 80/443. O
-runbook, as dependências e o rollback estão em
+O deploy da stack nova será feito no CT 135, com Bun, MongoDB 8 local,
+Cloudflare Tunnel e mídia no R2. O TLS termina na Cloudflare e o CT não abre
+80/443. O runbook, as dependências e o rollback estão em
 [`docs/deploy.md`](docs/deploy.md). Nada foi implantado ainda.
 
 - **Ingresso** pelo túnel `siao`; o Caddy interno é opcional e fica em
   `127.0.0.1:8080`.
 - **Deploy** pelo workflow `.gitea/workflows/deploy.yml`, com o Gitea
   espelhando o GitHub e o `act_runner` no próprio CT.
-- **Backup** em camadas: dumps de Mongo e mídia no CT e `vzdump` diário do
-  host. Ainda faltam teste de restauração completa e cópia externa ao servidor.
+- **Backup** pelo `vzdump` diário do CT, com o MongoDB em modo snapshot
+  crash-consistent. A mídia fica no R2, fora do `vzdump`. Ainda faltam teste de
+  restauração completa e cópia externa do `vzdump`.
 - **APK Android** continua sendo gerado pelo GitHub Actions e publicado na
   página de releases. O workflow precisa das novas URLs de API e socket.
 - **Cloudflare Workers Builds** não é mais usado.
