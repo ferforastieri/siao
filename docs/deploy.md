@@ -389,6 +389,8 @@ O `cloudflared-siao` roda como serviço systemd no CT, usa o token em `/etc/clou
 
 O ingress do túnel é gerenciado no painel ou pela API da Cloudflare e aponta dois hostnames para `http://127.0.0.1:3000`: `siao-origin.fer.tec.br`, que é o alvo do Worker, e `siao.vira.ia.br`, o nome público. O `siao-proxy` é quem atende o público; o hostname de origem não deve ser divulgado. O CNAME direto não é usado porque a rota wildcard `*.vira.ia.br/*` do Worker `vira` captura o subdomínio.
 
+O hostname de origem `siao-origin.fer.tec.br` fica protegido por Cloudflare Access com service token; o Worker `siao-proxy` é o cliente autorizado. O workflow e o deploy validam `/health` em `127.0.0.1:3000` dentro do CT, não pela origem.
+
 Referência de configuração local, se o túnel for migrado de token para arquivo:
 
 ```yaml
@@ -467,6 +469,7 @@ O domínio público `siao.vira.ia.br` está publicado. O caminho atual:
 2. A rota específica `siao.vira.ia.br/*` do Worker `siao-proxy` encaminha para o hostname de origem `siao-origin.fer.tec.br`.
 3. `siao-origin.fer.tec.br` é um CNAME proxied para o túnel `siao`; o `cloudflared-siao` no CT 135 entrega em `http://127.0.0.1:3000` (ou `127.0.0.1:8080`, com Caddy).
 4. Testar `https://siao.vira.ia.br/health` e o upgrade WSS com `wscat` ou ferramenta equivalente. A validação da origem no CT 135 e do WSS está em andamento.
+5. Não chamar `siao-origin.fer.tec.br` diretamente: a origem exige o service token do Access. O teste do workflow é `curl -fsS http://127.0.0.1:3000/health` dentro do CT.
 
 Não criar registro `A` ou `AAAA` para o CT e não abrir 80/443. O TLS público é da Cloudflare; o CT só recebe HTTP em loopback.
 
