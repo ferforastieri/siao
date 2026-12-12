@@ -244,7 +244,7 @@ As senhas são geradas no servidor, guardadas no gerenciador de segredos do Fern
 
 ### 6.3 Índices
 
-O deploy é o dono dos índices. O helper `siao-deploy` roda `bun run db:indexes` antes de trocar o symlink e reiniciar o `siao.service`; se o comando falhar, o deploy falha e não publica a release. Nenhum índice destrutivo entra no deploy. O boot da API não cria índice.
+O deploy é o dono dos índices. O helper `siao-deploy` roda `bun run db:indexes` antes de trocar o symlink e reiniciar o `siao.service`; se o comando falhar, o deploy falha e não publica a release. Nenhum índice destrutivo entra no deploy. O boot da API também garante os índices da fundação com a mesma rotina idempotente; se ela falhar, o processo não sobe.
 
 Backup: o MongoDB não tem dump lógico dedicado. O `vzdump` do host captura `/var/lib/mongodb` em modo snapshot com o `mongod` rodando; a cópia é crash-consistent, como um desligamento abrupto, e não um dump consistente do banco. A restauração precisa validar os dados e rodar `bun run db:indexes`.
 

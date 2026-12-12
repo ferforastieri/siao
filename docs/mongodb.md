@@ -886,7 +886,7 @@ await db.collection('messages').createIndex(
 );
 ```
 
-O boot da API não cria nem apaga índice: ele só assume que o deploy já rodou `db:indexes`. O deploy não apaga índice existente nem roda migração destrutiva. Mudança de índice entra em um script versionado, revisado e com rollback documentado.
+O boot da API também garante os índices da fundação com a mesma rotina idempotente; se ela falhar, o processo não sobe. O deploy segue como dono do estado e não apaga índice existente nem roda migração destrutiva. Mudança de índice entra em um script versionado, revisado e com rollback documentado.
 
 ## 19. Retenção
 

@@ -129,7 +129,7 @@ A fundação cobre:
 - `tenants`: slug único, status, demo e IDs do Stripe.
 - `memberships`: vínculo único por tenant/usuário e listagens.
 
-O deploy roda `bun run db:indexes` antes do restart. O boot da API não cria índice.
+O deploy roda `bun run db:indexes` antes do restart e é o dono do estado. O boot da API também garante os índices da fundação com a mesma rotina idempotente; se ela falhar, o processo não sobe.
 
 ## Testes e typecheck
 
