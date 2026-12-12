@@ -6,6 +6,39 @@ O Sião é um aplicativo multi-família: cada família tem seu próprio espaço,
 seus membros, suas permissões e seu conteúdo. A mesma pessoa pode participar de
 mais de uma família e alternar entre elas sem criar outra conta.
 
+## Para quem é
+
+O Sião é um **app religioso independente com foco no público SUD**, isto é,
+Santos dos Últimos Dias. O produto foi desenhado para famílias que querem
+guardar o que é sagrado e cotidiano no mesmo lugar, com privacidade.
+
+Os valores que orientam a experiência são:
+
+- **Família**: a rotina, as conversas e os pequenos rituais que fortalecem o lar.
+- **História familiar**: fotos, cartas e nomes para a próxima geração encontrar
+  o caminho de volta.
+- **Convênio e templo**: um lugar para guardar memórias e propósitos que
+  acompanham a vida de convênio.
+- **Valores que edificam**: conteúdo privado, sem feed público, para cultivar o
+  que aproxima a família.
+
+O Sião **não é afiliado, endossado ou operado pela Igreja de Jesus Cristo dos
+Santos dos Últimos Dias**. É um projeto independente, feito para servir famílias
+que se identificam com esses valores. Não há doutrina, conteúdo oficial da
+Igreja ou promessa de endosso dentro do produto.
+
+## SEO e conteúdo público
+
+A landing em `frontend/landing` é escrita em Jaspr e pré-renderizada em HTML no
+build. O HTML inclui `title`, `description`, `keywords`, canonical, Open
+Graph/Twitter, `lang="pt-BR"` e JSON-LD (`Organization` + `SoftwareApplication`)
+com o mesmo posicionamento SUD da página. O Worker entrega essa versão
+pré-renderizada aos crawlers na raiz e o app Flutter às pessoas.
+
+Ao mudar o posicionamento, atualize em conjunto a landing, este README e
+`docs/produto.md`, para que site, documentação e metadados continuem dizendo a
+mesma coisa.
+
 ## O que dá para fazer
 
 - Guardar fotos e vídeos em álbuns privados.
@@ -17,6 +50,7 @@ mais de uma família e alternar entre elas sem criar outra conta.
 - Criar playlists de músicas que marcaram momentos.
 - Jogar quizzes e mini jogos em família.
 - Receber notificações no aplicativo e no navegador.
+- Receber um aviso curto quando houver uma versão nova do app no GitHub.
 - Convidar pessoas e definir o que cada uma pode acessar.
 
 ## Arquitetura
@@ -121,7 +155,8 @@ jaspr serve
   O script instala Flutter/Dart, gera o app, a landing e o HTML de SEO.
 - O GitHub Actions cuida somente do APK Android.
 - **Aplicativo Android** é gerado pelo GitHub Actions e publicado na página de
-  releases.
+  releases. O título da release recebe a versão do `pubspec.yaml`, que o app usa
+  para avisar quando há uma versão mais nova.
 - Configurações e credenciais ficam nos painéis da Cloudflare e do GitHub; nada
   sensível é versionado.
 
