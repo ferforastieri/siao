@@ -198,7 +198,7 @@ As exceções de sessão, mídia binária, localização em segundo plano, webho
 - Limites iniciais: imagem até 25 MB, vídeo até 100 MB, avatar e logo até 8 MB.
 - Tipos aceitos: `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4`, `video/webm`.
 - O disco do CT guarda `/srv/siao/media/tenants/<tenantId>/...` e `/srv/siao/media/quarantine/...`.
-- A limpeza de demo e a exclusão explícita de conta removem os arquivos por prefixo. Não há purge automático de mídia familiar. O backup da mídia é separado do backup do Mongo e ainda precisa ser configurado no CT.
+- A limpeza de demo e a exclusão explícita de conta removem os arquivos por prefixo. Não há purge automático de mídia familiar. O backup da mídia é separado do backup do Mongo: snapshots por hardlink em `/var/backups/siao/media` às 03:40, com retenção de 14 dias. A cópia fora do CT depende do `vzdump`.
 
 ## 10. Jobs e push
 
@@ -231,7 +231,7 @@ Push:
 - `tenant.locationEnabled=false` bloqueia leitura e escrita de localização no servidor, remove posições, presenças e tokens do tenant. Não é só esconder na interface. `membership.locationSharing=false` bloqueia o envio do próprio usuário.
 - Mutações críticas usam `clientMutationId` persistido por 24 horas em coleção de idempotência. Chat usa também `clientMessageId` por conversa.
 - Logs em JSON com `requestId`, `sessionId`, `tenantId`, `action`, duração e resultado. Sem conteúdo de mensagem, senha, token ou dado pessoal.
-- Segredos só em `/etc/siao/api.env` e `/etc/cloudflared`, com permissão `600` e dono `root`. Nunca no repositório, no banco ou no chat.
+- Segredos só em `/etc/siao/siao.env` e `/etc/cloudflared`, com permissão `600` e dono `root`. Nunca no repositório, no banco ou no chat.
 - Retenção: sessões e tickets por TTL; notificações por 180 dias; localização por 30 dias; eventos do Stripe por 90 dias. Mensagem apagada vira tombstone com `deletedAt` e texto nulo. Mídia da família fica até exclusão explícita; demo expira e limpa. Não há purge automático de mídia familiar.
 
 ## 12. Observabilidade
@@ -277,7 +277,7 @@ Push:
 | Autorização e token do túnel `siao` | Fernando e Sérgio | Bloqueia URL pública, TLS e WSS |
 | Domínio final e DNS | Fernando | Bloqueia cookie, CORS e links públicos |
 | Credenciais do MongoDB | Sérgio | Bloqueia `ready` e persistência |
-| Backup de `/srv/siao/media` | Sérgio | Diretório e inclusão no backup pendentes |
+| Cópia externa via `vzdump` | Sérgio | Define a recuperação fora do CT |
 | Firebase, Stripe e VAPID | Fernando | Push e billing ficam desligados até configurar |
 | Retenção de estatísticas de jogos | Fernando | Define TTL de `gameCompletions` |
 | Destino externo do backup | Sérgio | Define a política de recuperação |

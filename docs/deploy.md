@@ -23,8 +23,9 @@ flowchart TB
   Gitea["Gitea CT 134<br/>espelho a cada 1 min"] -->|"push espelhado"| Runner["act_runner siao-ct135<br/>label siao:host"]
   Runner -->|"sudo siao-deploy"| Releases["/opt/siao/releases<br/>3 releases"]
   Releases --> Bun
-  Backup["Backup do Mongo<br/>03:30, 14 dias"] --> Mongo
-  Backup -.->|"mídia pendente"| Media
+  Backup["Backups locais<br/>Mongo 03:30 e mídia 03:40"] --> Mongo
+  Backup --> Media
+  Vzdump["vzdump do Proxmox<br/>cópia externa a confirmar"] -.-> Backup
 ```
 
 O tráfego público entra pela Cloudflare e chega ao CT 135 pelo túnel `siao`. O CT não abre 80/443: o `cloudflared` faz uma conexão de saída e entrega em `127.0.0.1:3000`. O TLS termina na borda da Cloudflare; o CT só fala HTTP em loopback.
@@ -48,6 +49,7 @@ O desenho atual não tem Caddy instalado. Se os estáticos forem separados da AP
 | Releases | `/opt/siao/releases/<data>-<sha>`, symlink `current`, 3 releases guardadas e rollback automático |
 | Mídia | `/srv/siao/media`, fora de `/opt/siao/releases`; `MEDIA_ROOT` aponta para lá |
 | Backup do Mongo | diário às 03:30, `/var/backups/siao/siao-AAAAMMDD-HHMMSS.gz`, script `siao-backup`, units `siao-backup.service` e `.timer`, retenção de 14 dias |
+| Backup de mídia | diário às 03:40, snapshots por hardlink em `/var/backups/siao/media/<data>-<hora>-<ns>`, script `siao-media-backup`, unit `siao-media-backup.timer`, retenção de 14 dias |
 
 ### 2.2 Pendente
 
@@ -56,10 +58,9 @@ O desenho atual não tem Caddy instalado. Se os estáticos forem separados da AP
 | Autorização da zona `fer.tec.br` e do túnel `siao` | Fernando | Bloqueia URL pública, TLS e WSS |
 | Token e credenciais do túnel | Fernando e Sérgio | Bloqueia o `cloudflared` de produção |
 | Confirmação do domínio `siao.fer.tec.br` | Fernando | Bloqueia cookie, CORS, links e app Android |
-| Credenciais do MongoDB no `api.env` | Sérgio | Bloqueia `/health/ready` e persistência |
+| Credenciais do MongoDB no `siao.env` | Sérgio | Bloqueia `/health/ready` e persistência |
 | Firebase, Stripe e VAPID | Fernando | Push e billing ficam desligados |
-| Backup de `/srv/siao/media` | Sérgio | Diretório e inclusão no backup ainda pendentes |
-| Destino externo do backup | Sérgio | Bloqueia a política de recuperação |
+| Agendamento e retenção do vzdump do Proxmox | Sérgio | Define a recuperação fora do CT |
 | Monitor externo | Sérgio | Bloqueia alerta de queda |
 | Retenção de estatísticas de jogos | Fernando | Define o TTL de `gameCompletions` |
 | Limite de upload do plano Cloudflare | Fernando e Sérgio | Pode limitar o vídeo de 100 MB |
@@ -119,8 +120,10 @@ Diretórios:
     quarantine/
 /var/backups/siao/
   siao-20261212-033000.gz
+  media/
+    20261212-034000-123456789/
 /etc/siao/
-  api.env
+  siao.env
   firebase-service-account.json
 /etc/cloudflared/
   config.yml
@@ -128,19 +131,22 @@ Diretórios:
 /usr/local/sbin/
   siao-deploy
   siao-backup
+  siao-media-backup
 ```
 
-`/opt/siao/shared` é persistente entre releases. `/srv/siao/media` é a raiz da mídia, fora das releases, e precisa entrar no backup do CT quando o Sérgio configurar. `current` é um symlink atômico para a release ativa. O checkout em `/opt/siao/app` é atualizado pelo workflow com `git fetch` e `git reset --hard origin/main`; ele não é a release ativa.
+`/opt/siao/shared` é persistente entre releases. `/srv/siao/media` é a raiz da mídia, fora das releases, e entra no backup diário do CT. `current` é um symlink atômico para a release ativa. O checkout em `/opt/siao/app` é atualizado pelo workflow com `git fetch` e `git reset --hard origin/main`; ele não é a release ativa.
 
 Permissões:
 
-- `/etc/siao/api.env`: `root:root`, `600`.
+- `/etc/siao/siao.env`: `root:root`, `600`.
 - `/etc/siao/firebase-service-account.json`: `root:siao`, `640`.
 - `/etc/cloudflared`: `root:root`, `700`; `config.yml` e credenciais `600`.
-- `/srv/siao/media`: `siao:siao`, `750`, quando o Sérgio criar o diretório.
+- `/srv/siao`: `root:siao`, `750`.
+- `/srv/siao/media`: `siao:siao`, `750`.
 - `/var/backups/siao`: `root:root`, `700`.
+- `/var/backups/siao/media`: `root:root`, `700`; o usuário `siao` não pode apagar os snapshots.
 - `/opt/siao/releases`: `siao:siao`, `755`; o serviço só lê.
-- `/usr/local/sbin/siao-deploy` e `/usr/local/sbin/siao-backup`: `root:root`, `0755`.
+- `/usr/local/sbin/siao-deploy`, `/usr/local/sbin/siao-backup` e `/usr/local/sbin/siao-media-backup`: `root:root`, `0755`.
 
 ## 5. Instalação base
 
@@ -232,7 +238,7 @@ db.getSiblingDB('siao').createUser({
 });
 ```
 
-As senhas são geradas no servidor, guardadas no gerenciador de segredos do Fernando e no `api.env`. Nunca no repositório, no chat ou neste documento.
+As senhas são geradas no servidor, guardadas no gerenciador de segredos do Fernando e no `siao.env`. Nunca no repositório, no chat ou neste documento.
 
 ### 6.3 Índices
 
@@ -240,7 +246,7 @@ O deploy é o dono dos índices. O helper `siao-deploy` roda `bun run db:indexes
 
 ## 7. Variáveis de ambiente
 
-`/etc/siao/api.env`:
+`/etc/siao/siao.env`:
 
 ```dotenv
 APP_ENV=production
@@ -288,7 +294,7 @@ Type=simple
 User=siao
 Group=siao
 WorkingDirectory=/opt/siao/current
-EnvironmentFile=/etc/siao/api.env
+EnvironmentFile=/etc/siao/siao.env
 ExecStart=/usr/local/bin/bun run start
 Restart=on-failure
 RestartSec=3
@@ -476,7 +482,7 @@ Contrato do `siao-deploy`:
 - Troca o symlink `current`, reinicia `siao.service` e valida `GET /health`.
 - Se o health falhar, volta para a release anterior e reinicia o serviço.
 - Guarda as 3 últimas releases.
-- Não recebe senha do MongoDB. O `api.env` é lido pelo systemd, não pelo runner.
+- Não recebe senha do MongoDB. O `siao.env` é lido pelo systemd, não pelo runner.
 
 Regras:
 
@@ -567,7 +573,7 @@ O script faz:
 
 1. `mongodump --gzip --archive` para `/var/backups/siao/siao-<data>-<hora>.gz`.
 2. `mongorestore --dryRun` sobre o arquivo gerado para validar antes de considerar o backup bom.
-3. Remoção dos arquivos com mais de 14 dias (`find /var/backups/siao -type f -mtime +14 -delete`).
+3. Remoção dos arquivos com mais de 14 dias (`find /var/backups/siao -maxdepth 1 -type f -mtime +14 -delete`). O `-maxdepth 1` impede que a limpeza entre em `/var/backups/siao/media`.
 
 Comandos de referência, sem a URI na linha de comando:
 
@@ -579,14 +585,25 @@ sudo systemctl status siao-backup.service
 
 - Testar restauração em um banco temporário pelo menos uma vez por mês.
 - Cifrar o backup em repouso é recomendado antes de uma cópia externa.
-- O backup local no CT não substitui uma cópia externa. O destino externo ainda depende do Sérgio.
+- O backup local no CT não substitui uma cópia externa. A cópia fora do CT é o `vzdump` do Proxmox; o agendamento e a retenção ainda estão sendo confirmados.
 
 ### 13.2 Mídia
 
-A raiz da mídia é `/srv/siao/media`, fora de `/opt/siao/releases`. O backup de mídia ainda está pendente de configuração no CT: o Sérgio foi acionado para criar o diretório e incluir `/srv/siao/media` no backup. Não considerar esse backup pronto até a inclusão ser confirmada.
+A raiz da mídia é `/srv/siao/media`, fora de `/opt/siao/releases`. O pai `/srv/siao` é `root:siao` `0750` e a pasta de mídia é `siao:siao` `0750`. `MEDIA_ROOT=/srv/siao/media` no `/etc/siao/siao.env`.
 
-- A cópia precisa sair do CT. Backup no mesmo disco não protege contra perda do CT.
-- O destino externo ainda depende do Sérgio: outro CT, storage S3-compatible ou disco externo.
+O backup de mídia roda diariamente às 03:40, com atraso aleatório de até 5 minutos:
+
+- Script: `/usr/local/sbin/siao-media-backup`, `root:root`, `0755`.
+- Unit: `siao-media-backup.timer`, com o service correspondente.
+- Snapshots por hardlink em `/var/backups/siao/media/<data>-<hora>-<ns>`, criados com `rsync --link-dest`.
+- Retenção de 14 dias.
+- Snapshots `root:root`; o usuário `siao` não pode apagá-los.
+- O script usa lock para impedir duas execuções simultâneas e aborta se houver menos de 2 GB livres.
+
+Limitação: o backup fica no mesmo disco do CT. A cópia fora do CT é o `vzdump` do Proxmox; o agendamento e a retenção do `vzdump` ainda estão sendo confirmados com o Sérgio. Até essa confirmação, o backup local não cobre a perda do CT.
+
+Restauração da mídia: copiar o snapshot escolhido para `/srv/siao/media` e ajustar o dono para `siao:siao` com permissão `0750`.
+
 - Mídia da família fica até exclusão explícita. Não há purge automático de foto ou vídeo familiar.
 - Mensagem apagada é tombstone no banco; a mídia correspondente deixa de ser acessível e pode ser removida do disco.
 - Demo expira e é limpa pelo job, incluindo a mídia por prefixo. Esse é o único fluxo automático de remoção.
@@ -596,7 +613,7 @@ A raiz da mídia é `/srv/siao/media`, fora de `/opt/siao/releases`. O backup de
 
 1. Parar o `siao.service`.
 2. Restaurar o dump do Mongo no banco `siao`.
-3. Restaurar a mídia, quando o backup de `/srv/siao/media` estiver configurado.
+3. Restaurar a mídia: copiar o snapshot de `/var/backups/siao/media/<data>-<hora>-<ns>` para `/srv/siao/media` e ajustar o dono para `siao:siao`.
 4. Rodar `bun run db:indexes`.
 5. Subir o serviço e validar `/health`.
 6. Testar login, uma leitura e uma escrita.
@@ -642,18 +659,20 @@ Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram v
 - [x] `act_runner` v0.2.13 online, nome `siao-ct135`, label `siao:host`.
 - [x] Espelho do Gitea a cada 1 min, sync testado.
 - [x] Backup do MongoDB diário às 03:30, `/var/backups/siao`, script `siao-backup`, retenção de 14 dias.
-- [ ] Backup de `/srv/siao/media` configurado no CT.
+- [x] Backup de mídia às 03:40, snapshots em `/var/backups/siao/media`, retenção de 14 dias.
+- [ ] Cópia externa via `vzdump` do Proxmox confirmada.
 - [ ] `/health` real e workflow `.gitea/workflows/deploy.yml` na `main`.
 - [ ] Autorização da zona `fer.tec.br` e do túnel `siao` pelo Fernando.
 - [ ] CNAME `siao.fer.tec.br` e ingress para `127.0.0.1:3000`.
-- [ ] `api.env` com todos os segredos, permissão `600`.
+- [ ] `siao.env` com todos os segredos, permissão `600`.
 - [ ] Índices criados.
 - [ ] Primeiro deploy pelo workflow, sem deploy manual.
 - [ ] `GET /health` verde depois do deploy.
 - [ ] Login, WS, chat, lista, foto e notificação testados.
 - [ ] App web rebuildado com `API_BASE_URL` e `SOCKET_URL` novos.
 - [ ] APK Android rebuildado e publicado.
-- [ ] Restauração de backup testada.
+- [ ] Restauração do Mongo testada.
+- [ ] Restauração de um snapshot de mídia testada.
 - [ ] Monitor externo ativo.
 - [ ] Rollback ensaiado com uma release anterior.
 - [ ] Aviso ao Fernando com janela e risco.
@@ -667,7 +686,8 @@ Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram v
 - O CNAME `siao.fer.tec.br` ainda não foi criado.
 - A restauração de backup não foi testada.
 - O backup do MongoDB foi informado pelo Sérgio; não executei o `siao-backup` nem o `mongorestore --dryRun`.
-- O backup de `/srv/siao/media` ainda não está configurado no CT.
+- O backup de mídia foi informado pelo Sérgio; não executei o `siao-media-backup` nem a restauração de um snapshot.
+- A cópia externa via `vzdump` ainda depende de confirmação de agendamento e retenção.
 - O Caddy interno não está instalado; o caminho opcional com estáticos não foi validado.
 - O limite de upload do plano Cloudflare não foi confirmado.
 - O tempo de build e o consumo de RAM com o runner no CT não foram medidos.
@@ -682,6 +702,6 @@ Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram v
 - Confirmar o domínio final `siao.fer.tec.br` e quem controla o DNS.
 - Definir a janela de cutover e a comunicação com a família.
 - Definir a retenção de estatísticas de jogos.
-- Definir o destino externo do backup e se haverá storage pago.
+- Confirmar o agendamento e a retenção do `vzdump` do Proxmox e se haverá storage pago para mídia.
 - Definir o monitor externo, pago ou Uptime Kuma no próprio servidor.
 - Confirmar o limite de upload do plano Cloudflare para vídeos de 100 MB.
