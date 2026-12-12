@@ -24,6 +24,7 @@ export interface HttpApp {
 
 export interface RunningServer {
   server: Server<WsData>;
+  gateway: WsGateway;
   port: number;
   shutdown: () => Promise<void>;
 }
@@ -50,12 +51,14 @@ function errorPayload(error: AppError): {
   code: ErrorCode;
   message: string;
   details?: unknown;
+  retryAfterMs?: number;
   retryable: boolean;
 } {
   return {
     code: error.code,
     message: error.message,
     ...(error.details ? { details: error.details } : {}),
+    ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
     retryable: error.retryable,
   };
 }
@@ -189,5 +192,5 @@ export function startServer(dependencies: AppDependencies): RunningServer {
     return shutdownPromise;
   };
 
-  return { server, port: server.port ?? config.port, shutdown };
+  return { server, gateway, port: server.port ?? config.port, shutdown };
 }

@@ -1,12 +1,25 @@
 import type { Db } from "mongodb";
 import { HandshakeError } from "../errors.ts";
-import type { MembershipRole, Principal, Relationship } from "./types.ts";
+import type {
+  MembershipRole,
+  Principal,
+  Relationship,
+  SessionState,
+} from "./types.ts";
 
 interface UserDocument {
   _id: string;
   email: string;
   name: string | null;
   platformRole: "super_admin" | null;
+}
+
+interface AuthSessionDocument {
+  _id: string;
+  userId: string;
+  tenantId: string | null;
+  expiresAt: Date;
+  revokedAt: Date | null;
 }
 
 interface MembershipDocument {
@@ -31,6 +44,7 @@ interface TenantDocument {
 
 export interface PrincipalRepository {
   load(userId: string, tenantId: string, sessionId: string): Promise<Principal | null>;
+  sessionState(userId: string, tenantId: string, sessionId: string): Promise<SessionState>;
 }
 
 const MEMBERSHIP_ROLES: readonly MembershipRole[] = ["owner", "admin", "member"];
@@ -44,10 +58,39 @@ function isRelationship(value: string): value is Relationship {
   return RELATIONSHIPS.includes(value as Relationship);
 }
 
+function normalizePlatformRole(value: unknown): "super_admin" | null {
+  return value === "super_admin" ? "super_admin" : null;
+}
+
 export class MongoPrincipalRepository implements PrincipalRepository {
   constructor(private readonly db: Db) {}
 
+  async sessionState(
+    userId: string,
+    tenantId: string,
+    sessionId: string,
+  ): Promise<SessionState> {
+    const session = await this.db
+      .collection<AuthSessionDocument>("authSessions")
+      .findOne({ _id: sessionId, userId });
+    if (!session) return "missing";
+    if (session.revokedAt) return "revoked";
+    if (
+      !(session.expiresAt instanceof Date) ||
+      Number.isNaN(session.expiresAt.getTime()) ||
+      session.expiresAt.getTime() <= Date.now()
+    ) {
+      return "expired";
+    }
+    if (session.tenantId && session.tenantId !== tenantId) return "revoked";
+    return "active";
+  }
+
   async load(userId: string, tenantId: string, sessionId: string): Promise<Principal | null> {
+    if ((await this.sessionState(userId, tenantId, sessionId)) !== "active") {
+      return null;
+    }
+
     const membership = await this.db
       .collection<MembershipDocument>("memberships")
       .findOne({ userId, tenantId });
@@ -75,12 +118,13 @@ export class MongoPrincipalRepository implements PrincipalRepository {
       tenantId: tenant._id,
       name: user.name ?? user.email,
       email: user.email,
-      platformRole: user.platformRole ?? null,
+      platformRole: normalizePlatformRole(user.platformRole),
       membershipId: membership._id,
       membershipRole: membership.role,
       relationship: membership.relationship,
       access: Array.isArray(membership.access) ? membership.access : [],
       locationSharing: membership.locationSharing === true,
+      accessTokenExpiresAt: null,
       tenant: {
         id: tenant._id,
         name: tenant.name,

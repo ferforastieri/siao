@@ -1,7 +1,7 @@
 import { jwtVerify, SignJWT, type JWTPayload } from "jose";
 import { HandshakeError } from "../errors.ts";
 import { sha256Hex } from "../ids.ts";
-import type { AccessClaims, TicketClaims } from "./types.ts";
+import type { AccessClaims, SessionClaims, TicketClaims } from "./types.ts";
 
 export const JWT_ISSUER = "siao-api";
 export const ACCESS_AUDIENCE = "siao-app";
@@ -25,6 +25,14 @@ function readString(payload: JWTPayload, key: string): string {
   return value;
 }
 
+function readNumber(payload: JWTPayload, key: string): number {
+  const value = payload[key];
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw authError();
+  }
+  return value;
+}
+
 export interface AccessTokenService {
   verify(token: string): Promise<AccessClaims>;
 }
@@ -43,6 +51,7 @@ export class JwtAccessTokenService implements AccessTokenService {
         issuer: JWT_ISSUER,
         audience: ACCESS_AUDIENCE,
         algorithms: ["HS256"],
+        requiredClaims: ["exp"],
       });
       payload = result.payload;
     } catch {
@@ -53,10 +62,11 @@ export class JwtAccessTokenService implements AccessTokenService {
       userId: readString(payload, "sub"),
       tenantId: readString(payload, "tenantId"),
       sessionId: readString(payload, "sid"),
+      expiresAt: readNumber(payload, "exp") * 1000,
     };
   }
 
-  async sign(claims: AccessClaims, expiresIn: string | number = "15m"): Promise<string> {
+  async sign(claims: SessionClaims, expiresIn: string | number = "15m"): Promise<string> {
     return new SignJWT({ tenantId: claims.tenantId, sid: claims.sessionId })
       .setProtectedHeader({ alg: "HS256" })
       .setSubject(claims.userId)
@@ -95,7 +105,7 @@ export class JwtTicketService implements TicketService {
     this.key = encoder.encode(secret);
   }
 
-  async issue(claims: AccessClaims): Promise<{ ticket: string; expiresAt: Date }> {
+  async issue(claims: SessionClaims): Promise<{ ticket: string; expiresAt: Date }> {
     const createdAt = new Date();
     const expiresAt = new Date(createdAt.getTime() + this.ttlSeconds * 1000);
     const ticketId = crypto.randomUUID();

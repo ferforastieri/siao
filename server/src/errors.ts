@@ -24,6 +24,7 @@ export interface ErrorBody {
   code: ErrorCode;
   message: string;
   details?: ErrorDetail[];
+  retryAfterMs?: number;
   retryable: boolean;
 }
 
@@ -48,17 +49,24 @@ const RETRYABLE: Readonly<Record<ErrorCode, boolean>> = {
 export class AppError extends Error {
   readonly code: ErrorCode;
   readonly details: ErrorDetail[] | undefined;
+  readonly retryAfterMs: number | undefined;
   readonly retryable: boolean;
 
   constructor(
     code: ErrorCode,
     message: string,
-    options: { details?: ErrorDetail[]; retryable?: boolean; cause?: unknown } = {},
+    options: {
+      details?: ErrorDetail[];
+      retryAfterMs?: number;
+      retryable?: boolean;
+      cause?: unknown;
+    } = {},
   ) {
     super(message, { cause: options.cause });
     this.name = "AppError";
     this.code = code;
     this.details = options.details;
+    this.retryAfterMs = options.retryAfterMs;
     this.retryable = options.retryable ?? RETRYABLE[code];
   }
 }
@@ -81,6 +89,7 @@ export function toErrorBody(error: unknown): ErrorBody {
       code: error.code,
       message: error.message,
       ...(error.details ? { details: error.details } : {}),
+      ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
       retryable: error.retryable,
     };
   }

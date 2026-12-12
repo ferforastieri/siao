@@ -1,6 +1,6 @@
 import { HandshakeError } from "../errors.ts";
 import type { AccessTokenService, TicketService } from "./jwt.ts";
-import type { Principal } from "./types.ts";
+import type { Principal, SessionState } from "./types.ts";
 import type { PrincipalRepository } from "./principal.ts";
 
 export const ACCESS_COOKIE = "siao_access";
@@ -45,7 +45,7 @@ export class WsAuthenticator {
     const ticket = url.searchParams.get("ticket");
     if (ticket) {
       const claims = await this.deps.tickets.consume(ticket);
-      return this.loadPrincipal(claims.userId, claims.tenantId, claims.sessionId);
+      return this.loadPrincipal(claims.userId, claims.tenantId, claims.sessionId, null);
     }
 
     if (!origin) {
@@ -62,13 +62,27 @@ export class WsAuthenticator {
     }
 
     const claims = await this.deps.accessTokens.verify(token);
-    return this.loadPrincipal(claims.userId, claims.tenantId, claims.sessionId);
+    return this.loadPrincipal(
+      claims.userId,
+      claims.tenantId,
+      claims.sessionId,
+      claims.expiresAt,
+    );
+  }
+
+  async validateSession(principal: Principal): Promise<SessionState> {
+    return this.deps.principals.sessionState(
+      principal.userId,
+      principal.tenantId,
+      principal.sessionId,
+    );
   }
 
   private async loadPrincipal(
     userId: string,
     tenantId: string,
     sessionId: string,
+    accessTokenExpiresAt: number | null,
   ): Promise<Principal> {
     let principal: Principal | null;
     try {
@@ -81,6 +95,6 @@ export class WsAuthenticator {
     if (!principal) {
       throw new HandshakeError(401, "AUTH_REQUIRED", "Sessão inválida.");
     }
-    return principal;
+    return { ...principal, accessTokenExpiresAt };
   }
 }

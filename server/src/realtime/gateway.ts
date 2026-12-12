@@ -3,7 +3,7 @@ import type { AppConfig } from "../config.ts";
 import { AppError, HandshakeError } from "../errors.ts";
 import { createId, nowIso } from "../ids.ts";
 import { errorMessage, type Logger } from "../logger.ts";
-import type { Principal } from "../auth/types.ts";
+import type { Principal, SessionState } from "../auth/types.ts";
 import type { WsAuthenticator } from "../auth/authenticator.ts";
 import {
   createFoundationActions,
@@ -24,12 +24,14 @@ export interface WsData {
 }
 
 interface ConnectionState {
+  socket: ServerWebSocket<WsData>;
   principal: Principal;
   seq: number;
   gate: RequestGate;
+  expiryTimer: ReturnType<typeof setTimeout> | null;
   heartbeatTimer: ReturnType<typeof setInterval> | null;
+  pongTimer: ReturnType<typeof setTimeout> | null;
   pendingNonce: string | null;
-  pongDeadline: number;
 }
 
 export interface WsGatewayDependencies {
@@ -145,15 +147,17 @@ export class WsGateway {
     }
 
     const state: ConnectionState = {
+      socket: ws,
       principal,
       seq: 1,
       gate: new RequestGate(
         this.deps.config.ws.maxInFlight,
         this.deps.config.ws.maxQueue,
       ),
+      expiryTimer: null,
       heartbeatTimer: null,
+      pongTimer: null,
       pendingNonce: null,
-      pongDeadline: 0,
     };
     this.connections.set(ws.data.connectionId, state);
 
@@ -177,6 +181,7 @@ export class WsGateway {
     });
 
     this.startHeartbeat(ws, state);
+    this.scheduleSessionExpiry(ws, state);
 
     this.deps.logger.info("ws_opened", {
       connectionId: ws.data.connectionId,
@@ -219,12 +224,44 @@ export class WsGateway {
       return;
     }
 
-    let envelope: RequestEnvelope;
     const requestId = createId("req");
+    let envelope: RequestEnvelope;
     try {
       envelope = parseEnvelope(parsed);
     } catch (error) {
       this.sendError(ws, extractRequestId(parsed), error, requestId);
+      return;
+    }
+
+    if (
+      state.principal.accessTokenExpiresAt !== null &&
+      Date.now() >= state.principal.accessTokenExpiresAt
+    ) {
+      this.rejectSession(ws, state, "expired", requestId, envelope.id);
+      return;
+    }
+
+    let sessionState: SessionState;
+    try {
+      sessionState = await this.deps.authenticator.validateSession(state.principal);
+    } catch (error) {
+      this.deps.logger.error("ws_session_check_error", {
+        connectionId: ws.data.connectionId,
+        userId: state.principal.userId,
+        sessionId: state.principal.sessionId,
+        error: errorMessage(error),
+      });
+      this.sendError(
+        ws,
+        envelope.id,
+        new AppError("SERVICE_UNAVAILABLE", "Não foi possível validar a sessão."),
+        requestId,
+      );
+      ws.close(1011, "session_check_failed");
+      return;
+    }
+    if (sessionState !== "active") {
+      this.rejectSession(ws, state, sessionState, requestId, envelope.id);
       return;
     }
 
@@ -299,6 +336,14 @@ export class WsGateway {
     const state = this.connections.get(ws.data.connectionId);
     if (!state) return;
 
+    if (state.expiryTimer) {
+      clearTimeout(state.expiryTimer);
+      state.expiryTimer = null;
+    }
+    if (state.pongTimer) {
+      clearTimeout(state.pongTimer);
+      state.pongTimer = null;
+    }
     if (state.heartbeatTimer) {
       clearInterval(state.heartbeatTimer);
       state.heartbeatTimer = null;
@@ -319,9 +364,28 @@ export class WsGateway {
     const closed = this.registry.closeAll(code, reason);
     await this.registry.waitForEmpty(MAX_CLOSE_WAIT_MS);
     for (const state of this.connections.values()) {
+      if (state.expiryTimer) {
+        clearTimeout(state.expiryTimer);
+        state.expiryTimer = null;
+      }
+      if (state.pongTimer) {
+        clearTimeout(state.pongTimer);
+        state.pongTimer = null;
+      }
       if (state.heartbeatTimer) {
         clearInterval(state.heartbeatTimer);
         state.heartbeatTimer = null;
+      }
+    }
+    return closed;
+  }
+
+  closeSession(sessionId: string, code = 4001, reason = "session_revoked"): number {
+    let closed = 0;
+    for (const state of this.connections.values()) {
+      if (state.principal.sessionId === sessionId) {
+        state.socket.close(code, reason);
+        closed += 1;
       }
     }
     return closed;
@@ -331,34 +395,86 @@ export class WsGateway {
     return this.registry.size;
   }
 
+  private scheduleSessionExpiry(
+    ws: ServerWebSocket<WsData>,
+    state: ConnectionState,
+  ): void {
+    const expiresAt = state.principal.accessTokenExpiresAt;
+    if (expiresAt === null) return;
+
+    const delay = expiresAt - Date.now();
+    if (delay <= 0) {
+      this.rejectSession(ws, state, "expired", createId("req"), "unknown");
+      return;
+    }
+
+    state.expiryTimer = setTimeout(() => {
+      this.deps.logger.info("ws_session_expired", {
+        connectionId: ws.data.connectionId,
+        userId: state.principal.userId,
+        sessionId: state.principal.sessionId,
+      });
+      ws.close(4001, "session_expired");
+    }, delay);
+  }
+
+  private rejectSession(
+    ws: ServerWebSocket<WsData>,
+    state: ConnectionState,
+    sessionState: SessionState,
+    requestId: string,
+    id: string,
+  ): void {
+    if (sessionState === "active") return;
+    const expired = sessionState === "expired";
+    this.sendError(
+      ws,
+      id,
+      new AppError(
+        expired ? "AUTH_EXPIRED" : "AUTH_REQUIRED",
+        expired
+          ? "Sessão expirada. Faça refresh e reconecte."
+          : "Sessão revogada. Faça login novamente.",
+      ),
+      requestId,
+    );
+    this.deps.logger.info("ws_session_rejected", {
+      connectionId: ws.data.connectionId,
+      userId: state.principal.userId,
+      sessionId: state.principal.sessionId,
+      reason: sessionState,
+    });
+    ws.close(4001, expired ? "session_expired" : "session_revoked");
+  }
+
   private startHeartbeat(ws: ServerWebSocket<WsData>, state: ConnectionState): void {
     state.heartbeatTimer = setInterval(() => {
-      const now = Date.now();
-      if (state.pendingNonce) {
-        if (now >= state.pongDeadline) {
-          this.deps.logger.warn("ws_heartbeat_timeout", {
-            connectionId: ws.data.connectionId,
-            userId: state.principal.userId,
-          });
-          ws.close(1001, "heartbeat_timeout");
-        }
-        return;
-      }
+      if (state.pendingNonce) return;
 
       const nonce = createId("p");
       state.pendingNonce = nonce;
-      state.pongDeadline = now + this.deps.config.ws.heartbeatTimeoutMs;
       this.sendEvent(ws, state, "session.ping", {
         nonce,
         sentAt: nowIso(),
       });
+      state.pongTimer = setTimeout(() => {
+        if (state.pendingNonce !== nonce) return;
+        this.deps.logger.warn("ws_heartbeat_timeout", {
+          connectionId: ws.data.connectionId,
+          userId: state.principal.userId,
+        });
+        ws.close(1001, "heartbeat_timeout");
+      }, this.deps.config.ws.heartbeatTimeoutMs);
     }, this.deps.config.ws.heartbeatIntervalMs);
   }
 
   private acknowledgePong(state: ConnectionState, nonce: string): boolean {
     if (state.pendingNonce !== nonce) return false;
     state.pendingNonce = null;
-    state.pongDeadline = 0;
+    if (state.pongTimer) {
+      clearTimeout(state.pongTimer);
+      state.pongTimer = null;
+    }
     return true;
   }
 
@@ -409,6 +525,9 @@ export class WsGateway {
             code: error.code,
             message: error.message,
             ...(error.details ? { details: error.details } : {}),
+            ...(error.retryAfterMs !== undefined
+              ? { retryAfterMs: error.retryAfterMs }
+              : {}),
             retryable: error.retryable,
           }
         : {

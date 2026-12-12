@@ -9,7 +9,7 @@ interface UserRow {
   _id: string;
   email: string;
   name: string;
-  platformRole: null;
+  platformRole: string | null;
 }
 
 interface TenantRow {
@@ -30,6 +30,14 @@ interface MembershipRow {
   relationship: string;
   access: string[];
   locationSharing: boolean;
+}
+
+interface AuthSessionRow {
+  _id: string;
+  userId: string;
+  tenantId: string | null;
+  expiresAt: Date;
+  revokedAt: Date | null;
 }
 
 const mongoUri = process.env.MONGODB_URI;
@@ -95,16 +103,33 @@ run("carrega principal das coleções documentadas", async () => {
       access: ["memorias", "listas"],
       locationSharing: true,
     });
+    await db.collection<AuthSessionRow>("authSessions").insertOne({
+      _id: "ses_1",
+      userId: "usr_1",
+      tenantId: "ten_1",
+      expiresAt: new Date(Date.now() + 86_400_000),
+      revokedAt: null,
+    });
 
-    const principal = await new MongoPrincipalRepository(db).load(
-      "usr_1",
-      "ten_1",
-      "ses_1",
-    );
+    const repository = new MongoPrincipalRepository(db);
+    const principal = await repository.load("usr_1", "ten_1", "ses_1");
 
     expect(principal?.userId).toBe("usr_1");
     expect(principal?.tenant.slug).toBe("familia-teste");
     expect(principal?.membershipRole).toBe("member");
+    expect(principal?.platformRole).toBeNull();
+
+    await db
+      .collection<UserRow>("users")
+      .updateOne({ _id: "usr_1" }, { $set: { platformRole: "admin" } });
+    const invalidRole = await repository.load("usr_1", "ten_1", "ses_1");
+    expect(invalidRole?.platformRole).toBeNull();
+
+    await db
+      .collection<AuthSessionRow>("authSessions")
+      .updateOne({ _id: "ses_1" }, { $set: { revokedAt: new Date() } });
+    expect(await repository.sessionState("usr_1", "ten_1", "ses_1")).toBe("revoked");
+    expect(await repository.load("usr_1", "ten_1", "ses_1")).toBeNull();
   } finally {
     await db.dropDatabase();
     await client.close();

@@ -8,7 +8,8 @@ import {
   type TicketStore,
 } from "../src/auth/jwt.ts";
 import type { PrincipalRepository } from "../src/auth/principal.ts";
-import type { Principal } from "../src/auth/types.ts";
+import type { Principal, SessionState } from "../src/auth/types.ts";
+import type { ActionRegistry } from "../src/realtime/actions.ts";
 
 export const TEST_SECRET = "test-secret-0123456789abcdef0123456789abcdef";
 export const TEST_ORIGIN = "http://localhost:3000";
@@ -47,13 +48,33 @@ export class FakeMongo {
 
 export class FakePrincipalRepository implements PrincipalRepository {
   private readonly principals = new Map<string, Principal>();
+  private readonly sessionStates = new Map<string, SessionState>();
 
-  add(principal: Principal): void {
-    this.principals.set(`${principal.userId}:${principal.tenantId}`, principal);
+  add(principal: Principal, state: SessionState = "active"): void {
+    this.principals.set(
+      `${principal.userId}:${principal.tenantId}:${principal.sessionId}`,
+      principal,
+    );
+    this.sessionStates.set(principal.sessionId, state);
+  }
+
+  revoke(sessionId: string): void {
+    this.sessionStates.set(sessionId, "revoked");
+  }
+
+  async sessionState(
+    _userId: string,
+    _tenantId: string,
+    sessionId: string,
+  ): Promise<SessionState> {
+    return this.sessionStates.get(sessionId) ?? "missing";
   }
 
   async load(userId: string, tenantId: string, sessionId: string): Promise<Principal | null> {
-    const principal = this.principals.get(`${userId}:${tenantId}`);
+    if ((await this.sessionState(userId, tenantId, sessionId)) !== "active") {
+      return null;
+    }
+    const principal = this.principals.get(`${userId}:${tenantId}:${sessionId}`);
     return principal ? { ...principal, sessionId } : null;
   }
 }
@@ -88,6 +109,7 @@ export interface HarnessOptions {
   config?: TestConfigOverrides;
   principal?: Principal;
   principals?: FakePrincipalRepository;
+  actions?: ActionRegistry;
 }
 
 export interface Harness {
@@ -114,6 +136,7 @@ export function testPrincipal(sessionId = "ses_test"): Principal {
     relationship: "wife",
     access: ["memorias", "listas", "chat"],
     locationSharing: true,
+    accessTokenExpiresAt: null,
     tenant: {
       id: "ten_test",
       name: "Família Teste",
@@ -146,6 +169,7 @@ export function startHarness(options: HarnessOptions = {}): Harness {
     logger,
     mongo,
     authenticator,
+    ...(options.actions ? { actions: options.actions } : {}),
   });
 
   return {
@@ -209,22 +233,43 @@ export function waitForMessage(ws: WebSocket, timeoutMs = 1000): Promise<Record<
   });
 }
 
+const closeEvents = new WeakMap<WebSocket, Promise<{ code: number; reason: string }>>();
+
+function trackClose(ws: WebSocket): Promise<{ code: number; reason: string }> {
+  const existing = closeEvents.get(ws);
+  if (existing) return existing;
+  const promise = new Promise<{ code: number; reason: string }>((resolve) => {
+    ws.addEventListener(
+      "close",
+      (event) => {
+        resolve({ code: event.code, reason: event.reason });
+      },
+      { once: true },
+    );
+  });
+  closeEvents.set(ws, promise);
+  return promise;
+}
+
 export function waitForClose(
   ws: WebSocket,
   timeoutMs = 1000,
 ): Promise<{ code: number; reason: string }> {
+  const tracked = trackClose(ws);
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new Error("Timeout aguardando fechamento."));
     }, timeoutMs);
 
-    ws.addEventListener(
-      "close",
+    void tracked.then(
       (event) => {
         clearTimeout(timer);
-        resolve({ code: event.code, reason: event.reason });
+        resolve(event);
       },
-      { once: true },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error("Falha aguardando fechamento."));
+      },
     );
   });
 }
@@ -248,6 +293,7 @@ export async function connect(
     headers,
     ...(options.protocols ? { protocols: options.protocols } : {}),
   });
+  trackClose(ws);
   await waitForOpen(ws);
   return ws;
 }
@@ -261,10 +307,16 @@ export async function connectReady(
   return { ws, ready };
 }
 
-export async function issueTestToken(harness: Harness): Promise<string> {
-  return harness.accessTokens.sign({
-    userId: harness.principal.userId,
-    tenantId: harness.principal.tenantId,
-    sessionId: harness.principal.sessionId,
-  });
+export async function issueTestToken(
+  harness: Harness,
+  expiresIn: string | number = "15m",
+): Promise<string> {
+  return harness.accessTokens.sign(
+    {
+      userId: harness.principal.userId,
+      tenantId: harness.principal.tenantId,
+      sessionId: harness.principal.sessionId,
+    },
+    expiresIn,
+  );
 }

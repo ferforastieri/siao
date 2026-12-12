@@ -5,7 +5,7 @@ Fundação do backend novo: Bun 1.4.5, Elysia, MongoDB 8 e um gateway WebSocket 
 ## Escopo desta entrega
 
 - Configuração por variáveis de ambiente, validada na subida.
-- Conexão com MongoDB, `ping` e criação idempotente dos índices de fundação.
+- Conexão com MongoDB, `ping` e comando idempotente de índices da fundação.
 - `GET /health` e `GET /health/ready`.
 - `GET /ws` com handshake por cookie ou ticket, uma conexão por sessão, heartbeat e limite de payload.
 - Envelope `request`/`response`, roteamento de ações por módulo, logs JSON e shutdown gracioso.
@@ -79,11 +79,11 @@ As principais estão em `.env.example`:
 
 O cliente abre `GET /ws` com o subprotocolo `siao.v1`.
 
-1. **Cookie**: `siao_access` com JWT HS256. Claims obrigatórias: `sub` (usuário), `tenantId` e `sid` (sessão). O JWT usa `iss=siao-api` e `aud=siao-app`.
+1. **Cookie**: `siao_access` com JWT HS256. Claims obrigatórias: `sub` (usuário), `tenantId`, `sid` (sessão) e `exp` (vencimento). O JWT usa `iss=siao-api` e `aud=siao-app`.
 2. **Ticket**: `?ticket=t_...`, válido por 60 segundos, uso único e guardado apenas como hash em `wsTickets`. O ticket carrega `sub`, `tenantId` e `sid`, nunca permissões.
-3. O principal é recarregado de `users`, `memberships` e `tenants`. Tenant suspenso, excluído, demo expirada ou vínculo ausente recusam o upgrade.
+3. O principal é recarregado de `users`, `memberships`, `tenants` e `authSessions`. Sessão revogada ou expirada, tenant suspenso, excluído, demo expirada ou vínculo ausente recusam o upgrade.
 4. Navegador precisa mandar `Origin` na allowlist. Cliente sem `Origin` só autentica com ticket.
-5. O servidor aceita uma conexão ativa por `sid`. Uma conexão nova fecha a anterior com `4001` e motivo `session_replaced`.
+5. O servidor aceita uma conexão ativa por `sid`. Uma conexão nova fecha a anterior com `4001` e motivo `session_replaced`. O `exp` do access token fecha o socket no vencimento, e a sessão é revalidada antes de cada ação.
 
 O endpoint HTTP que emite tickets entra com o módulo de auth. O serviço `JwtTicketService.issue` já está pronto para ele.
 
@@ -129,7 +129,7 @@ A fundação cobre:
 - `tenants`: slug único, status, demo e IDs do Stripe.
 - `memberships`: vínculo único por tenant/usuário e listagens.
 
-O deploy roda `bun run db:indexes` antes do restart e é o dono do estado. O boot da API também garante os índices da fundação com a mesma rotina idempotente; se ela falhar, o processo não sobe.
+O deploy roda `bun run db:indexes` antes do restart. O boot da API não cria índice. No desenvolvimento, `bun run dev` executa `db:indexes` uma vez antes de iniciar o servidor.
 
 ## Testes e typecheck
 
@@ -139,7 +139,7 @@ bun test
 bun run typecheck
 ```
 
-Os testes cobrem configuração, envelope, índices idempotentes, `/health`, handshake por cookie e ticket, rejeição sem sessão, origem e protocolo, `ping`/`echo`, uma conexão por sessão, heartbeat, limite de payload e shutdown com fechamento do cliente Mongo.
+Os testes cobrem configuração, envelope, índices idempotentes, `/health`, handshake por cookie e ticket, JWT inválido e expirado, ticket expirado, rejeição sem sessão, origem e protocolo, `ping`/`echo`, uma conexão por sessão, limite de 4008, revogação de sessão, `RATE_LIMITED` com `retryAfterMs`, heartbeat, limite de payload e shutdown com fechamento do cliente Mongo.
 
 O teste de integração com Mongo real fica desligado por padrão. Para rodar:
 

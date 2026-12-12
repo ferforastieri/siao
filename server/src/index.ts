@@ -4,7 +4,6 @@ import { JwtAccessTokenService, JwtTicketService } from "./auth/jwt.ts";
 import { MongoTicketStore } from "./auth/mongo-ticket-store.ts";
 import { MongoPrincipalRepository } from "./auth/principal.ts";
 import { loadConfig } from "./config.ts";
-import { ensureIndexes } from "./db/indexes.ts";
 import { connectMongo } from "./db/mongo.ts";
 import { createLogger, errorMessage } from "./logger.ts";
 
@@ -26,12 +25,6 @@ async function main(): Promise<void> {
   }
 
   const mongo = await connectMongo(config, logger);
-  try {
-    await ensureIndexes(mongo.db, undefined, logger);
-  } catch (error) {
-    await mongo.close();
-    throw error;
-  }
 
   const accessTokens = new JwtAccessTokenService(config.jwtSecret);
   const tickets = new JwtTicketService(config.jwtSecret, new MongoTicketStore(mongo.db));

@@ -7,6 +7,7 @@ export class RequestGate {
   constructor(
     private readonly maxInFlight: number,
     private readonly maxQueue: number,
+    private readonly retryAfterMs = 1000,
   ) {}
 
   async run<T>(task: () => Promise<T>): Promise<T> {
@@ -14,6 +15,7 @@ export class RequestGate {
       if (this.queue.length >= this.maxQueue) {
         throw new AppError("RATE_LIMITED", "Muitas requisições em andamento.", {
           retryable: true,
+          retryAfterMs: this.retryAfterMs,
         });
       }
       await new Promise<void>((resolve) => {

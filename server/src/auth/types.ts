@@ -14,6 +14,7 @@ export interface Principal {
   relationship: Relationship;
   access: string[];
   locationSharing: boolean;
+  accessTokenExpiresAt: number | null;
   tenant: {
     id: string;
     name: string;
@@ -23,12 +24,18 @@ export interface Principal {
   };
 }
 
-export interface AccessClaims {
+export type SessionState = "active" | "expired" | "revoked" | "missing";
+
+export interface SessionClaims {
   userId: string;
   tenantId: string;
   sessionId: string;
 }
 
-export interface TicketClaims extends AccessClaims {
+export interface AccessClaims extends SessionClaims {
+  expiresAt: number;
+}
+
+export interface TicketClaims extends SessionClaims {
   ticketId: string;
 }
