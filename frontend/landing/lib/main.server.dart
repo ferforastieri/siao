@@ -9,10 +9,11 @@ void main() {
   runApp(
     Document(
       lang: 'pt-BR',
-      title: 'Sião',
-      meta: const {'theme-color': '#FEFBF3', 'color-scheme': 'light'},
+      title: 'Sião, app de família para Santos dos Últimos Dias',
+      meta: const {'theme-color': '#FBF5E8', 'color-scheme': 'light'},
       head: const [
-        link(rel: 'icon', href: '/api/public/branding/logo'),
+        link(rel: 'icon', href: '/assets/favicon.png'),
+        link(rel: 'apple-touch-icon', href: '/assets/favicon.png'),
         link(rel: 'stylesheet', href: '/styles.css'),
       ],
       body: const App(),
