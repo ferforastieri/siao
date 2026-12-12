@@ -20,8 +20,10 @@ R2 é apenas o bucket privado `siao-media` para a mídia.
 - O app continua Flutter e o site continua Jaspr. Se o Fernando mudar uma das
   duas plataformas, a documentação será ajustada.
 - A infraestrutura do CT 135 está preparada, mas o primeiro deploy da stack
-  nova ainda não foi executado. Faltam o workflow na `main`, a autorização do
-  túnel Cloudflare, o domínio final e as credenciais do R2. Ver
+  nova ainda não foi executado. Falta o workflow na `main`. O domínio
+  `siao.vira.ia.br` já está publicado pelo Worker `siao-proxy`, que encaminha
+  para o hostname de origem `siao-origin.fer.tec.br` e para o túnel `siao`; a
+  validação da origem no CT 135 e do WSS está em andamento. Ver
   [`docs/deploy.md`](docs/deploy.md).
 
 ## O que dá para fazer
@@ -44,7 +46,8 @@ R2 é apenas o bucket privado `siao-media` para a mídia.
 flowchart LR
   App["App Flutter Web e Android"] -->|"HTTPS e WSS"| Edge["Cloudflare<br/>TLS na borda"]
   Site["Site Jaspr"] -->|"HTTPS"| Edge
-  Edge -->|"túnel siao"| Tunnel["cloudflared no CT 135"]
+  Edge -->|"siao.vira.ia.br"| Proxy["Worker siao-proxy<br/>rota siao.vira.ia.br/*"]
+  Proxy -->|"siao-origin.fer.tec.br"| Tunnel["cloudflared no CT 135<br/>túnel siao"]
   Tunnel -->|"/ws"| WS["API Bun e Elysia"]
   Tunnel -->|"/api/auth, /health"| HTTP["HTTP"]
   WS --> Mongo[("MongoDB 8")]
@@ -54,8 +57,12 @@ flowchart LR
 ```
 
 - **Uma conexão WebSocket por sessão** carrega as operações JSON do app.
-- **Ingresso** por Cloudflare Tunnel dedicado, com TLS na borda. O CT não abre
-  80/443; o Caddy interno é opcional e fica em `127.0.0.1:8080`.
+- **Ingresso** por Cloudflare Tunnel dedicado, com TLS na borda. O subdomínio
+  público passa pelo Worker `siao-proxy` (`siao.vira.ia.br/*`), que encaminha
+  para `siao-origin.fer.tec.br`, o hostname de origem do túnel. O CNAME direto
+  não é usado porque a rota wildcard `*.vira.ia.br/*` do Worker `vira` captura
+  o subdomínio. O CT não abre 80/443; o Caddy interno é opcional e fica em
+  `127.0.0.1:8080`.
 - **HTTP** fica para `/health`, login, refresh, logout, troca de tenant,
   localização em segundo plano com Bearer e webhook do Stripe. A lista completa
   e as demais exceções de bootstrap estão em
@@ -78,6 +85,7 @@ flowchart LR
 | [`docs/ws-protocol.md`](docs/ws-protocol.md) | Envelope, ações, eventos, erros, heartbeat, reconexão, backpressure e mapeamento das rotas atuais |
 | [`docs/mongodb.md`](docs/mongodb.md) | Coleções, campos, índices, unique, TTL e consultas principais |
 | [`docs/deploy.md`](docs/deploy.md) | CT 135, Bun, MongoDB, Cloudflare Tunnel, health check, backup e rollback |
+| [`server/README.md`](server/README.md) | Pacote da API nova, variáveis, handshake, ações, índices e testes |
 
 ## Estrutura do repositório
 
@@ -85,20 +93,22 @@ flowchart LR
 frontend/app                 aplicativo Flutter (Web e Android)
 frontend/landing             landing pública em Jaspr
 frontend/packages/family_ui  pacote de UI compartilhado
+server/                      API nova em Bun, Elysia, MongoDB e WebSocket
 workers/api                  API legada em Hono/Cloudflare (referência)
 workers/web                  entrypoint legado do Worker combinado (referência)
 docs/                        arquitetura, protocolo, MongoDB e deploy
 ```
 
-A API nova ainda não está no repositório. Quando entrar, a estrutura sugerida é
-`api/`, com os domínios e o gateway WebSocket descritos em
+A fundação da API nova está em [`server/`](server/README.md), com `/health`,
+`/ws`, configuração validada, índices e testes. Os domínios ainda não foram
+migrados; o desenho completo está em
 [`docs/architecture.md`](docs/architecture.md).
 
 ## Como rodar
 
 ### Pré-requisitos
 
-- Bun 1.2 ou superior
+- Bun 1.4.5
 - MongoDB 8
 - Flutter estável
 - Dart 3.10 ou superior para o site Jaspr
@@ -118,17 +128,18 @@ testes locais.
 
 ### API nova
 
-Quando a API nova existir, o fluxo previsto é:
-
 ```bash
-cd api
+cd server
 bun install
+cp .env.example .env
 bun run dev
 ```
 
-A API escuta em `http://localhost:3000`. As variáveis de ambiente estão
-descritas em [`docs/deploy.md`](docs/deploy.md). Nenhum segredo vai para o
-repositório.
+A API escuta em `http://localhost:3000`. O `/health` confirma o processo e o
+`/ws` atende o protocolo descrito em
+[`docs/ws-protocol.md`](docs/ws-protocol.md). As variáveis, os testes e o
+handshake estão em [`server/README.md`](server/README.md). Nenhum segredo vai
+para o repositório.
 
 O código legado em `workers/api` não roda sem os recursos do Cloudflare e não
 deve ser usado com `wrangler`.
@@ -159,10 +170,11 @@ jaspr serve
 O deploy da stack nova será feito no CT 135, com Bun, MongoDB 8 local,
 Cloudflare Tunnel e mídia no R2. O TLS termina na Cloudflare e o CT não abre
 80/443. O runbook, as dependências e o rollback estão em
-[`docs/deploy.md`](docs/deploy.md). Nada foi implantado ainda.
+[`docs/deploy.md`](docs/deploy.md). O primeiro deploy ainda não foi executado.
 
-- **Ingresso** pelo túnel `siao`; o Caddy interno é opcional e fica em
-  `127.0.0.1:8080`.
+- **Ingresso** pelo Worker `siao-proxy`, que leva `siao.vira.ia.br` ao hostname
+  de origem `siao-origin.fer.tec.br` e ao túnel `siao`; o Caddy interno é
+  opcional e fica em `127.0.0.1:8080`.
 - **Deploy** pelo workflow `.gitea/workflows/deploy.yml`, com o Gitea
   espelhando o GitHub e o `act_runner` no próprio CT.
 - **Backup** pelo `vzdump` diário do CT, com o MongoDB em modo snapshot
@@ -192,8 +204,9 @@ Cloudflare Tunnel e mídia no R2. O TLS termina na Cloudflare e o CT não abre
 
 - [Aplicativo Android](https://github.com/ferforastieri/siao/releases/latest/download/app-release.apk)
 - [Repositório](https://github.com/ferforastieri/siao)
-- Site e aplicativo web: `siao.fer.tec.br` previsto, aguardando a autorização
-  do túnel e do DNS. O endereço antigo não é mais publicado pelo Cloudflare.
+- Site e aplicativo web: `siao.vira.ia.br` publicado pelo Worker `siao-proxy`
+  até o túnel `siao` no CT 135. A validação da origem e do WSS está em
+  andamento. O endereço antigo não é mais publicado pelo Cloudflare.
 
 ## Licença
 
