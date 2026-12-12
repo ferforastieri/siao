@@ -141,6 +141,14 @@ Permissões:
 - `/opt/siao/releases`: `siao:siao`, `755`; o serviço só lê.
 - `/usr/local/sbin/siao-deploy`: `root:root`, `0755`.
 
+As pastas de trabalho são criadas e corrigidas pelo `siao-deploy` antes de cada release:
+
+```bash
+sudo install -d -o siao -g siao -m 0750 /opt/siao/shared/tmp /opt/siao/shared/quarantine
+```
+
+A instalação inicial pode antecipá-las, mas o deploy é o dono do estado: ele garante dono, grupo e permissão antes do restart. Não criar caminhos alternativos fora de `/opt/siao/shared`.
+
 ## 5. Instalação base
 
 O CT 135 já tem Bun 1.4.5, MongoDB 8.0.40 e `cloudflared` 2026.12.0. Os comandos abaixo são referência para reconstrução ou conferência, não um passo a repetir no servidor em produção.
@@ -254,6 +262,7 @@ JWT_SECRET=<segredo-gerado-no-servidor>
 COOKIE_SECURE=true
 COOKIE_SAME_SITE=lax
 R2_ENDPOINT=https://3511b03a1384eea0ca5e69de8d026bf5.r2.cloudflarestorage.com
+R2_REGION=auto
 R2_BUCKET=siao-media
 R2_ACCESS_KEY_ID=<chave-de-acesso>
 R2_SECRET_ACCESS_KEY=<segredo-de-acesso>
@@ -333,6 +342,8 @@ LimitNOFILE=65535
 [Install]
 WantedBy=multi-user.target
 ```
+
+`ReadWritePaths` libera `/opt/siao/shared/tmp` e `/opt/siao/shared/quarantine` para escrita persistente. Com `ProtectSystem=strict`, o restante do filesystem fica somente leitura, exceto o `/tmp` privado do serviço. As duas pastas precisam existir antes do restart; o `siao-deploy` as cria com `siao:siao` e `0750`.
 
 O `ExecStart` exato depende do `package.json` da API. O contrato é: escutar em `127.0.0.1:3000`, responder `/health` e encerrar de forma limpa no `SIGTERM`, drenando as conexões WS.
 
@@ -502,6 +513,7 @@ Contrato do `siao-deploy`:
 
 - É o único comando com `sudo` permitido para o usuário `siao`.
 - Cria a release com data e SHA, copia os artefatos e roda `bun run db:indexes`.
+- Garante `/opt/siao/shared/tmp` e `/opt/siao/shared/quarantine` com dono `siao:siao` e permissão `0750` antes do restart.
 - Troca o symlink `current`, reinicia `siao.service` e valida `GET /health`.
 - Se o health falhar, volta para a release anterior e reinicia o serviço.
 - Guarda as 3 últimas releases.
