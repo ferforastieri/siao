@@ -37,7 +37,7 @@ Origin: https://siao.example.com
 Cookie: siao_access=<jwt>
 ```
 
-O servidor responde `101` e ecoa `siao.v1`. Se o subprotocolo não for suportado, responde `400` antes do upgrade ou fecha com `4004`.
+O servidor responde `101` e ecoa `siao.v1`. Se o subprotocolo não for suportado, responde `400` antes do upgrade; `4004` só se a falha ocorrer depois do upgrade.
 
 Regras de versão:
 
@@ -56,7 +56,7 @@ Origem:
 
 ### 3.1 Cookie de sessão
 
-No navegador e no Android, quando o cookie está disponível, o upgrade leva `siao_access`. O servidor valida o JWT e carrega o principal. Token expirado ou ausente recebe `401` antes do upgrade.
+No navegador e no Android, quando o cookie está disponível, o upgrade leva `siao_access`. O servidor valida o JWT e carrega o principal. Token sem `exp`, inválido ou expirado recebe `401` antes do upgrade. O socket fecha no vencimento do `exp`, e a sessão em `authSessions` é revalidada antes de cada ação; logout ou revogação impede a reconexão e derruba o socket.
 
 Vantagem: uma ida a menos. Limitação: alguns clientes Android não enviam `Cookie` no upgrade com a mesma facilidade que o navegador.
 
@@ -93,7 +93,7 @@ Regras do ticket:
 - Uso único. O consumo é atômico; o segundo uso falha.
 - Guardado apenas como hash.
 - Ao consumir, o servidor recarrega o principal do banco. O ticket não carrega permissões.
-- Ticket inválido, expirado ou já usado fecha com `4002`.
+- Ticket inválido, expirado ou já usado recebe `401` antes do upgrade; `4002` só se a falha ocorrer depois do upgrade.
 
 ### 3.3 Sessão pronta
 
@@ -195,6 +195,8 @@ O cliente deve ter no máximo 8 requisições em voo e timeout de 20 segundos po
 }
 ```
 
+Quando `code` for `RATE_LIMITED`, `error` inclui `retryAfterMs` em milissegundos, além de `retryable: true`. Os demais erros omitem o campo.
+
 ### 4.4 Evento
 
 ```json
@@ -290,10 +292,10 @@ Quando `retryable` for `true`, o cliente pode tentar de novo com backoff. Nunca 
 | `1011` | Erro interno do servidor |
 | `1013` | Backpressure, tente novamente |
 | `4001` | Sessão expirada ou revogada, faça refresh e reconecte |
-| `4002` | Ticket inválido, expirado ou já usado |
+| `4002` | Ticket inválido, expirado ou já usado, quando a falha ocorre depois do upgrade; antes dele, HTTP `401` |
 | `4003` | Tenant suspenso, excluído, demo expirada ou membership removida |
-| `4004` | Versão de protocolo não suportada |
-| `4008` | Limite de conexões ou de requisições excedido |
+| `4004` | Versão de protocolo não suportada, quando a falha ocorre depois do upgrade; antes dele, HTTP `400` |
+| `4008` | Limite de conexões simultâneas por usuário excedido; requisições usam `RATE_LIMITED` |
 | `4010` | Servidor em manutenção |
 
 ## 7. Catálogo de ações

@@ -51,7 +51,7 @@ O desenho atual não tem Caddy instalado. Se os estáticos forem separados da AP
 | Ingress | `cloudflared-siao` 2026.12.0, túnel dedicado `siao`, sem portas públicas; domínio `siao.vira.ia.br` publicado pelo Worker `siao-proxy` até o hostname de origem `siao-origin.fer.tec.br` |
 | Caddy | não instalado; se entrar, fica interno em `127.0.0.1:8080` e sem TLS próprio |
 | Runner | `act_runner` v0.2.13, nome `siao-ct135`, label `siao:host` (label `siao` em modo host), online |
-| Workflow | `.gitea/workflows/deploy.yml` com `runs-on: siao`, checkout em `/opt/siao/app`, `bun install`/`bun test`, `sudo siao-deploy` e validação de `/health` |
+| Workflow | `.gitea/workflows/deploy.yml` com `runs-on: siao`, checkout em `/opt/siao/app`, `bun install`/`bun test` em `/opt/siao/app/server`, `sudo siao-deploy` e validação de `/health` |
 | Gitea | CT 134 espelha o GitHub a cada 1 min; o sync foi testado e o Gitea só dispara o deploy |
 | Releases | `/opt/siao/releases/<data>-<sha>`, symlink `current`, 3 releases guardadas e rollback automático |
 | Mídia | Cloudflare R2, bucket `siao-media`, privado, endpoint S3 `https://3511b03a1384eea0ca5e69de8d026bf5.r2.cloudflarestorage.com`; upload e download por URL pré-assinada, sem domínio público |
@@ -244,7 +244,7 @@ As senhas são geradas no servidor, guardadas no gerenciador de segredos do Fern
 
 ### 6.3 Índices
 
-O deploy é o dono dos índices. O helper `siao-deploy` roda `bun run db:indexes` antes de trocar o symlink e reiniciar o `siao.service`; se o comando falhar, o deploy falha e não publica a release. Nenhum índice destrutivo entra no deploy. O boot da API também garante os índices da fundação com a mesma rotina idempotente; se ela falhar, o processo não sobe.
+O deploy é o dono dos índices. O helper `siao-deploy` roda `bun run db:indexes` antes de trocar o symlink e reiniciar o `siao.service`; se o comando falhar, o deploy falha e não publica a release. Nenhum índice destrutivo entra no deploy. O boot da API não cria índice.
 
 Backup: o MongoDB não tem dump lógico dedicado. O `vzdump` do host captura `/var/lib/mongodb` em modo snapshot com o `mongod` rodando; a cópia é crash-consistent, como um desligamento abrupto, e não um dump consistente do banco. A restauração precisa validar os dados e rodar `bun run db:indexes`.
 
@@ -501,11 +501,11 @@ jobs:
           git reset --hard origin/main
 
       - name: Install
-        working-directory: /opt/siao/app
+        working-directory: /opt/siao/app/server
         run: bun install --frozen-lockfile
 
       - name: Test
-        working-directory: /opt/siao/app
+        working-directory: /opt/siao/app/server
         run: bun test
 
       - name: Deploy
@@ -522,8 +522,8 @@ merge na main no GitHub
   -> espelho do Gitea sincroniza (cerca de 1 min)
   -> workflow .gitea/workflows/deploy.yml no runner siao
   -> checkout em /opt/siao/app (git fetch + reset --hard origin/main)
-  -> bun install --frozen-lockfile
-  -> bun test
+  -> bun install --frozen-lockfile em server/
+  -> bun test em server/
   -> sudo /usr/local/sbin/siao-deploy
   -> release em /opt/siao/releases/<data>-<sha>
   -> bun run db:indexes

@@ -120,8 +120,8 @@ Com Caddy interno, o `cloudflared` entrega em `127.0.0.1:8080` e o Caddy repassa
 Passo a passo:
 
 1. O cliente abre `wss://<host>/ws` com o subprotocolo `siao.v1` e autentica por cookie de sessão ou ticket de uso único.
-2. A API valida a origem, consome o ticket quando houver, verifica o JWT de acesso e carrega o principal com `userId`, `tenantId`, papel, vínculo e permissões.
-3. Tenant suspenso, excluído, demo expirada ou membership ausente encerram o upgrade com erro antes de aceitar a conexão.
+2. A API valida a origem, consome o ticket quando houver, verifica o JWT de acesso, valida a sessão em `authSessions` e carrega o principal com `userId`, `tenantId`, papel, vínculo e permissões.
+3. Sessão revogada ou expirada, tenant suspenso, excluído, demo expirada ou membership ausente encerram o upgrade com erro antes de aceitar a conexão.
 4. A conexão entra na sala do tenant e na sala do usuário. O servidor envia `session.ready` com `connectionId`, versão e limites.
 5. O cliente envia `{ "id": "...", "action": "...", "payload": { ... } }`. O `id` é único na conexão e volta igual no ack.
 6. O gateway valida o envelope, o tamanho e o schema da ação. Payload inválido retorna `VALIDATION_FAILED` sem chamar o serviço.
@@ -143,7 +143,7 @@ Passo a passo:
 
 Duas formas, nesta ordem:
 
-1. **Cookie de sessão**: usada no navegador e no Android quando o cookie está disponível. O servidor lê `siao_access` no upgrade. Se o token expirou, responde `401` antes do upgrade.
+1. **Cookie de sessão**: usada no navegador e no Android quando o cookie está disponível. O servidor lê `siao_access` no upgrade. Se o token não tem `exp`, expirou ou a sessão está revogada, responde `401` antes do upgrade. O socket fecha no vencimento do `exp`.
 2. **Ticket de curta duração**: `POST /api/auth/ws-ticket` com cookie e CSRF devolve um ticket de 60 segundos, uso único, guardado como hash. O app abre `wss://<host>/ws?ticket=<ticket>`. O consumo é atômico no Mongo: `usedAt` só é gravado uma vez.
 
 O ticket resolve o caso do Android e de clientes que não controlam o header `Cookie` no upgrade. Ele não substitui a sessão: o ticket só identifica `userId` e `tenantId`, e o principal é recarregado do banco no handshake.
