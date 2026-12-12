@@ -2,7 +2,7 @@
 
 Runbook da stack nova no CT 135 do servidor do Fernando. A infraestrutura foi preparada pelo Sérgio em 12/12/2026; o primeiro deploy real ainda não foi executado. O desenho está fechado e este documento separa o que já existe do que ainda depende de terceiros.
 
-- Status: infraestrutura preparada, primeiro deploy pendente. A mídia vai para o Cloudflare R2; o backup do CT é só o `vzdump` do host.
+- Status: infraestrutura preparada, domínio publicado e primeiro deploy pendente. A mídia vai para o Cloudflare R2; o backup do CT é só o `vzdump` do host.
 - Alvo: CT 135 com Bun 1.4.5, Elysia, MongoDB 8.0.40 local e mídia no Cloudflare R2, atrás de um Cloudflare Tunnel dedicado.
 - Fora de escopo: deploy manual, migração de dados, criação do workflow e implementação do R2 nesta entrega de documentação.
 
@@ -13,7 +13,8 @@ Referência das decisões: [issue #6](https://github.com/ferforastieri/siao/issu
 ```mermaid
 flowchart TB
   Internet["Internet"] -->|"HTTPS e WSS"| Edge["Cloudflare<br/>TLS na borda"]
-  Edge -->|"túnel siao"| Tunnel["cloudflared 2026.12.0<br/>CT 135"]
+  Edge -->|"siao.vira.ia.br"| Proxy["Worker siao-proxy<br/>rota siao.vira.ia.br/*"]
+  Proxy -->|"siao-origin.fer.tec.br"| Tunnel["cloudflared-siao 2026.12.0<br/>CT 135"]
   Tunnel -->|"HTTP 127.0.0.1:3000"| Bun["siao.service<br/>Bun 1.4.5"]
   Tunnel -.->|"se Caddy existir"| Caddy["Caddy interno<br/>127.0.0.1:8080"]
   Caddy -.->|"/api, /ws e estáticos"| Bun
@@ -30,7 +31,9 @@ flowchart TB
   R2 -.->|"fora do vzdump"| Offsite["R2 é externo ao CT"]
 ```
 
-O tráfego público entra pela Cloudflare e chega ao CT 135 pelo túnel `siao`. O CT não abre 80/443: o `cloudflared` faz uma conexão de saída e entrega em `127.0.0.1:3000`. O TLS termina na borda da Cloudflare; o CT só fala HTTP em loopback.
+O tráfego público entra pela Cloudflare e chega ao CT 135 pelo túnel `siao`. O domínio `siao.vira.ia.br` é publicado pelo Worker `siao-proxy`, com a rota `siao.vira.ia.br/*`, que encaminha para o hostname de origem `siao-origin.fer.tec.br`. Esse hostname é um CNAME proxied do túnel, e o `cloudflared-siao` entrega em `127.0.0.1:3000`. O CT não abre 80/443: o `cloudflared` faz uma conexão de saída. O TLS termina na borda da Cloudflare; o CT só fala HTTP em loopback.
+
+O CNAME direto de `siao.vira.ia.br` para o túnel não é usado porque a zona `vira.ia.br` tem a rota wildcard `*.vira.ia.br/*` do Worker `vira`, que captura o subdomínio antes da origem. A rota específica do `siao-proxy` é a via pública; `siao-origin.fer.tec.br` serve só como alvo do proxy e não é divulgado como endereço do app.
 
 A mídia final fica no bucket R2 privado; o CT guarda apenas temporários e quarentena. O backup do CT é o `vzdump` do host; o MongoDB entra em modo snapshot, então a cópia é crash-consistent, não um dump lógico.
 
@@ -45,7 +48,7 @@ O desenho atual não tem Caddy instalado. Se os estáticos forem separados da AP
 | CT | 135, `192.168.15.39`, Ubuntu 24.04.5, 2 vCPU, 2 GB de RAM, 40 GB, unprivileged, onboot |
 | MongoDB | 8.0.40 local, `127.0.0.1:27017`, autenticação ligada, banco `siao`, usuário de app `siao` com `readWrite`; entra no `vzdump` em modo snapshot, crash-consistent |
 | Runtime | Bun 1.4.5, serviço systemd `siao.service` em `127.0.0.1:3000` |
-| Ingress | `cloudflared` 2026.12.0, túnel dedicado `siao`, sem portas públicas; CNAME previsto `siao.vira.ia.br` |
+| Ingress | `cloudflared-siao` 2026.12.0, túnel dedicado `siao`, sem portas públicas; domínio `siao.vira.ia.br` publicado pelo Worker `siao-proxy` até o hostname de origem `siao-origin.fer.tec.br` |
 | Caddy | não instalado; se entrar, fica interno em `127.0.0.1:8080` e sem TLS próprio |
 | Runner | `act_runner` v0.2.13, nome `siao-ct135`, label `siao:host` (label `siao` em modo host), online |
 | Workflow | `.gitea/workflows/deploy.yml` com `runs-on: siao`, checkout em `/opt/siao/app`, `bun install`/`bun test`, `sudo siao-deploy` e validação de `/health` |
@@ -59,11 +62,10 @@ O desenho atual não tem Caddy instalado. Se os estáticos forem separados da AP
 
 | Item | Depende de | Impacto |
 | --- | --- | --- |
-| Autorização da zona `vira.ia.br` e do túnel `siao` | Fernando | Bloqueia URL pública, TLS e WSS |
-| Token e credenciais do túnel | Fernando e Sérgio | Bloqueia o `cloudflared` de produção |
-| Publicação do CNAME `siao.vira.ia.br` | Sérgio | Bloqueia cookie, CORS, links e app Android |
+| Validação da origem no CT 135 | Sérgio | Confirma que o tráfego público chega ao Bun do CT 135 e não a outro guest |
+| Validação do WSS público | Sérgio e Elias | Bloqueia o app em tempo real pelo domínio publicado |
 | Credenciais do MongoDB no `siao.env` | Sérgio | Bloqueia `/health/ready` e persistência |
-| Credenciais R2 (`R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY`) | Fernando | Bloqueia upload e download de mídia |
+| Integração R2 no backend | Elias | Credenciais já estão no `siao.env`; falta o código de upload/download e validar as URLs pré-assinadas |
 | Firebase, Stripe e VAPID | Fernando | Push e billing ficam desligados |
 | Teste de restauração completa do CT 135 | Sérgio | Valida o RTO e o procedimento |
 | Cópia externa do `vzdump` | Sérgio e Fernando | Protege contra perda do host |
@@ -124,8 +126,7 @@ Diretórios:
   siao.env
   firebase-service-account.json
 /etc/cloudflared/
-  config.yml
-  <tunnel-id>.json
+  tunnel.token
 /usr/local/sbin/
   siao-deploy
 ```
@@ -136,7 +137,7 @@ Permissões:
 
 - `/etc/siao/siao.env`: `root:root`, `600`.
 - `/etc/siao/firebase-service-account.json`: `root:siao`, `640`.
-- `/etc/cloudflared`: `root:root`, `700`; `config.yml` e credenciais `600`.
+- `/etc/cloudflared`: `root:root`, `700`; `tunnel.token` `600`.
 - `/opt/siao/shared/tmp` e `/opt/siao/shared/quarantine`: `siao:siao`, `750`.
 - `/opt/siao/releases`: `siao:siao`, `755`; o serviço só lê.
 - `/usr/local/sbin/siao-deploy`: `root:root`, `0755`.
@@ -257,8 +258,8 @@ HOST=127.0.0.1
 PORT=3000
 LOG_LEVEL=info
 SHUTDOWN_TIMEOUT_MS=20000
-PUBLIC_ORIGIN=https://<dominio>
-CORS_ORIGIN=https://<dominio>
+PUBLIC_ORIGIN=https://siao.vira.ia.br
+CORS_ORIGIN=https://siao.vira.ia.br
 MONGODB_URI=mongodb://siao:<senha>@127.0.0.1:27017/siao?authSource=siao&replicaSet=rs0
 MONGODB_DB=siao
 JWT_SECRET=<segredo-gerado-no-servidor>
@@ -294,7 +295,7 @@ Regras:
 - `MONGODB_URI` e `R2_SECRET_ACCESS_KEY` não aparecem em log, em `ps`, no repositório ou no chat.
 - O bucket `siao-media` é privado. Upload e download usam URLs pré-assinadas e curtas; não há domínio público de mídia.
 - O Stripe, o Firebase, o VAPID e o R2 podem ficar vazios no primeiro boot; as funções correspondentes respondem `SERVICE_UNAVAILABLE` até configurar.
-- Quando o domínio final for confirmado, `PUBLIC_ORIGIN`, `CORS_ORIGIN`, o app Flutter e o CNAME são atualizados no mesmo deploy.
+- O domínio público é `siao.vira.ia.br`. Se ele mudar, `PUBLIC_ORIGIN`, `CORS_ORIGIN`, a rota do Worker e o app Flutter são atualizados no mesmo deploy.
 
 ### 7.1 CORS do bucket R2
 
@@ -314,7 +315,7 @@ O upload direto do Flutter Web e a leitura por URL pré-assinada acontecem no na
 }
 ```
 
-- A origem é a mesma de `PUBLIC_ORIGIN` e `CORS_ORIGIN`; quando o domínio final for confirmado, atualizar a regra no mesmo deploy.
+- A origem é `https://siao.vira.ia.br`, a mesma de `PUBLIC_ORIGIN` e `CORS_ORIGIN`; se o domínio mudar, atualizar a regra no mesmo deploy.
 - Não usar `*` em produção. Para desenvolvimento local, cadastrar a origem exata do Flutter Web, nunca liberar todas.
 - `PUT` atende o upload pré-assinado; `GET` e `HEAD` atendem imagem, avatar, logo e vídeo. `Range` permite busca no vídeo; `ETag`, `Content-Range` e `Accept-Ranges` deixam o navegador validar e retomar.
 - `Content-Type` precisa entrar nos headers assinados e no CORS. Se o cliente enviar `Content-MD5`, ele também entra.
@@ -376,26 +377,32 @@ Se `curl` não estiver disponível, usar `wget -qO-` ou deixar o monitor externo
 
 ## 9. Ingress com Cloudflare Tunnel
 
-O CT 135 não tem Caddy instalado. O caminho atual é:
+O CT 135 não tem Caddy instalado. O caminho público é:
 
 ```text
-Internet -> Cloudflare (TLS) -> túnel siao -> cloudflared -> 127.0.0.1:3000 (Bun)
+Internet -> Cloudflare (TLS) -> Worker siao-proxy (siao.vira.ia.br/*)
+         -> siao-origin.fer.tec.br -> túnel siao -> cloudflared-siao
+         -> 127.0.0.1:3000 (Bun)
 ```
 
-O `cloudflared` roda como serviço no CT e não abre porta de entrada. A conexão é de saída para a Cloudflare. O TLS é terminado na borda; o trecho até o CT é o túnel criptografado.
+O `cloudflared-siao` roda como serviço systemd no CT, usa o token em `/etc/cloudflared/tunnel.token` (`root:root`, `600`) e não abre porta de entrada. A conexão é de saída para a Cloudflare. O TLS é terminado na borda; o trecho até o CT é o túnel criptografado.
 
-Configuração de referência em `/etc/cloudflared/config.yml`:
+O ingress do túnel é gerenciado no painel ou pela API da Cloudflare e aponta dois hostnames para `http://127.0.0.1:3000`: `siao-origin.fer.tec.br`, que é o alvo do Worker, e `siao.vira.ia.br`, o nome público. O `siao-proxy` é quem atende o público; o hostname de origem não deve ser divulgado. O CNAME direto não é usado porque a rota wildcard `*.vira.ia.br/*` do Worker `vira` captura o subdomínio.
+
+Referência de configuração local, se o túnel for migrado de token para arquivo:
 
 ```yaml
 tunnel: siao
 credentials-file: /etc/cloudflared/<tunnel-id>.json
 ingress:
+  - hostname: siao-origin.fer.tec.br
+    service: http://127.0.0.1:3000
   - hostname: siao.vira.ia.br
     service: http://127.0.0.1:3000
   - service: http_status:404
 ```
 
-O hostname `siao.vira.ia.br` está definido; a publicação depende da autorização da zona `vira.ia.br` pelo Fernando. O token e as credenciais do túnel ficam no gerenciador de segredos e em arquivo `600`; nunca no repositório, no chat ou no histórico do shell.
+O token e as credenciais ficam no gerenciador de segredos e em arquivo `600`; nunca no repositório, no chat ou no histórico do shell.
 
 ### 9.1 Caddy interno (opcional)
 
@@ -403,6 +410,8 @@ Se o app e o site forem servidos por um processo separado, o Caddy fica em `127.
 
 ```yaml
 ingress:
+  - hostname: siao-origin.fer.tec.br
+    service: http://127.0.0.1:8080
   - hostname: siao.vira.ia.br
     service: http://127.0.0.1:8080
   - service: http_status:404
@@ -450,17 +459,18 @@ Pontos de atenção:
 - Cabeçalhos de segurança e CSP entram no Caddy ou em um `_headers` equivalente. A política atual está em `frontend/app/tool/site_headers.txt` e no `finalize.dart` da landing.
 - O Caddy não usa Let's Encrypt e não abre 80/443. O certificado público é da Cloudflare.
 
-## 10. DNS e TLS
+## 10. DNS, TLS e publicação
 
-1. O Fernando autoriza a zona `vira.ia.br` e o túnel `siao`.
-2. O túnel é criado e as credenciais são guardadas no Vault e em `/etc/cloudflared`.
-3. O CNAME `siao.vira.ia.br` aponta para `<tunnel-id>.cfargotunnel.com`, criado por `cloudflared tunnel route dns siao siao.vira.ia.br` ou pelo painel da Cloudflare.
-4. O ingress aponta para `http://127.0.0.1:3000` (ou `http://127.0.0.1:8080`, com Caddy).
-5. Testar `https://siao.vira.ia.br/health` e o upgrade WS com `wscat` ou ferramenta equivalente.
+O domínio público `siao.vira.ia.br` está publicado. O caminho atual:
+
+1. A zona `vira.ia.br` tem a rota wildcard `*.vira.ia.br/*` do Worker `vira`, que respondia 404 para `siao`. Por isso o subdomínio não é ligado por CNAME direto ao túnel.
+2. A rota específica `siao.vira.ia.br/*` do Worker `siao-proxy` encaminha para o hostname de origem `siao-origin.fer.tec.br`.
+3. `siao-origin.fer.tec.br` é um CNAME proxied para o túnel `siao`; o `cloudflared-siao` no CT 135 entrega em `http://127.0.0.1:3000` (ou `127.0.0.1:8080`, com Caddy).
+4. Testar `https://siao.vira.ia.br/health` e o upgrade WSS com `wscat` ou ferramenta equivalente. A validação da origem no CT 135 e do WSS está em andamento.
 
 Não criar registro `A` ou `AAAA` para o CT e não abrir 80/443. O TLS público é da Cloudflare; o CT só recebe HTTP em loopback.
 
-O domínio público é `siao.vira.ia.br`. A publicação ainda depende da autorização da zona `vira.ia.br` e do túnel pelo Fernando. Se o nome mudar, atualizar `PUBLIC_ORIGIN`, `CORS_ORIGIN`, o app Flutter e o CNAME. O endpoint do R2 não muda com o domínio.
+O domínio público é `siao.vira.ia.br`. Se o nome mudar, atualizar `PUBLIC_ORIGIN`, `CORS_ORIGIN`, a rota do Worker, o ingress do túnel e o app Flutter. O endpoint do R2 não muda com o domínio.
 
 ## 11. Espelho, runner e pipeline
 
@@ -663,11 +673,13 @@ Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram v
 - [x] `vzdump` do host: job global `all 1`, 04:30 America/Sao_Paulo, snapshot, zstd, `backup-internal`, retenção 3 diários + 2 semanais + 1 mensal.
 - [ ] Teste de restauração completa do CT 135.
 - [ ] Cópia externa do `vzdump`.
-- [ ] Credenciais R2 no `siao.env`.
-- [ ] Bucket `siao-media` privado e URLs pré-assinadas de upload/download validadas.
+- [x] Credenciais R2 no `siao.env` e token `siao-media-rw` testado (list/PUT/GET/DELETE).
+- [ ] CORS do bucket `siao-media` e URLs pré-assinadas de upload/download validadas.
 - [ ] `/health` real e workflow `.gitea/workflows/deploy.yml` na `main`.
-- [ ] Autorização da zona `vira.ia.br` e do túnel `siao` pelo Fernando.
-- [ ] CNAME `siao.vira.ia.br` e ingress para `127.0.0.1:3000`.
+- [x] Túnel `siao` criado; `cloudflared-siao` ativo e token em `/etc/cloudflared/tunnel.token` com `600`.
+- [x] CNAME proxied de `siao-origin.fer.tec.br` para o túnel `siao`; domínio `siao.vira.ia.br` publicado pelo Worker `siao-proxy`.
+- [ ] Validação da origem no CT 135: `/health` público responde `200` com `mode: "bootstrap"`, mas a origem ainda não foi confirmada.
+- [ ] WSS público validado pelo domínio.
 - [ ] `siao.env` com todos os segredos, permissão `600`.
 - [ ] Índices criados.
 - [ ] Primeiro deploy pelo workflow, sem deploy manual.
@@ -685,13 +697,13 @@ Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram v
 - Não acessei o CT 135. Os valores de IP, versões, serviço, runner, espelho e backup vêm do levantamento do Sérgio.
 - O primeiro deploy real não foi executado.
 - O `/health` real e o workflow ainda não estão na `main` nesta entrega.
-- O túnel `siao` ainda não tem autorização da zona; não existe URL pública.
-- O CNAME `siao.vira.ia.br` ainda não foi criado.
+- O domínio `siao.vira.ia.br` está publicado pelo Worker `siao-proxy` até `siao-origin.fer.tec.br`. O `/health` público respondeu `200` com `mode: "bootstrap"` em 12/12 às 18:54, mas não confirmei que a resposta vem do processo do CT 135; o WSS público não foi validado.
+- Não inspecionei o código do Worker `siao-proxy` nem o ingress gerenciado no painel da Cloudflare.
 - O `vzdump` foi informado pelo Sérgio: último backup manual do CT 135 em 12/12 às 14:27, 882 MB, `zstd -t` OK. O primeiro depois da mudança para o R2 ainda não foi medido.
 - A restauração completa do CT 135 não foi testada; só a integridade do arquivo foi validada.
 - Não existe cópia externa do `vzdump`. Se o host for perdido, os dois discos podem ir junto.
 - O espaço do `backup-internal` é compartilhado com outros guests; o consumo do CT 135 não foi medido.
-- A integração com o R2 ainda não está implementada: as credenciais não foram fornecidas e as URLs pré-assinadas não foram validadas.
+- A integração com o R2 ainda não está implementada; o token foi testado (list/PUT/GET/DELETE) e as credenciais estão no `siao.env`, mas as URLs pré-assinadas do backend não foram validadas.
 - O Caddy interno não está instalado; o caminho opcional com estáticos não foi validado.
 - O limite de upload do R2 para vídeos de 100 MB não foi validado.
 - O tempo de build e o consumo de RAM com o runner no CT não foram medidos.
@@ -702,8 +714,6 @@ Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram v
 
 ## 18. Decisões que dependem do Fernando
 
-- Autorizar a zona `vira.ia.br` e o túnel `siao`, com o token entregue pelo Vault.
-- Confirmar quem controla o DNS de `vira.ia.br`.
 - Definir a janela de cutover e a comunicação com a família.
 - Definir a retenção de estatísticas de jogos.
 - Definir uma cópia externa do `vzdump` e testar a restauração completa do CT 135.

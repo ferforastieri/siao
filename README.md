@@ -20,8 +20,10 @@ R2 é apenas o bucket privado `siao-media` para a mídia.
 - O app continua Flutter e o site continua Jaspr. Se o Fernando mudar uma das
   duas plataformas, a documentação será ajustada.
 - A infraestrutura do CT 135 está preparada, mas o primeiro deploy da stack
-  nova ainda não foi executado. Faltam o workflow na `main`, a autorização do
-  túnel Cloudflare, o domínio final e as credenciais do R2. Ver
+  nova ainda não foi executado. Falta o workflow na `main`. O domínio
+  `siao.vira.ia.br` já está publicado pelo Worker `siao-proxy`, que encaminha
+  para o hostname de origem `siao-origin.fer.tec.br` e para o túnel `siao`; a
+  validação da origem no CT 135 e do WSS está em andamento. Ver
   [`docs/deploy.md`](docs/deploy.md).
 
 ## O que dá para fazer
@@ -44,7 +46,8 @@ R2 é apenas o bucket privado `siao-media` para a mídia.
 flowchart LR
   App["App Flutter Web e Android"] -->|"HTTPS e WSS"| Edge["Cloudflare<br/>TLS na borda"]
   Site["Site Jaspr"] -->|"HTTPS"| Edge
-  Edge -->|"túnel siao"| Tunnel["cloudflared no CT 135"]
+  Edge -->|"siao.vira.ia.br"| Proxy["Worker siao-proxy<br/>rota siao.vira.ia.br/*"]
+  Proxy -->|"siao-origin.fer.tec.br"| Tunnel["cloudflared no CT 135<br/>túnel siao"]
   Tunnel -->|"/ws"| WS["API Bun e Elysia"]
   Tunnel -->|"/api/auth, /health"| HTTP["HTTP"]
   WS --> Mongo[("MongoDB 8")]
@@ -54,8 +57,12 @@ flowchart LR
 ```
 
 - **Uma conexão WebSocket por sessão** carrega as operações JSON do app.
-- **Ingresso** por Cloudflare Tunnel dedicado, com TLS na borda. O CT não abre
-  80/443; o Caddy interno é opcional e fica em `127.0.0.1:8080`.
+- **Ingresso** por Cloudflare Tunnel dedicado, com TLS na borda. O subdomínio
+  público passa pelo Worker `siao-proxy` (`siao.vira.ia.br/*`), que encaminha
+  para `siao-origin.fer.tec.br`, o hostname de origem do túnel. O CNAME direto
+  não é usado porque a rota wildcard `*.vira.ia.br/*` do Worker `vira` captura
+  o subdomínio. O CT não abre 80/443; o Caddy interno é opcional e fica em
+  `127.0.0.1:8080`.
 - **HTTP** fica para `/health`, login, refresh, logout, troca de tenant,
   localização em segundo plano com Bearer e webhook do Stripe. A lista completa
   e as demais exceções de bootstrap estão em
@@ -163,10 +170,11 @@ jaspr serve
 O deploy da stack nova será feito no CT 135, com Bun, MongoDB 8 local,
 Cloudflare Tunnel e mídia no R2. O TLS termina na Cloudflare e o CT não abre
 80/443. O runbook, as dependências e o rollback estão em
-[`docs/deploy.md`](docs/deploy.md). Nada foi implantado ainda.
+[`docs/deploy.md`](docs/deploy.md). O primeiro deploy ainda não foi executado.
 
-- **Ingresso** pelo túnel `siao`; o Caddy interno é opcional e fica em
-  `127.0.0.1:8080`.
+- **Ingresso** pelo Worker `siao-proxy`, que leva `siao.vira.ia.br` ao hostname
+  de origem `siao-origin.fer.tec.br` e ao túnel `siao`; o Caddy interno é
+  opcional e fica em `127.0.0.1:8080`.
 - **Deploy** pelo workflow `.gitea/workflows/deploy.yml`, com o Gitea
   espelhando o GitHub e o `act_runner` no próprio CT.
 - **Backup** pelo `vzdump` diário do CT, com o MongoDB em modo snapshot
@@ -196,9 +204,9 @@ Cloudflare Tunnel e mídia no R2. O TLS termina na Cloudflare e o CT não abre
 
 - [Aplicativo Android](https://github.com/ferforastieri/siao/releases/latest/download/app-release.apk)
 - [Repositório](https://github.com/ferforastieri/siao)
-- Site e aplicativo web: `siao.vira.ia.br` definido, aguardando a autorização
-  da zona, do túnel e do DNS. O endereço antigo não é mais publicado pelo
-  Cloudflare.
+- Site e aplicativo web: `siao.vira.ia.br` publicado pelo Worker `siao-proxy`
+  até o túnel `siao` no CT 135. A validação da origem e do WSS está em
+  andamento. O endereço antigo não é mais publicado pelo Cloudflare.
 
 ## Licença
 

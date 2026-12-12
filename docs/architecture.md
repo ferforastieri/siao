@@ -2,13 +2,13 @@
 
 Documento da stack alvo: **Bun + Elysia + MongoDB**, com uma conexão WebSocket por sessão para operações JSON. O app continua Flutter e o site continua Jaspr. O código atual em `workers/api` é a implementação legada em Hono/Cloudflare e será substituído, não migrado.
 
-- Status: proposta para revisão. Nada foi implantado.
+- Status: arquitetura da fundação em revisão; infraestrutura e domínio publicados, deploy da stack nova pendente.
 - Escopo: arquitetura, fluxo de uma requisição WS, autenticação, limites e decisões.
 - Fora de escopo: código de produção, migração de dados e deploy real.
 
 ## 1. Resumo
 
-Uma única API Bun/Elysia roda no CT 135 do servidor do Fernando. O MongoDB guarda o estado e a mídia final fica no Cloudflare R2. O ingresso é um Cloudflare Tunnel dedicado, com TLS na borda, e o CT não abre 80/443. Toda operação de dados do app passa por `/ws`; o HTTP fica restrito a saúde, autenticação de sessão e poucas exceções documentadas. A mídia usa URLs pré-assinadas do R2.
+Uma única API Bun/Elysia roda no CT 135 do servidor do Fernando. O MongoDB guarda o estado e a mídia final fica no Cloudflare R2. O ingresso público é o Worker `siao-proxy` em `siao.vira.ia.br`, que encaminha para o hostname de origem `siao-origin.fer.tec.br` e para um Cloudflare Tunnel dedicado, com TLS na borda; o CT não abre 80/443. Toda operação de dados do app passa por `/ws`; o HTTP fica restrito a saúde, autenticação de sessão e poucas exceções documentadas. A mídia usa URLs pré-assinadas do R2.
 
 ```mermaid
 flowchart TB
@@ -17,14 +17,16 @@ flowchart TB
     Site["Site Jaspr"]
   end
   Edge["Cloudflare<br/>TLS na borda"]
-  Tunnel["cloudflared no CT 135<br/>túnel siao"]
-  Proxy["Caddy interno opcional<br/>127.0.0.1:8080"]
+  WProxy["Worker siao-proxy<br/>siao.vira.ia.br/*"]
+  Tunnel["cloudflared no CT 135<br/>siao-origin.fer.tec.br"]
+  Caddy["Caddy interno opcional<br/>127.0.0.1:8080"]
   App -->|"HTTPS e WSS"| Edge
   Site -->|"HTTPS"| Edge
-  Edge -->|"túnel siao"| Tunnel
+  Edge -->|"siao.vira.ia.br"| WProxy
+  WProxy -->|"siao-origin.fer.tec.br"| Tunnel
   Tunnel -->|"HTTP 127.0.0.1:3000"| Gateway["API Bun/Elysia<br/>Gateway WS e HTTP"]
-  Tunnel -.->|"se Caddy existir"| Proxy
-  Proxy -.->|"/ws e /api"| Gateway
+  Tunnel -.->|"se Caddy existir"| Caddy
+  Caddy -.->|"/ws e /api"| Gateway
   Gateway --> Services["Serviços de domínio"]
   Services --> Mongo[("MongoDB 8<br/>127.0.0.1:27017")]
   Services --> R2[("Cloudflare R2<br/>bucket siao-media<br/>privado")]
@@ -34,13 +36,13 @@ flowchart TB
   Scheduler["Agendador no processo"] --> Services
 ```
 
-A mesma origem é uma decisão de segurança e de simplicidade: cookies `HttpOnly`, CSRF e WebSocket funcionam sem CORS aberto e sem um domínio extra para a API. A mídia fica no R2 e é acessada por URL pré-assinada, não por um domínio público de mídia.
+A mesma origem é uma decisão de segurança e de simplicidade: cookies `HttpOnly`, CSRF e WebSocket funcionam sem CORS aberto e sem um domínio extra para a API. O domínio público `siao.vira.ia.br` passa pelo Worker `siao-proxy`, porque a rota wildcard `*.vira.ia.br/*` do Worker `vira` captura o subdomínio; o CNAME direto para o túnel não é a via pública. A mídia fica no R2 e é acessada por URL pré-assinada, não por um domínio público de mídia.
 
 ## 2. Contexto e premissas
 
 - O Cloudflare antigo do Sião foi removido: Worker, D1, R2 antigo, fila, Durable Objects, domínio e DNS. O novo R2 é apenas o bucket privado `siao-media` para a mídia.
 - Não há migração de dados nem compatibilidade com o código atual. O banco novo nasce vazio.
-- O desenho do CT 135 está fechado com o Sérgio: Ubuntu 24.04, 2 vCPU, 2 GB de RAM, 40 GB de disco, MongoDB 8 local, ingresso por Cloudflare Tunnel dedicado e `act_runner` com label `siao:host`. Ainda dependem de terceiros o host Proxmox e o acesso SSH, a autorização e o token do túnel, o domínio final, as credenciais do MongoDB e as credenciais do R2.
+- O desenho do CT 135 está fechado com o Sérgio: Ubuntu 24.04, 2 vCPU, 2 GB de RAM, 40 GB de disco, MongoDB 8 local, ingresso por Cloudflare Tunnel dedicado e `act_runner` com label `siao:host`. O túnel `siao` e o domínio `siao.vira.ia.br` já estão publicados; ainda dependem de terceiros o acesso SSH, a validação da origem no CT 135 e do WSS público, as credenciais do MongoDB e a integração da mídia com o R2.
 - O app Flutter e o site Jaspr continuam como estão. Se o Fernando trocar uma das duas plataformas, este documento e o protocolo precisam de ajuste.
 - Operações JSON passam por WebSocket. HTTP fica para `/health`, autenticação de sessão e as exceções da seção 8. A mídia não passa pelo HTTP da API: o app recebe URLs pré-assinadas do R2.
 - O Sião é multi-família. O `tenantId` vem sempre da sessão autenticada, nunca do corpo da requisição.
@@ -49,7 +51,7 @@ A mesma origem é uma decisão de segurança e de simplicidade: cookies `HttpOnl
 
 | Componente | Responsabilidade | Observação |
 | --- | --- | --- |
-| Cloudflare + Tunnel | Termina TLS na borda e entrega o tráfego ao `cloudflared` | Túnel dedicado `siao`; nenhuma porta 80/443 no CT |
+| Cloudflare + Worker + Tunnel | Termina TLS na borda, publica o domínio no Worker `siao-proxy` e entrega o tráfego ao `cloudflared` | Origem `siao-origin.fer.tec.br`; túnel dedicado `siao`; nenhuma porta 80/443 no CT |
 | Caddy interno (opcional) | Serve estáticos e repassa `/api` e `/ws` ao Bun | Só em `127.0.0.1:8080`, sem TLS próprio |
 | API Bun/Elysia | Autenticação, autorização, regras de negócio, HTTP e WebSocket | `siao.service` em `127.0.0.1:3000`, um processo no CT 135 |
 | Gateway WebSocket | Handshake, sessão, heartbeat, backpressure, roteamento de ações | Em memória, no mesmo processo da API |
@@ -89,13 +91,15 @@ Cada domínio expõe ações WS e, quando necessário, uma rota HTTP. O gateway 
 sequenceDiagram
   participant C as Cliente
   participant E as Cloudflare
+  participant P as Worker siao-proxy
   participant T as cloudflared
   participant A as API Bun
   participant M as MongoDB
   participant R as Realtime
   participant O as Outros clientes
   C->>E: GET /ws com cookie ou ticket
-  E->>T: túnel siao
+  E->>P: rota siao.vira.ia.br/*
+  P->>T: siao-origin.fer.tec.br
   T->>A: Upgrade WebSocket em 127.0.0.1:3000
   A->>A: Valida origem, versão e autenticação
   A->>M: Carrega usuário, membership e tenant
@@ -262,7 +266,7 @@ Push:
 | ADR-10 | Flutter e Jaspr mantidos | Premissa do Fernando; reduz o escopo da mudança | O app precisa de uma camada WS nova e o site só de leitura pública |
 | ADR-11 | Idempotência de 24h para mutações críticas | Retry e reconexão não podem duplicar chat, conteúdo ou billing | Uma coleção com TTL e uma chave por usuário e ação |
 | ADR-12 | Retenção com tombstone e mídia até exclusão | Preserva histórico e evita purge automático de memória familiar | Backups precisam respeitar a janela de retenção |
-| ADR-13 | Ingress por Cloudflare Tunnel dedicado, sem 80/443 público | Reduz a superfície exposta e deixa o TLS na borda | Depende da Cloudflare e do túnel `siao`; o `cloudflared` vira processo crítico |
+| ADR-13 | Ingress por Cloudflare Tunnel dedicado, com Worker `siao-proxy` na frente, sem 80/443 público | Reduz a superfície exposta e deixa o TLS na borda | Depende da Cloudflare, do Worker `siao-proxy` e do túnel `siao`; o `cloudflared` vira processo crítico |
 
 ## 14. Limites e não objetivos
 
@@ -278,10 +282,10 @@ Push:
 | Pendência | Depende de | Impacto |
 | --- | --- | --- |
 | Acesso SSH ao CT 135 | Sérgio | Bloqueia operação e diagnóstico |
-| Autorização e token do túnel `siao` | Fernando e Sérgio | Bloqueia URL pública, TLS e WSS |
-| Domínio final e DNS | Fernando | Bloqueia cookie, CORS e links públicos |
+| Validação da origem no CT 135 | Sérgio | Confirma que o tráfego público chega ao Bun do CT 135 |
+| Validação do WSS público | Sérgio e Elias | Confirma o tempo real pelo domínio publicado |
 | Credenciais do MongoDB | Sérgio | Bloqueia `ready` e persistência |
-| Credenciais do R2 | Fernando | Bloqueia upload e download de mídia |
+| Integração da mídia com o R2 | Elias | Credenciais no `siao.env`; falta o código de upload/download e validar as URLs pré-assinadas |
 | Teste de restauração completa do CT 135 | Sérgio | Valida o RTO e o procedimento |
 | Cópia externa do `vzdump` | Sérgio e Fernando | Protege contra perda do host |
 | Firebase, Stripe e VAPID | Fernando | Push e billing ficam desligados até configurar |
