@@ -276,6 +276,32 @@ Regras:
 - O Stripe, o Firebase, o VAPID e o R2 podem ficar vazios no primeiro boot; as funções correspondentes respondem `SERVICE_UNAVAILABLE` até configurar.
 - Quando o domínio final for confirmado, `PUBLIC_ORIGIN`, `CORS_ORIGIN`, o app Flutter e o CNAME são atualizados no mesmo deploy.
 
+### 7.1 CORS do bucket R2
+
+O upload direto do Flutter Web e a leitura por URL pré-assinada acontecem no navegador, então o bucket precisa de CORS além da assinatura. A regra fica no bucket `siao-media` e cobre a origem pública do app.
+
+```json
+{
+  "CORSRules": [
+    {
+      "AllowedOrigins": ["https://siao.fer.tec.br"],
+      "AllowedMethods": ["PUT", "GET", "HEAD"],
+      "AllowedHeaders": ["Content-Type", "Content-MD5", "Cache-Control", "Range"],
+      "ExposeHeaders": ["ETag", "Content-Range", "Accept-Ranges"],
+      "MaxAgeSeconds": 3600
+    }
+  ]
+}
+```
+
+- A origem é a mesma de `PUBLIC_ORIGIN` e `CORS_ORIGIN`; quando o domínio final for confirmado, atualizar a regra no mesmo deploy.
+- Não usar `*` em produção. Para desenvolvimento local, cadastrar a origem exata do Flutter Web, nunca liberar todas.
+- `PUT` atende o upload pré-assinado; `GET` e `HEAD` atendem imagem, avatar, logo e vídeo. `Range` permite busca no vídeo; `ETag`, `Content-Range` e `Accept-Ranges` deixam o navegador validar e retomar.
+- `Content-Type` precisa entrar nos headers assinados e no CORS. Se o cliente enviar `Content-MD5`, ele também entra.
+- O app Android não usa CORS. A regra existe para o Flutter Web.
+- Testar com preflight `OPTIONS` da origem do app e com um `PUT` e um `GET` reais; a URL assinada não dispensa a regra de CORS.
+- A regra é aplicada com `PutBucketCors` na API S3 do R2 ou pelo painel; o bucket continua privado.
+
 ## 8. Serviço systemd
 
 `/etc/systemd/system/siao.service`:
@@ -547,7 +573,7 @@ O MongoDB é capturado em modo snapshot, com o `mongod` rodando. A cópia é cra
 
 Último backup do CT 135: manual de 12/12 às 14:27, 882 MB, `zstd -t` OK. O primeiro depois da mudança para o R2 ainda não foi medido.
 
-Restauração completa ainda não foi testada; só a integridade do arquivo. A estimativa é de RTO de cerca de 20 s para 1,1 GB, crescendo com o volume do banco e dos temporários.
+Restauração completa ainda não foi testada; só a integridade do arquivo. A estimativa é de RTO de cerca de 20 s para 882 MB, o último `vzdump` real, crescendo com o volume do MongoDB, dos temporários e da mídia em quarentena no CT.
 
 Limitação: não há cópia fora do servidor. Se o host for perdido, os dois discos podem ir junto. O R2 guarda a mídia, mas não o MongoDB nem o CT.
 

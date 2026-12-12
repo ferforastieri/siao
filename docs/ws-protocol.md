@@ -411,11 +411,21 @@ Regras de conteúdo:
 
 `kind`: `photo`, `video`, `avatar`, `tenant-logo` ou `platform-logo`. O guard por tipo é: `avatar` exige `auth`; `tenant-logo` exige `admin`; `platform-logo` exige `platform`; `photo` e `video` exigem `access:memorias`. O servidor valida a permissão pelo tipo e pelo tenant.
 
+Ordem obrigatória para avatar e logo:
+
+1. `media.upload.prepare` devolve a key de quarentena e a URL pré-assinada.
+2. O cliente envia os bytes com `PUT` direto ao R2.
+3. `media.upload.complete` valida o objeto e o move da quarentena para o prefixo definitivo.
+4. Só depois da conclusão, `profile.avatar.set`, `tenant.branding.logo.set` ou `platform.logo.set` grava a key no perfil, no tenant ou na plataforma.
+
+`media.upload.complete` é o único dono da finalização: nenhuma ação `*.set` move objeto. As ações `*.set` aceitam apenas key já finalizada; key ainda em quarentena retorna `VALIDATION_FAILED` com `details.reason = "MEDIA_NOT_FINALIZED"`. Key de outro tenant retorna `FORBIDDEN` ou `NOT_FOUND`.
+
 Regras de mídia:
 
 - A mídia final fica no Cloudflare R2, bucket `siao-media`, privado. O endpoint S3 é `https://3511b03a1384eea0ca5e69de8d026bf5.r2.cloudflarestorage.com`.
 - `media.upload.prepare` devolve uma URL pré-assinada de `PUT` para o prefixo de quarentena do R2. O cliente envia os bytes direto ao R2, sem passar pelo WebSocket nem pelo HTTP da API.
-- `media.upload.complete` valida o objeto no R2, move da quarentena para o prefixo definitivo do tenant e registra o metadado. É idempotente para a mesma key. Se a key não existir na quarentena, retorna `NOT_FOUND`; se já tiver sido movida, devolve o mesmo resultado.
+- `media.upload.complete` valida o objeto no R2, move da quarentena para o prefixo definitivo do tenant e registra o metadado. É o único passo que finaliza a mídia. É idempotente para a mesma key. Se a key não existir na quarentena, retorna `NOT_FOUND`; se já tiver sido movida, devolve o mesmo resultado.
+- `profile.avatar.set`, `tenant.branding.logo.set` e `platform.logo.set` só gravam a referência a uma key já finalizada. Eles não movem, não copiam e não validam bytes; a validação do objeto é responsabilidade de `media.upload.complete`.
 - `media.url.get` devolve uma URL pré-assinada de `GET` com validade curta. O servidor valida tenant, tipo e permissão antes de assinar; o cliente nunca recebe as credenciais do R2.
 - `photos.create` só aceita `mediaKey` final do próprio tenant, já movida da quarentena, e com tipo compatível. Key de outro tenant, quarentena ou tipo divergente retorna `FORBIDDEN` ou `VALIDATION_FAILED`.
 - URL pré-assinada inválida, expirada ou de outro tenant não grava bytes.
@@ -816,7 +826,7 @@ A tabela cobre todas as rotas do código legado. `:id`, `:token` e similares vir
 | `POST /api/auth/location-token` | WS `auth.locationToken.create` | Token de 30 dias para segundo plano |
 | `POST /api/auth/switch-tenant` | HTTP `POST /api/auth/switch-tenant` | Rotaciona cookies |
 | `PATCH /api/auth/me` | WS `profile.update` | Nome do perfil |
-| `POST /api/auth/avatar` | WS `media.upload.prepare` + `profile.avatar.set` | Upload direto no R2 e metadado no WS |
+| `POST /api/auth/avatar` | WS `media.upload.prepare` + `media.upload.complete` + `profile.avatar.set` | Upload direto no R2; `*.set` só aceita key finalizada |
 | `GET /api/auth/avatar` | WS `media.url.get` | URL pré-assinada do R2 |
 | `GET /api/auth/preferences` | WS `preferences.get` | Preferências visuais |
 | `PATCH /api/auth/preferences` | WS `preferences.update` | Preferências visuais |
@@ -960,10 +970,10 @@ A tabela cobre todas as rotas do código legado. `:id`, `:token` e similares vir
 | `GET /api/public/branding/logo` | HTTP `GET /api/public/branding/logo` | Redireciona para URL assinada do R2 |
 | `GET /api/public/legal` | HTTP `GET /api/public/legal` | Landing e login |
 | `GET /api/tenant/branding/logo` | WS `media.url.get` | URL pré-assinada do R2 |
-| `POST /api/tenant/branding/logo` | WS `media.upload.prepare` + `tenant.branding.logo.set` | Upload direto no R2 e metadado no WS |
+| `POST /api/tenant/branding/logo` | WS `media.upload.prepare` + `media.upload.complete` + `tenant.branding.logo.set` | Upload direto no R2; `*.set` só aceita key finalizada |
 | `GET /api/platform/settings` | WS `platform.settings.get` | Super admin |
 | `PUT /api/platform/settings` | WS `platform.settings.update` | Super admin |
-| `POST /api/platform/logo` | WS `media.upload.prepare` + `platform.logo.set` | Upload direto no R2 e metadado no WS |
+| `POST /api/platform/logo` | WS `media.upload.prepare` + `media.upload.complete` + `platform.logo.set` | Upload direto no R2; `*.set` só aceita key finalizada |
 
 ## 15. Decisões fixadas para o G1
 

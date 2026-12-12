@@ -67,7 +67,7 @@ Coleções por domínio:
 | `passwordHash` | string | Argon2id |
 | `name` | string \| null | Nome de exibição |
 | `platformRole` | `"super_admin"` \| null | Administração da plataforma |
-| `avatarKey` | string \| null | Caminho da mídia |
+| `avatarKey` | string \| null | Chave do objeto no R2; não é caminho de filesystem. Só é gravada depois de `media.upload.complete` |
 | `createdAt` | Date | |
 | `updatedAt` | Date | |
 

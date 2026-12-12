@@ -194,7 +194,8 @@ As exceções de sessão, localização em segundo plano, webhook do Stripe e ti
 - A mídia final fica no Cloudflare R2, bucket `siao-media`, privado, endpoint S3 `https://3511b03a1384eea0ca5e69de8d026bf5.r2.cloudflarestorage.com`. Não há domínio público de mídia.
 - O app pede `media.upload.prepare` no WS e recebe `key`, `uploadUrl`, `expiresAt` e `maxBytes`. O `uploadUrl` é uma URL pré-assinada de `PUT` para o prefixo de quarentena do R2.
 - O upload vai direto do cliente para o R2. O CT usa `/opt/siao/shared/tmp` e `/opt/siao/shared/quarantine` apenas para validação e processamento temporário; a biblioteca de mídia não fica no disco do CT.
-- `media.upload.complete` valida o objeto no R2, move da quarentena para o prefixo definitivo do tenant e registra o metadado. A operação é idempotente.
+- `media.upload.complete` valida o objeto no R2, move da quarentena para o prefixo definitivo do tenant e registra o metadado. É o único passo que finaliza a mídia e a operação é idempotente.
+- Avatar, logo do tenant e logo da plataforma seguem a ordem `prepare` → `upload` → `complete` → `*.set`. A ação `*.set` só aceita key finalizada e devolve `VALIDATION_FAILED` com `details.reason = "MEDIA_NOT_FINALIZED"` se o objeto ainda estiver em quarentena.
 - Leitura usa `media.url.get`, que devolve uma URL pré-assinada de `GET` com validade curta. O servidor valida tenant, tipo e permissão antes de assinar.
 - Limites iniciais: imagem até 25 MB, vídeo até 100 MB, avatar e logo até 8 MB.
 - Tipos aceitos: `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4`, `video/webm`.
