@@ -78,6 +78,7 @@ flowchart LR
 | [`docs/ws-protocol.md`](docs/ws-protocol.md) | Envelope, ações, eventos, erros, heartbeat, reconexão, backpressure e mapeamento das rotas atuais |
 | [`docs/mongodb.md`](docs/mongodb.md) | Coleções, campos, índices, unique, TTL e consultas principais |
 | [`docs/deploy.md`](docs/deploy.md) | CT 135, Bun, MongoDB, Cloudflare Tunnel, health check, backup e rollback |
+| [`server/README.md`](server/README.md) | Pacote da API nova, variáveis, handshake, ações, índices e testes |
 
 ## Estrutura do repositório
 
@@ -85,20 +86,22 @@ flowchart LR
 frontend/app                 aplicativo Flutter (Web e Android)
 frontend/landing             landing pública em Jaspr
 frontend/packages/family_ui  pacote de UI compartilhado
+server/                      API nova em Bun, Elysia, MongoDB e WebSocket
 workers/api                  API legada em Hono/Cloudflare (referência)
 workers/web                  entrypoint legado do Worker combinado (referência)
 docs/                        arquitetura, protocolo, MongoDB e deploy
 ```
 
-A API nova ainda não está no repositório. Quando entrar, a estrutura sugerida é
-`api/`, com os domínios e o gateway WebSocket descritos em
+A fundação da API nova está em [`server/`](server/README.md), com `/health`,
+`/ws`, configuração validada, índices e testes. Os domínios ainda não foram
+migrados; o desenho completo está em
 [`docs/architecture.md`](docs/architecture.md).
 
 ## Como rodar
 
 ### Pré-requisitos
 
-- Bun 1.2 ou superior
+- Bun 1.4.5
 - MongoDB 8
 - Flutter estável
 - Dart 3.10 ou superior para o site Jaspr
@@ -118,17 +121,18 @@ testes locais.
 
 ### API nova
 
-Quando a API nova existir, o fluxo previsto é:
-
 ```bash
-cd api
+cd server
 bun install
+cp .env.example .env
 bun run dev
 ```
 
-A API escuta em `http://localhost:3000`. As variáveis de ambiente estão
-descritas em [`docs/deploy.md`](docs/deploy.md). Nenhum segredo vai para o
-repositório.
+A API escuta em `http://localhost:3000`. O `/health` confirma o processo e o
+`/ws` atende o protocolo descrito em
+[`docs/ws-protocol.md`](docs/ws-protocol.md). As variáveis, os testes e o
+handshake estão em [`server/README.md`](server/README.md). Nenhum segredo vai
+para o repositório.
 
 O código legado em `workers/api` não roda sem os recursos do Cloudflare e não
 deve ser usado com `wrangler`.

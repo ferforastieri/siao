@@ -66,7 +66,7 @@ A mesma origem é uma decisão de segurança e de simplicidade: cookies `HttpOnl
 ## 4. Estrutura sugerida da API
 
 ```text
-api/
+server/
   src/
     index.ts              cria Elysia, HTTP e upgrade WS
     config.ts             lê e valida variáveis de ambiente

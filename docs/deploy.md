@@ -255,9 +255,12 @@ Backup: o MongoDB não tem dump lógico dedicado. O `vzdump` do host captura `/v
 APP_ENV=production
 HOST=127.0.0.1
 PORT=3000
+LOG_LEVEL=info
+SHUTDOWN_TIMEOUT_MS=20000
 PUBLIC_ORIGIN=https://<dominio>
 CORS_ORIGIN=https://<dominio>
 MONGODB_URI=mongodb://siao:<senha>@127.0.0.1:27017/siao?authSource=siao&replicaSet=rs0
+MONGODB_DB=siao
 JWT_SECRET=<segredo-gerado-no-servidor>
 COOKIE_SECURE=true
 COOKIE_SAME_SITE=lax
@@ -274,6 +277,14 @@ VAPID_PRIVATE_KEY=<chave-privada>
 VAPID_SUBJECT=mailto:<email-de-contato>
 RATE_LIMIT_ACTIONS_PER_MINUTE=60
 RATE_LIMIT_LOGIN_PER_MINUTE=10
+WS_HEARTBEAT_INTERVAL_MS=25000
+WS_HEARTBEAT_TIMEOUT_MS=10000
+WS_MAX_PAYLOAD_BYTES=262144
+WS_MAX_CONNECTIONS_PER_USER=5
+WS_MAX_IN_FLIGHT=8
+WS_MAX_QUEUE=32
+MEDIA_TMP_DIR=/opt/siao/shared/tmp
+MEDIA_QUARANTINE_DIR=/opt/siao/shared/quarantine
 ```
 
 Regras:
