@@ -198,7 +198,7 @@ As exceções de sessão, mídia binária, localização em segundo plano, webho
 - Limites iniciais: imagem até 25 MB, vídeo até 100 MB, avatar e logo até 8 MB.
 - Tipos aceitos: `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4`, `video/webm`.
 - O disco do CT guarda `/srv/siao/media/tenants/<tenantId>/...` e `/srv/siao/media/quarantine/...`.
-- A limpeza de demo e a exclusão explícita de conta removem os arquivos por prefixo. Não há purge automático de mídia familiar. O backup da mídia é separado do backup do Mongo: snapshots por hardlink em `/var/backups/siao/media` às 03:40, com retenção de 14 dias. A cópia fora do CT depende do `vzdump`.
+- A limpeza de demo e a exclusão explícita de conta removem os arquivos por prefixo. Não há purge automático de mídia familiar. O backup da mídia é separado do backup do Mongo: snapshots por hardlink em `/var/backups/siao/media` às 03:40, com retenção de 14 dias. O `vzdump` do host às 04:30 cobre o rootfs inteiro em disco separado; ainda não há cópia externa ao servidor.
 
 ## 10. Jobs e push
 
@@ -277,10 +277,10 @@ Push:
 | Autorização e token do túnel `siao` | Fernando e Sérgio | Bloqueia URL pública, TLS e WSS |
 | Domínio final e DNS | Fernando | Bloqueia cookie, CORS e links públicos |
 | Credenciais do MongoDB | Sérgio | Bloqueia `ready` e persistência |
-| Cópia externa via `vzdump` | Sérgio | Define a recuperação fora do CT |
+| Teste de restauração completa do CT 135 | Sérgio | Valida o RTO e o procedimento |
+| Cópia externa ao servidor | Sérgio e Fernando | Protege contra perda do host |
 | Firebase, Stripe e VAPID | Fernando | Push e billing ficam desligados até configurar |
 | Retenção de estatísticas de jogos | Fernando | Define TTL de `gameCompletions` |
-| Destino externo do backup | Sérgio | Define a política de recuperação |
 | Monitor externo | Sérgio | Define alerta de queda |
 | Limite de upload do plano Cloudflare | Fernando e Sérgio | Pode limitar o vídeo de 100 MB |
 

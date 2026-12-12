@@ -25,7 +25,8 @@ flowchart TB
   Releases --> Bun
   Backup["Backups locais<br/>Mongo 03:30 e mídia 03:40"] --> Mongo
   Backup --> Media
-  Vzdump["vzdump do Proxmox<br/>cópia externa a confirmar"] -.-> Backup
+  Backup -->|"rootfs incluído"| Vzdump["vzdump do host<br/>04:30, disco separado"]
+  Vzdump -.->|"falta cópia externa"| Offsite["fora do servidor"]
 ```
 
 O tráfego público entra pela Cloudflare e chega ao CT 135 pelo túnel `siao`. O CT não abre 80/443: o `cloudflared` faz uma conexão de saída e entrega em `127.0.0.1:3000`. O TLS termina na borda da Cloudflare; o CT só fala HTTP em loopback.
@@ -50,6 +51,7 @@ O desenho atual não tem Caddy instalado. Se os estáticos forem separados da AP
 | Mídia | `/srv/siao/media`, fora de `/opt/siao/releases`; `MEDIA_ROOT` aponta para lá |
 | Backup do Mongo | diário às 03:30, `/var/backups/siao/siao-AAAAMMDD-HHMMSS.gz`, script `siao-backup`, units `siao-backup.service` e `.timer`, retenção de 14 dias |
 | Backup de mídia | diário às 03:40, snapshots por hardlink em `/var/backups/siao/media/<data>-<hora>-<ns>`, script `siao-media-backup`, unit `siao-media-backup.timer`, retenção de 14 dias |
+| vzdump do host | job global `all 1`, diário às 04:30 America/Sao_Paulo, modo snapshot, zstd, destino `backup-internal`, retenção 3 diários + 2 semanais + 1 mensal |
 
 ### 2.2 Pendente
 
@@ -60,7 +62,8 @@ O desenho atual não tem Caddy instalado. Se os estáticos forem separados da AP
 | Confirmação do domínio `siao.fer.tec.br` | Fernando | Bloqueia cookie, CORS, links e app Android |
 | Credenciais do MongoDB no `siao.env` | Sérgio | Bloqueia `/health/ready` e persistência |
 | Firebase, Stripe e VAPID | Fernando | Push e billing ficam desligados |
-| Agendamento e retenção do vzdump do Proxmox | Sérgio | Define a recuperação fora do CT |
+| Teste de restauração completa do CT 135 | Sérgio | Valida o RTO e o procedimento |
+| Cópia externa ao servidor | Sérgio e Fernando | Protege contra perda do host |
 | Monitor externo | Sérgio | Bloqueia alerta de queda |
 | Retenção de estatísticas de jogos | Fernando | Define o TTL de `gameCompletions` |
 | Limite de upload do plano Cloudflare | Fernando e Sérgio | Pode limitar o vídeo de 100 MB |
@@ -585,7 +588,7 @@ sudo systemctl status siao-backup.service
 
 - Testar restauração em um banco temporário pelo menos uma vez por mês.
 - Cifrar o backup em repouso é recomendado antes de uma cópia externa.
-- O backup local no CT não substitui uma cópia externa. A cópia fora do CT é o `vzdump` do Proxmox; o agendamento e a retenção ainda estão sendo confirmados.
+- O dump local no CT serve para erro lógico, exclusão acidental ou corrupção do banco. Ele não protege contra a perda do disco do CT. Essa camada é o `vzdump` do host, na seção 13.3.
 
 ### 13.2 Mídia
 
@@ -600,7 +603,7 @@ O backup de mídia roda diariamente às 03:40, com atraso aleatório de até 5 m
 - Snapshots `root:root`; o usuário `siao` não pode apagá-los.
 - O script usa lock para impedir duas execuções simultâneas e aborta se houver menos de 2 GB livres.
 
-Limitação: o backup fica no mesmo disco do CT. A cópia fora do CT é o `vzdump` do Proxmox; o agendamento e a retenção do `vzdump` ainda estão sendo confirmados com o Sérgio. Até essa confirmação, o backup local não cobre a perda do CT.
+Limitação: o backup fica no mesmo disco do CT. Ele serve para erro lógico, exclusão acidental ou arquivo corrompido, não para perda do disco. A proteção contra a perda do CT é o `vzdump` do host, na seção 13.3; ele também não protege contra a perda do host.
 
 Restauração da mídia: copiar o snapshot escolhido para `/srv/siao/media` e ajustar o dono para `siao:siao` com permissão `0750`.
 
@@ -609,7 +612,40 @@ Restauração da mídia: copiar o snapshot escolhido para `/srv/siao/media` e aj
 - Demo expira e é limpa pelo job, incluindo a mídia por prefixo. Esse é o único fluxo automático de remoção.
 - Documento ou arquivo apagado pode continuar no backup até a rotação. A política de privacidade precisa dizer isso.
 
-### 13.3 Restauração
+### 13.3 vzdump do host
+
+O host do Proxmox protege o CT inteiro com o job global `all 1`:
+
+- Horário: diário às 04:30 America/Sao_Paulo.
+- Modo: snapshot; o CT continua rodando durante o backup.
+- Compressão: zstd.
+- Destino: `backup-internal`, em `/mnt/storage/Backups/proxmox`.
+- Retenção: 3 diários + 2 semanais + 1 mensal.
+
+O destino fica em `/dev/sda1` (931,5 GB), disco físico separado do `nvme0n1` (465,8 GB) onde ficam os CTs. Hoje há 372 GB livres.
+
+O job cobre o rootfs inteiro do CT 135, incluindo `/srv/siao/media`, `/var/backups/siao` e `/var/lib/mongodb`. Não há bind mount.
+
+Último backup do CT 135: manual de 12/12 às 14:27, 882 MB, `zstd -t` OK. O primeiro com mídia será em 13/12 às 04:30.
+
+Restauração completa ainda não foi testada; só a integridade do arquivo. A estimativa é de RTO de cerca de 20 s para 1,1 GB, crescendo com a mídia.
+
+Capacidade: se a mídia chegar a cerca de 30 GB, até 6 retenções podem consumir cerca de 180 GB no `backup-internal`. Monitorar o espaço livre.
+
+Limitação: não há cópia fora do servidor. Se o host for perdido, os dois discos podem ir junto.
+
+| Camada | Horário | O que protege | Limite |
+| --- | --- | --- | --- |
+| Dump do Mongo | 03:30 | erro lógico, exclusão ou corrupção do banco | mesmo disco do CT |
+| Snapshot de mídia | 03:40 | erro lógico, exclusão ou arquivo corrompido | mesmo disco do CT |
+| vzdump do host | 04:30 | perda do CT ou do disco `nvme0n1`, restauração do rootfs | mesmo host; não cobre perda do host |
+| Cópia externa | não existe | perda do host | pendente |
+
+O que falta: testar a restauração completa do CT 135 e definir uma cópia fora do servidor.
+
+### 13.4 Restauração
+
+Restauração lógica:
 
 1. Parar o `siao.service`.
 2. Restaurar o dump do Mongo no banco `siao`.
@@ -617,6 +653,8 @@ Restauração da mídia: copiar o snapshot escolhido para `/srv/siao/media` e aj
 4. Rodar `bun run db:indexes`.
 5. Subir o serviço e validar `/health`.
 6. Testar login, uma leitura e uma escrita.
+
+Restauração do CT inteiro: selecionar o backup `all 1` no Proxmox e restaurar o rootfs. O procedimento ainda não foi testado; a estimativa de RTO é a da seção 13.3.
 
 ## 14. Firewall e segurança do servidor
 
@@ -660,7 +698,9 @@ Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram v
 - [x] Espelho do Gitea a cada 1 min, sync testado.
 - [x] Backup do MongoDB diário às 03:30, `/var/backups/siao`, script `siao-backup`, retenção de 14 dias.
 - [x] Backup de mídia às 03:40, snapshots em `/var/backups/siao/media`, retenção de 14 dias.
-- [ ] Cópia externa via `vzdump` do Proxmox confirmada.
+- [x] `vzdump` do host: job global `all 1`, 04:30 America/Sao_Paulo, snapshot, zstd, `backup-internal`, retenção 3 diários + 2 semanais + 1 mensal.
+- [ ] Teste de restauração completa do CT 135.
+- [ ] Cópia externa ao servidor.
 - [ ] `/health` real e workflow `.gitea/workflows/deploy.yml` na `main`.
 - [ ] Autorização da zona `fer.tec.br` e do túnel `siao` pelo Fernando.
 - [ ] CNAME `siao.fer.tec.br` e ingress para `127.0.0.1:3000`.
@@ -687,7 +727,10 @@ Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram v
 - A restauração de backup não foi testada.
 - O backup do MongoDB foi informado pelo Sérgio; não executei o `siao-backup` nem o `mongorestore --dryRun`.
 - O backup de mídia foi informado pelo Sérgio; não executei o `siao-media-backup` nem a restauração de um snapshot.
-- A cópia externa via `vzdump` ainda depende de confirmação de agendamento e retenção.
+- O `vzdump` foi informado pelo Sérgio: último backup manual do CT 135 em 12/12 às 14:27, 882 MB, `zstd -t` OK. O primeiro com mídia será em 13/12 às 04:30.
+- A restauração completa do CT 135 não foi testada; só a integridade do arquivo foi validada.
+- Não existe cópia externa ao servidor. Se o host for perdido, os dois discos podem ir junto.
+- A capacidade do `backup-internal` com a mídia em cerca de 30 GB não foi medida; a estimativa é de até 180 GB para 6 retenções.
 - O Caddy interno não está instalado; o caminho opcional com estáticos não foi validado.
 - O limite de upload do plano Cloudflare não foi confirmado.
 - O tempo de build e o consumo de RAM com o runner no CT não foram medidos.
@@ -702,6 +745,7 @@ Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram v
 - Confirmar o domínio final `siao.fer.tec.br` e quem controla o DNS.
 - Definir a janela de cutover e a comunicação com a família.
 - Definir a retenção de estatísticas de jogos.
-- Confirmar o agendamento e a retenção do `vzdump` do Proxmox e se haverá storage pago para mídia.
+- Definir uma cópia externa ao servidor e testar a restauração completa do CT 135.
+- Avaliar storage pago se a mídia crescer além da capacidade do `backup-internal`.
 - Definir o monitor externo, pago ou Uptime Kuma no próprio servidor.
 - Confirmar o limite de upload do plano Cloudflare para vídeos de 100 MB.

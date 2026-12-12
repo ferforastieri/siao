@@ -162,6 +162,8 @@ runbook, as dependências e o rollback estão em
   `127.0.0.1:8080`.
 - **Deploy** pelo workflow `.gitea/workflows/deploy.yml`, com o Gitea
   espelhando o GitHub e o `act_runner` no próprio CT.
+- **Backup** em camadas: dumps de Mongo e mídia no CT e `vzdump` diário do
+  host. Ainda faltam teste de restauração completa e cópia externa ao servidor.
 - **APK Android** continua sendo gerado pelo GitHub Actions e publicado na
   página de releases. O workflow precisa das novas URLs de API e socket.
 - **Cloudflare Workers Builds** não é mais usado.
