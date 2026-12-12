@@ -129,7 +129,7 @@ A fundação cobre:
 - `tenants`: slug único, status, demo e IDs do Stripe.
 - `memberships`: vínculo único por tenant/usuário e listagens.
 
-O deploy roda `bun --cwd /opt/siao/current/server run db:indexes` antes do restart. O boot da API não cria índice. No desenvolvimento, `bun run dev` executa `db:indexes` uma vez antes de iniciar o servidor.
+O deploy roda `bun run --cwd /opt/siao/releases/<data>-<sha>/server db:indexes` na release nova, antes de trocar o symlink e reiniciar. O boot da API não cria índice. No desenvolvimento, `bun run dev` executa `db:indexes` uma vez antes de iniciar o servidor.
 
 ## Testes e typecheck
 

@@ -869,7 +869,7 @@ Nada disso é necessário no primeiro corte.
 
 ## 18. Criação de índices
 
-O deploy é o dono da criação dos índices. O helper `siao-deploy` roda `bun --cwd /opt/siao/current/server run db:indexes` antes de trocar o symlink e reiniciar o `siao.service`; se o comando falhar, o deploy falha e não publica a release. O comando é idempotente, usa `createIndexes` e nomes estáveis. Exemplo do formato, sem credenciais:
+O deploy é o dono da criação dos índices. O helper `siao-deploy` roda `bun run --cwd /opt/siao/releases/<data>-<sha>/server db:indexes` na release nova, antes de trocar o symlink e reiniciar o `siao.service`; se o comando falhar, o deploy falha e não publica a release. O comando é idempotente, usa `createIndexes` e nomes estáveis. Exemplo do formato, sem credenciais:
 
 ```js
 await db.collection('messages').createIndex(
