@@ -1,0 +1,430 @@
+import type { Server, ServerWebSocket } from "bun";
+import type { AppConfig } from "../config.ts";
+import { AppError, HandshakeError } from "../errors.ts";
+import { createId, nowIso } from "../ids.ts";
+import { errorMessage, type Logger } from "../logger.ts";
+import type { Principal } from "../auth/types.ts";
+import type { WsAuthenticator } from "../auth/authenticator.ts";
+import {
+  createFoundationActions,
+  type ActionContext,
+  type ActionRegistry,
+} from "./actions.ts";
+import {
+  extractRequestId,
+  parseEnvelope,
+  type RequestEnvelope,
+} from "./protocol.ts";
+import { RequestGate } from "./request-gate.ts";
+import { SessionRegistry } from "./session-registry.ts";
+
+export interface WsData {
+  principal: Principal;
+  connectionId: string;
+}
+
+interface ConnectionState {
+  principal: Principal;
+  seq: number;
+  gate: RequestGate;
+  heartbeatTimer: ReturnType<typeof setInterval> | null;
+  pendingNonce: string | null;
+  pongDeadline: number;
+}
+
+export interface WsGatewayDependencies {
+  config: AppConfig;
+  logger: Logger;
+  authenticator: WsAuthenticator;
+  actions?: ActionRegistry;
+}
+
+const MAX_CLOSE_WAIT_MS = 1000;
+
+function sendJson(ws: ServerWebSocket<WsData>, payload: unknown): void {
+  try {
+    ws.send(JSON.stringify(payload));
+  } catch {
+    // The socket may have closed between the readiness check and the send.
+  }
+}
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+export class WsGateway {
+  private readonly registry: SessionRegistry;
+  private readonly actions: ActionRegistry;
+  private readonly connections = new Map<string, ConnectionState>();
+
+  constructor(private readonly deps: WsGatewayDependencies) {
+    this.registry = new SessionRegistry(deps.config.ws.maxConnectionsPerUser);
+    this.actions = deps.actions ?? createFoundationActions();
+  }
+
+  assertProtocol(request: Request): void {
+    const header = request.headers.get("sec-websocket-protocol");
+    if (!header) return;
+    const protocols = header.split(",").map((value) => value.trim());
+    if (!protocols.includes("siao.v1")) {
+      throw new AppError("BAD_REQUEST", "Protocolo WebSocket não suportado.");
+    }
+  }
+
+  async handleUpgrade(
+    request: Request,
+    server: Server<WsData>,
+  ): Promise<Response | undefined> {
+    try {
+      this.assertProtocol(request);
+    } catch (error) {
+      if (error instanceof AppError) {
+        return jsonResponse(400, {
+          ok: false,
+          error: { code: error.code, message: error.message },
+        });
+      }
+      throw error;
+    }
+
+    let principal: Principal;
+    try {
+      principal = await this.deps.authenticator.authenticate(request);
+    } catch (error) {
+      if (error instanceof HandshakeError) {
+        return jsonResponse(error.status, {
+          ok: false,
+          error: { code: error.code, message: error.message },
+        });
+      }
+      this.deps.logger.error("ws_handshake_error", { error: errorMessage(error) });
+      return jsonResponse(503, {
+        ok: false,
+        error: { code: "SERVICE_UNAVAILABLE", message: "Serviço indisponível." },
+      });
+    }
+
+    const headers: Record<string, string> = {};
+    const requested = request.headers.get("sec-websocket-protocol");
+    if (requested?.split(",").map((value) => value.trim()).includes("siao.v1")) {
+      headers["Sec-WebSocket-Protocol"] = "siao.v1";
+    }
+
+    const upgraded = server.upgrade(request, {
+      data: { principal, connectionId: createId("conn") },
+      headers,
+    });
+    if (!upgraded) {
+      return jsonResponse(400, {
+        ok: false,
+        error: { code: "BAD_REQUEST", message: "Upgrade WebSocket recusado." },
+      });
+    }
+    return undefined;
+  }
+
+  open(ws: ServerWebSocket<WsData>): void {
+    const principal = ws.data.principal;
+    const registered = this.registry.register(
+      ws,
+      ws.data.connectionId,
+      principal.userId,
+      principal.sessionId,
+    );
+    if (!registered.accepted) {
+      this.deps.logger.warn("ws_connection_limit", {
+        userId: principal.userId,
+        sessionId: principal.sessionId,
+      });
+      ws.close(4008, "connection_limit");
+      return;
+    }
+
+    const state: ConnectionState = {
+      principal,
+      seq: 1,
+      gate: new RequestGate(
+        this.deps.config.ws.maxInFlight,
+        this.deps.config.ws.maxQueue,
+      ),
+      heartbeatTimer: null,
+      pendingNonce: null,
+      pongDeadline: 0,
+    };
+    this.connections.set(ws.data.connectionId, state);
+
+    this.sendEvent(ws, state, "session.ready", {
+      connectionId: ws.data.connectionId,
+      protocol: 1,
+      user: {
+        id: principal.userId,
+        name: principal.name,
+        membershipRole: principal.membershipRole,
+        relationship: principal.relationship,
+        access: principal.access,
+      },
+      tenant: {
+        id: principal.tenant.id,
+        slug: principal.tenant.slug,
+        locationEnabled: principal.tenant.locationEnabled,
+      },
+      heartbeatIntervalMs: this.deps.config.ws.heartbeatIntervalMs,
+      maxPayloadBytes: this.deps.config.ws.maxPayloadBytes,
+    });
+
+    this.startHeartbeat(ws, state);
+
+    this.deps.logger.info("ws_opened", {
+      connectionId: ws.data.connectionId,
+      userId: principal.userId,
+      tenantId: principal.tenantId,
+      sessionId: principal.sessionId,
+      replaced: registered.replaced,
+    });
+  }
+
+  async message(ws: ServerWebSocket<WsData>, raw: string | Buffer): Promise<void> {
+    const state = this.connections.get(ws.data.connectionId);
+    if (!state) {
+      ws.close(4001, "session_not_ready");
+      return;
+    }
+
+    if (typeof raw !== "string") {
+      this.sendError(ws, "unknown", new AppError("BAD_REQUEST", "Frame binário não suportado."));
+      ws.close(1008, "binary_not_supported");
+      return;
+    }
+
+    const bytes = new TextEncoder().encode(raw).byteLength;
+    if (bytes > this.deps.config.ws.maxPayloadBytes) {
+      this.sendError(
+        ws,
+        "unknown",
+        new AppError("PAYLOAD_TOO_LARGE", "Payload acima do limite."),
+      );
+      ws.close(1008, "payload_too_large");
+      return;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      this.sendError(ws, "unknown", new AppError("BAD_REQUEST", "JSON inválido."));
+      return;
+    }
+
+    let envelope: RequestEnvelope;
+    const requestId = createId("req");
+    try {
+      envelope = parseEnvelope(parsed);
+    } catch (error) {
+      this.sendError(ws, extractRequestId(parsed), error, requestId);
+      return;
+    }
+
+    const handler = this.actions.get(envelope.action);
+    if (!handler) {
+      this.sendError(
+        ws,
+        envelope.id,
+        new AppError("UNSUPPORTED_ACTION", `Ação desconhecida: ${envelope.action}.`),
+        requestId,
+      );
+      return;
+    }
+
+    const startedAt = performance.now();
+    this.deps.logger.debug("ws_action_started", {
+      requestId,
+      connectionId: ws.data.connectionId,
+      userId: state.principal.userId,
+      tenantId: state.principal.tenantId,
+      action: envelope.action,
+      payloadBytes: bytes,
+    });
+
+    try {
+      const result = await state.gate.run(async () => {
+        const context: ActionContext = {
+          principal: state.principal,
+          payload: envelope.payload,
+          requestId,
+          connection: {
+            id: ws.data.connectionId,
+            acknowledgePong: (nonce) => this.acknowledgePong(state, nonce),
+          },
+        };
+        return handler(context);
+      });
+
+      this.sendResponse(ws, envelope.id, result, requestId);
+      this.deps.logger.info("ws_action_ok", {
+        requestId,
+        connectionId: ws.data.connectionId,
+        userId: state.principal.userId,
+        tenantId: state.principal.tenantId,
+        action: envelope.action,
+        durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
+      });
+    } catch (error) {
+      if (error instanceof AppError) {
+        this.sendError(ws, envelope.id, error, requestId);
+        this.deps.logger.warn("ws_action_failed", {
+          requestId,
+          connectionId: ws.data.connectionId,
+          action: envelope.action,
+          code: error.code,
+          error: error.message,
+        });
+        return;
+      }
+
+      this.deps.logger.error("ws_action_error", {
+        requestId,
+        connectionId: ws.data.connectionId,
+        action: envelope.action,
+        error: errorMessage(error),
+      });
+      this.sendError(ws, envelope.id, new AppError("INTERNAL", "Erro interno."), requestId);
+    }
+  }
+
+  close(ws: ServerWebSocket<WsData>, code: number, reason: string): void {
+    const state = this.connections.get(ws.data.connectionId);
+    if (!state) return;
+
+    if (state.heartbeatTimer) {
+      clearInterval(state.heartbeatTimer);
+      state.heartbeatTimer = null;
+    }
+    this.connections.delete(ws.data.connectionId);
+    this.registry.unregister(ws.data.connectionId);
+
+    this.deps.logger.info("ws_closed", {
+      connectionId: ws.data.connectionId,
+      userId: state.principal.userId,
+      tenantId: state.principal.tenantId,
+      code,
+      reason,
+    });
+  }
+
+  async closeAll(code = 1001, reason = "server_shutdown"): Promise<number> {
+    const closed = this.registry.closeAll(code, reason);
+    await this.registry.waitForEmpty(MAX_CLOSE_WAIT_MS);
+    for (const state of this.connections.values()) {
+      if (state.heartbeatTimer) {
+        clearInterval(state.heartbeatTimer);
+        state.heartbeatTimer = null;
+      }
+    }
+    return closed;
+  }
+
+  get size(): number {
+    return this.registry.size;
+  }
+
+  private startHeartbeat(ws: ServerWebSocket<WsData>, state: ConnectionState): void {
+    state.heartbeatTimer = setInterval(() => {
+      const now = Date.now();
+      if (state.pendingNonce) {
+        if (now >= state.pongDeadline) {
+          this.deps.logger.warn("ws_heartbeat_timeout", {
+            connectionId: ws.data.connectionId,
+            userId: state.principal.userId,
+          });
+          ws.close(1001, "heartbeat_timeout");
+        }
+        return;
+      }
+
+      const nonce = createId("p");
+      state.pendingNonce = nonce;
+      state.pongDeadline = now + this.deps.config.ws.heartbeatTimeoutMs;
+      this.sendEvent(ws, state, "session.ping", {
+        nonce,
+        sentAt: nowIso(),
+      });
+    }, this.deps.config.ws.heartbeatIntervalMs);
+  }
+
+  private acknowledgePong(state: ConnectionState, nonce: string): boolean {
+    if (state.pendingNonce !== nonce) return false;
+    state.pendingNonce = null;
+    state.pongDeadline = 0;
+    return true;
+  }
+
+  private sendEvent(
+    ws: ServerWebSocket<WsData>,
+    state: ConnectionState,
+    event: string,
+    payload: unknown,
+  ): void {
+    const seq = state.seq;
+    state.seq += 1;
+    sendJson(ws, {
+      event,
+      payload,
+      meta: {
+        seq,
+        serverTime: nowIso(),
+      },
+    });
+  }
+
+  private sendResponse(
+    ws: ServerWebSocket<WsData>,
+    id: string,
+    data: unknown,
+    requestId: string,
+  ): void {
+    sendJson(ws, {
+      id,
+      ok: true,
+      data,
+      meta: {
+        requestId,
+        serverTime: nowIso(),
+      },
+    });
+  }
+
+  private sendError(
+    ws: ServerWebSocket<WsData>,
+    id: string,
+    error: unknown,
+    requestId = createId("req"),
+  ): void {
+    const body =
+      error instanceof AppError
+        ? {
+            code: error.code,
+            message: error.message,
+            ...(error.details ? { details: error.details } : {}),
+            retryable: error.retryable,
+          }
+        : {
+            code: "INTERNAL" as const,
+            message: "Erro interno.",
+            retryable: false,
+          };
+
+    sendJson(ws, {
+      id,
+      ok: false,
+      error: body,
+      meta: {
+        requestId,
+        serverTime: nowIso(),
+      },
+    });
+  }
+}
