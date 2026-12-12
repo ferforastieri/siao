@@ -18,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "siao",
-      "database_id": "1673888e-92c0-4045-b1a8-d29ee72dc4b1"
+      "database_id": "243f4825-85f2-4102-9222-4a8277f87fc8"
     }
   ],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "siao-media" }],
