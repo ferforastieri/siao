@@ -411,15 +411,27 @@ Regras de conteúdo:
 
 `kind`: `photo`, `video`, `avatar`, `tenant-logo` ou `platform-logo`. O guard por tipo é: `avatar` exige `auth`; `tenant-logo` exige `admin`; `platform-logo` exige `platform`; `photo` e `video` exigem `access:memorias`. O servidor valida a permissão pelo tipo e pelo tenant.
 
+Ordem obrigatória para avatar e logo:
+
+1. `media.upload.prepare` devolve a key de quarentena e a URL pré-assinada.
+2. O cliente envia os bytes com `PUT` direto ao R2.
+3. `media.upload.complete` valida o objeto e o move da quarentena para o prefixo definitivo.
+4. Só depois da conclusão, `profile.avatar.set`, `tenant.branding.logo.set` ou `platform.logo.set` grava a key no perfil, no tenant ou na plataforma.
+
+`media.upload.complete` é o único dono da finalização: nenhuma ação `*.set` move objeto. As ações `*.set` aceitam apenas key já finalizada; key ainda em quarentena retorna `VALIDATION_FAILED` com `details.reason = "MEDIA_NOT_FINALIZED"`. Key de outro tenant retorna `FORBIDDEN` ou `NOT_FOUND`.
+
 Regras de mídia:
 
-- `media.upload.complete` é idempotente para a mesma key. Se a key não existir na quarentena, retorna `NOT_FOUND`; se já tiver sido movida, devolve o mesmo resultado.
+- A mídia final fica no Cloudflare R2, bucket `siao-media`, privado. O endpoint S3 é `https://3511b03a1384eea0ca5e69de8d026bf5.r2.cloudflarestorage.com`.
+- `media.upload.prepare` devolve uma URL pré-assinada de `PUT` para o prefixo de quarentena do R2. O cliente envia os bytes direto ao R2, sem passar pelo WebSocket nem pelo HTTP da API.
+- `media.upload.complete` valida o objeto no R2, move da quarentena para o prefixo definitivo do tenant e registra o metadado. É o único passo que finaliza a mídia. É idempotente para a mesma key. Se a key não existir na quarentena, retorna `NOT_FOUND`; se já tiver sido movida, devolve o mesmo resultado.
+- `profile.avatar.set`, `tenant.branding.logo.set` e `platform.logo.set` só gravam a referência a uma key já finalizada. Eles não movem, não copiam e não validam bytes; a validação do objeto é responsabilidade de `media.upload.complete`.
+- `media.url.get` devolve uma URL pré-assinada de `GET` com validade curta. O servidor valida tenant, tipo e permissão antes de assinar; o cliente nunca recebe as credenciais do R2.
 - `photos.create` só aceita `mediaKey` final do próprio tenant, já movida da quarentena, e com tipo compatível. Key de outro tenant, quarentena ou tipo divergente retorna `FORBIDDEN` ou `VALIDATION_FAILED`.
-- `GET /api/media/:key` valida assinatura, expiração, prefixo do tenant e path traversal. `../` e key de outro tenant retornam `403` ou `404`.
-- Upload com assinatura inválida, expirada ou de outro tenant não grava bytes.
+- URL pré-assinada inválida, expirada ou de outro tenant não grava bytes.
 - Avatar e logo têm limite de 8 MB. Imagem de memória tem limite de 25 MB. Vídeo tem limite de 100 MB.
 - SVG e MIME falso são recusados. O tipo é validado pelo conteúdo e pelo header, não só pela extensão.
-- `photos.delete` apaga o metadado e o arquivo. A limpeza de demo apaga a mídia por prefixo.
+- `photos.delete` apaga o metadado e o objeto no R2. A limpeza de demo apaga a mídia pelo prefixo do tenant no R2.
 
 ### 7.5 Notificações
 
@@ -782,7 +794,7 @@ Evento:
   "ok": true,
   "data": {
     "key": "quarantine/ten_01J8Z3K4M5N6P7Q8R9S0T1U2V3/photos/01J8Z3K4M5N6P7Q8R9S0T1U2V3.jpg",
-    "uploadUrl": "https://siao.example.com/api/media/upload/quarantine/ten_01J8Z3K4M5N6P7Q8R9S0T1U2V3/photos/01J8Z3K4M5N6P7Q8R9S0T1U2V3.jpg?expires=1765562400&signature=<assinatura>",
+    "uploadUrl": "https://3511b03a1384eea0ca5e69de8d026bf5.r2.cloudflarestorage.com/siao-media/quarantine/ten_01J8Z3K4M5N6P7Q8R9S0T1U2V3/photos/01J8Z3K4M5N6P7Q8R9S0T1U2V3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=<assinatura>",
     "method": "PUT",
     "expiresAt": "2026-12-12T18:40:00.000Z",
     "maxBytes": 25000000
@@ -802,7 +814,7 @@ A tabela cobre todas as rotas do código legado. `:id`, `:token` e similares vir
 | `GET /ws` | WS `/ws` | Transporte da versão 1; o handshake está na seção 3 |
 | `GET /api/health` | HTTP `GET /health` | Liveness |
 | `GET /api/health/live` | HTTP `GET /health` | Equivalente |
-| `GET /api/health/ready` | HTTP `GET /health/ready` | Checa Mongo e disco |
+| `GET /api/health/ready` | HTTP `GET /health/ready` | Checa Mongo e conectividade com o R2 |
 | `POST /api/auth/register` | HTTP `POST /api/auth/register` | Define cookies e sessão |
 | `POST /api/auth/login` | HTTP `POST /api/auth/login` | Define cookies e sessão |
 | `GET /api/auth/csrf` | HTTP `GET /api/auth/csrf` | Renova o token CSRF |
@@ -814,8 +826,8 @@ A tabela cobre todas as rotas do código legado. `:id`, `:token` e similares vir
 | `POST /api/auth/location-token` | WS `auth.locationToken.create` | Token de 30 dias para segundo plano |
 | `POST /api/auth/switch-tenant` | HTTP `POST /api/auth/switch-tenant` | Rotaciona cookies |
 | `PATCH /api/auth/me` | WS `profile.update` | Nome do perfil |
-| `POST /api/auth/avatar` | HTTP `POST /api/media/avatar` + WS `profile.avatar.set` | Binário no HTTP, metadado no WS |
-| `GET /api/auth/avatar` | HTTP `GET /api/media/:key` | Redireciona para URL assinada |
+| `POST /api/auth/avatar` | WS `media.upload.prepare` + `media.upload.complete` + `profile.avatar.set` | Upload direto no R2; `*.set` só aceita key finalizada |
+| `GET /api/auth/avatar` | WS `media.url.get` | URL pré-assinada do R2 |
 | `GET /api/auth/preferences` | WS `preferences.get` | Preferências visuais |
 | `PATCH /api/auth/preferences` | WS `preferences.update` | Preferências visuais |
 
@@ -878,17 +890,17 @@ A tabela cobre todas as rotas do código legado. `:id`, `:token` e similares vir
 | --- | --- | --- |
 | `GET /api/fotos` | WS `photos.list` | Paginado, filtro por álbum |
 | `GET /api/fotos/albums` | WS `photos.albums` | Contagem por álbum |
-| `GET /api/fotos/file-url` | WS `media.url.get` | URL assinada |
-| `GET /api/fotos/file` | HTTP `GET /api/media/:key` | Redireciona para URL assinada |
-| `POST /api/fotos/upload` | HTTP `POST /api/media/upload` | Binário |
-| `POST /api/fotos/upload-url` | WS `media.upload.prepare` | Devolve URL assinada |
-| `POST /api/fotos/upload-complete` | WS `media.upload.complete` | Move da quarentena |
+| `GET /api/fotos/file-url` | WS `media.url.get` | URL pré-assinada do R2 |
+| `GET /api/fotos/file` | WS `media.url.get` | URL pré-assinada do R2 |
+| `POST /api/fotos/upload` | WS `media.upload.prepare` + `media.upload.complete` | Upload direto no R2 |
+| `POST /api/fotos/upload-url` | WS `media.upload.prepare` | URL pré-assinada do R2 |
+| `POST /api/fotos/upload-complete` | WS `media.upload.complete` | Move da quarentena no R2 |
 | `GET /api/fotos/upload-status/:jobId` | WS `media.upload.status` | Compatibilidade de UI |
 | `GET /api/fotos/:id` | WS `photos.get` | |
 | `POST /api/fotos` | WS `photos.create` | Metadado |
 | `PUT /api/fotos/:id` | WS `photos.update` | |
-| `DELETE /api/fotos/:id` | WS `photos.delete` | Remove arquivo |
-| `PUT /api/uploads/:key` | HTTP `PUT /api/media/upload/:key` | Upload assinado |
+| `DELETE /api/fotos/:id` | WS `photos.delete` | Remove objeto no R2 |
+| `PUT /api/uploads/:key` | WS `media.upload.prepare` | URL pré-assinada do R2 |
 
 ### 14.5 Notificações
 
@@ -955,13 +967,13 @@ A tabela cobre todas as rotas do código legado. `:id`, `:token` e similares vir
 | `POST /api/billing/checkout` | WS `billing.checkout` | |
 | `POST /api/billing/portal` | WS `billing.portal` | |
 | `POST /api/billing/webhook` | HTTP `POST /api/billing/webhook` | Stripe |
-| `GET /api/public/branding/logo` | HTTP `GET /api/public/branding/logo` | Landing e login |
+| `GET /api/public/branding/logo` | HTTP `GET /api/public/branding/logo` | Redireciona para URL assinada do R2 |
 | `GET /api/public/legal` | HTTP `GET /api/public/legal` | Landing e login |
-| `GET /api/tenant/branding/logo` | HTTP `GET /api/media/:key` | Binário |
-| `POST /api/tenant/branding/logo` | HTTP `POST /api/media/tenant-logo` + WS `tenant.branding.logo.set` | Binário no HTTP |
+| `GET /api/tenant/branding/logo` | WS `media.url.get` | URL pré-assinada do R2 |
+| `POST /api/tenant/branding/logo` | WS `media.upload.prepare` + `media.upload.complete` + `tenant.branding.logo.set` | Upload direto no R2; `*.set` só aceita key finalizada |
 | `GET /api/platform/settings` | WS `platform.settings.get` | Super admin |
 | `PUT /api/platform/settings` | WS `platform.settings.update` | Super admin |
-| `POST /api/platform/logo` | HTTP `POST /api/media/platform-logo` + WS `platform.logo.set` | Binário no HTTP |
+| `POST /api/platform/logo` | WS `media.upload.prepare` + `media.upload.complete` + `platform.logo.set` | Upload direto no R2; `*.set` só aceita key finalizada |
 
 ## 15. Decisões fixadas para o G1
 
@@ -979,9 +991,9 @@ Estas decisões fecham a seção 18 da matriz de QA da issue #8. Elas valem para
 
 6. **Limites iniciais.** 5 conexões por usuário, 8 ações em voo, 32 na fila, payload JSON de 256 KB, imagem de 25 MB e vídeo de 100 MB. Ajustar depois das medições de RAM e CPU no CT, sem mudar o contrato.
 
-7. **Retenção.** Mensagem apagada vira tombstone com `deletedAt` e texto nulo, e não é removida do histórico. Mídia da família fica até exclusão explícita. Demo expira e é limpa, incluindo a mídia. Não há purge automático de mídia familiar. Notificações, sessões, tickets, tokens e eventos do Stripe seguem os TTLs do `docs/mongodb.md`.
+7. **Retenção.** Mensagem apagada vira tombstone com `deletedAt` e texto nulo, e não é removida do histórico. Mídia da família fica até exclusão explícita. Demo expira e é limpa, incluindo os objetos no R2. Não há purge automático de mídia familiar. Notificações, sessões, tickets, tokens e eventos do Stripe seguem os TTLs do `docs/mongodb.md`.
 
-Exceções HTTP confirmadas: `/health`, `/health/ready`, login, refresh, logout e troca de tenant por cookie, mídia binária, localização em background com Bearer e webhook do Stripe. Registro, CSRF, ticket do WS, demo pública e leituras públicas sem sessão são passos de bootstrap ou leitura, não rotas de dados. O resto do JSON vai por WebSocket.
+Exceções HTTP confirmadas: `/health`, `/health/ready`, login, refresh, logout e troca de tenant por cookie, localização em background com Bearer e webhook do Stripe. Registro, CSRF, ticket do WS, demo pública e leituras públicas sem sessão são passos de bootstrap ou leitura, não rotas de dados. A mídia não é exceção HTTP: upload e download usam URLs pré-assinadas do R2. O resto do JSON vai por WebSocket.
 
 ## 16. Decisões em aberto
 

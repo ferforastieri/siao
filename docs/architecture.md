@@ -8,7 +8,7 @@ Documento da stack alvo: **Bun + Elysia + MongoDB**, com uma conexão WebSocket 
 
 ## 1. Resumo
 
-Uma única API Bun/Elysia roda no CT 135 do servidor do Fernando. O MongoDB guarda o estado. O ingresso é um Cloudflare Tunnel dedicado, com TLS na borda, e o CT não abre 80/443. Toda operação de dados do app passa por `/ws`; o HTTP fica restrito a saúde, autenticação de sessão, mídia binária e poucas exceções documentadas.
+Uma única API Bun/Elysia roda no CT 135 do servidor do Fernando. O MongoDB guarda o estado e a mídia final fica no Cloudflare R2. O ingresso é um Cloudflare Tunnel dedicado, com TLS na borda, e o CT não abre 80/443. Toda operação de dados do app passa por `/ws`; o HTTP fica restrito a saúde, autenticação de sessão e poucas exceções documentadas. A mídia usa URLs pré-assinadas do R2.
 
 ```mermaid
 flowchart TB
@@ -27,21 +27,22 @@ flowchart TB
   Proxy -.->|"/ws e /api"| Gateway
   Gateway --> Services["Serviços de domínio"]
   Services --> Mongo[("MongoDB 8<br/>127.0.0.1:27017")]
-  Services --> Media[("Mídia em /srv/siao/media")]
+  Services --> R2[("Cloudflare R2<br/>bucket siao-media<br/>privado")]
+  Services --> Temp[("Temp e quarentena<br/>/opt/siao/shared")]
   Services --> FCM["FCM"]
   Services --> WebPush["Web Push"]
   Scheduler["Agendador no processo"] --> Services
 ```
 
-A mesma origem é uma decisão de segurança e de simplicidade: cookies `HttpOnly`, CSRF, WebSocket e mídia assinada funcionam sem CORS aberto e sem um domínio extra para a API.
+A mesma origem é uma decisão de segurança e de simplicidade: cookies `HttpOnly`, CSRF e WebSocket funcionam sem CORS aberto e sem um domínio extra para a API. A mídia fica no R2 e é acessada por URL pré-assinada, não por um domínio público de mídia.
 
 ## 2. Contexto e premissas
 
-- O Cloudflare do Sião já foi removido: Worker, D1, R2, fila, Durable Objects, domínio e DNS. Nada nesta proposta usa `wrangler`.
+- O Cloudflare antigo do Sião foi removido: Worker, D1, R2 antigo, fila, Durable Objects, domínio e DNS. O novo R2 é apenas o bucket privado `siao-media` para a mídia.
 - Não há migração de dados nem compatibilidade com o código atual. O banco novo nasce vazio.
-- O desenho do CT 135 está fechado com o Sérgio: Ubuntu 24.04, 2 vCPU, 2 GB de RAM, 40 GB de disco, MongoDB 8 local, ingresso por Cloudflare Tunnel dedicado e `act_runner` com label `siao:host`. Ainda dependem de terceiros o host Proxmox e o acesso SSH, a autorização e o token do túnel, o domínio final e as credenciais do MongoDB.
+- O desenho do CT 135 está fechado com o Sérgio: Ubuntu 24.04, 2 vCPU, 2 GB de RAM, 40 GB de disco, MongoDB 8 local, ingresso por Cloudflare Tunnel dedicado e `act_runner` com label `siao:host`. Ainda dependem de terceiros o host Proxmox e o acesso SSH, a autorização e o token do túnel, o domínio final, as credenciais do MongoDB e as credenciais do R2.
 - O app Flutter e o site Jaspr continuam como estão. Se o Fernando trocar uma das duas plataformas, este documento e o protocolo precisam de ajuste.
-- Operações JSON passam por WebSocket. HTTP fica para `/health`, transferência binária de mídia e as exceções da seção 8.
+- Operações JSON passam por WebSocket. HTTP fica para `/health`, autenticação de sessão e as exceções da seção 8. A mídia não passa pelo HTTP da API: o app recebe URLs pré-assinadas do R2.
 - O Sião é multi-família. O `tenantId` vem sempre da sessão autenticada, nunca do corpo da requisição.
 
 ## 3. Componentes
@@ -53,14 +54,14 @@ A mesma origem é uma decisão de segurança e de simplicidade: cookies `HttpOnl
 | API Bun/Elysia | Autenticação, autorização, regras de negócio, HTTP e WebSocket | `siao.service` em `127.0.0.1:3000`, um processo no CT 135 |
 | Gateway WebSocket | Handshake, sessão, heartbeat, backpressure, roteamento de ações | Em memória, no mesmo processo da API |
 | Serviços de domínio | Conteúdo, listas, chat, localização, notificações, jogos, billing | Validam tenant, papel e permissão |
-| MongoDB | Estado durável, índices, TTL e agregações | MongoDB 8 local em `127.0.0.1:27017`, transações com replica set |
-| Armazenamento de mídia | Fotos, vídeos, avatares e logos | Disco local no CT, acesso por URL assinada |
+| MongoDB | Estado durável, índices, TTL e agregações | MongoDB 8 local em `127.0.0.1:27017`, transações com replica set; entra no `vzdump` em modo snapshot |
+| Cloudflare R2 | Mídia final: fotos, vídeos, avatares e logos | Bucket `siao-media` privado, sem domínio público; upload e download por URL pré-assinada |
 | Agendador | Notificações vencidas, limpeza de demo e limpeza periódica | `setInterval` no processo com lease no Mongo |
 | Push | FCM no Android e Web Push no navegador | Credenciais em variáveis de ambiente |
 | act_runner | Executa o workflow de deploy no CT 135 | `siao:host` (label `siao`, modo host); `sudo` só no helper `siao-deploy` |
 | Gitea (CT 134) | Espelha o GitHub e dispara o deploy | Código e PRs continuam no GitHub |
-| App Flutter | Interface Web e Android | Consome WS e HTTP de mídia |
-| Site Jaspr | Landing pública e SEO | Consome apenas leitura pública e o logo |
+| App Flutter | Interface Web e Android | Consome WS e URLs pré-assinadas do R2 |
+| Site Jaspr | Landing pública e SEO | Consome apenas leitura pública e o logo por URL assinada |
 
 ## 4. Estrutura sugerida da API
 
@@ -181,31 +182,33 @@ O HTTP não é o caminho padrão de dados. Nenhuma rota de dados da família fic
 | Ticket do WebSocket | `POST /api/auth/ws-ticket` | É o passo anterior ao próprio WS |
 | Demo pública | `POST /api/public/demo-sessions` | Cria conta e cookies sem sessão existente |
 | Webhook de billing | `POST /api/billing/webhook` | O Stripe é o chamador externo |
-| Mídia binária | `POST /api/media/upload`, `PUT /api/media/upload/:key`, `GET /api/media/:key`, `POST /api/media/avatar`, `POST /api/media/tenant-logo`, `POST /api/media/platform-logo` | Upload e download de bytes não passam por JSON no WS |
 | Mapa | `GET /api/map/tiles/:z/:x/:y` | PNG público, cacheável, sem sessão |
-| Leitura pública | `GET /api/public/legal`, `GET /api/public/branding/logo` | Landing, SEO e tela de login antes da sessão |
+| Leitura pública | `GET /api/public/legal`, `GET /api/public/branding/logo` | Landing, SEO e tela de login antes da sessão; o logo redireciona para uma URL assinada do R2 |
 | Localização em segundo plano | `POST /api/location/update` com `Authorization: Bearer <location-token>` | O app pode estar em segundo plano, sem WS aberto |
 
-As exceções de sessão, mídia binária, localização em segundo plano, webhook do Stripe e tiles do mapa são as confirmadas para o G1. Registro, CSRF, ticket, demo e leituras públicas são passos de bootstrap ou leituras sem sessão, não rotas de dados do app. Qualquer nova rota HTTP precisa entrar nesta tabela com o mesmo nível de justificativa. As decisões de contrato estão em `docs/ws-protocol.md`, seção 15.
+As exceções de sessão, localização em segundo plano, webhook do Stripe e tiles do mapa são as confirmadas para o G1. Registro, CSRF, ticket, demo e leituras públicas são passos de bootstrap ou leituras sem sessão, não rotas de dados do app. A mídia não é uma exceção HTTP: upload e download usam URLs pré-assinadas do R2. Qualquer nova rota HTTP precisa entrar nesta tabela com o mesmo nível de justificativa. As decisões de contrato estão em `docs/ws-protocol.md`, seção 15.
 
 ## 9. Mídia
 
-- O binário nunca passa pelo WebSocket.
-- O app pede `media.upload.prepare` no WS e recebe `key`, `uploadUrl`, `expiresAt` e `maxBytes`.
-- O upload vai para `PUT /api/media/upload/:key` com URL assinada e curta. O arquivo entra em quarentena.
-- `media.upload.complete` valida o objeto, move para o diretório definitivo e registra o metadado.
-- Leitura usa `GET /api/media/:key?expires=...&signature=...`, com validação de tenant e tipo.
+- O binário nunca passa pelo WebSocket nem pelo HTTP da API.
+- A mídia final fica no Cloudflare R2, bucket `siao-media`, privado, endpoint S3 `https://3511b03a1384eea0ca5e69de8d026bf5.r2.cloudflarestorage.com`. Não há domínio público de mídia.
+- O app pede `media.upload.prepare` no WS e recebe `key`, `uploadUrl`, `expiresAt` e `maxBytes`. O `uploadUrl` é uma URL pré-assinada de `PUT` para o prefixo de quarentena do R2.
+- O upload vai direto do cliente para o R2. O CT usa `/opt/siao/shared/tmp` e `/opt/siao/shared/quarantine` apenas para validação e processamento temporário; a biblioteca de mídia não fica no disco do CT.
+- `media.upload.complete` valida o objeto no R2, move da quarentena para o prefixo definitivo do tenant e registra o metadado. É o único passo que finaliza a mídia e a operação é idempotente.
+- Avatar, logo do tenant e logo da plataforma seguem a ordem `prepare` → `upload` → `complete` → `*.set`. A ação `*.set` só aceita key finalizada e devolve `VALIDATION_FAILED` com `details.reason = "MEDIA_NOT_FINALIZED"` se o objeto ainda estiver em quarentena.
+- Leitura usa `media.url.get`, que devolve uma URL pré-assinada de `GET` com validade curta. O servidor valida tenant, tipo e permissão antes de assinar.
 - Limites iniciais: imagem até 25 MB, vídeo até 100 MB, avatar e logo até 8 MB.
 - Tipos aceitos: `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4`, `video/webm`.
-- O disco do CT guarda `/srv/siao/media/tenants/<tenantId>/...` e `/srv/siao/media/quarantine/...`.
-- A limpeza de demo e a exclusão explícita de conta removem os arquivos por prefixo. Não há purge automático de mídia familiar. O backup da mídia é separado do backup do Mongo: snapshots por hardlink em `/var/backups/siao/media` às 03:40, com retenção de 14 dias. O `vzdump` do host às 04:30 cobre o rootfs inteiro em disco separado; ainda não há cópia externa ao servidor.
+- Credenciais do R2: `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY`, somente no `siao.env`.
+- A limpeza de demo e a exclusão explícita de conta removem os objetos por prefixo no R2. Não há purge automático de mídia familiar.
+- A mídia não entra no `vzdump` do CT. O backup do CT cobre MongoDB e temporários; a durabilidade da mídia é a do R2.
 
 ## 10. Jobs e push
 
 O agendador roda dentro do processo da API, a cada 30 segundos:
 
 - Notificações agendadas vencidas: até 100 por ciclo.
-- Limpeza de tenants demo expirados, incluindo arquivos de mídia.
+- Limpeza de tenants demo expirados, incluindo os objetos de mídia no R2.
 - Limpeza de sessões, tickets e tokens vencidos que o TTL do Mongo ainda não removeu.
 - Reenvio de push com falha temporária fica para uma fase posterior; o primeiro corte só registra a falha.
 
@@ -232,12 +235,13 @@ Push:
 - Mutações críticas usam `clientMutationId` persistido por 24 horas em coleção de idempotência. Chat usa também `clientMessageId` por conversa.
 - Logs em JSON com `requestId`, `sessionId`, `tenantId`, `action`, duração e resultado. Sem conteúdo de mensagem, senha, token ou dado pessoal.
 - Segredos só em `/etc/siao/siao.env` e `/etc/cloudflared`, com permissão `600` e dono `root`. Nunca no repositório, no banco ou no chat.
-- Retenção: sessões e tickets por TTL; notificações por 180 dias; localização por 30 dias; eventos do Stripe por 90 dias. Mensagem apagada vira tombstone com `deletedAt` e texto nulo. Mídia da família fica até exclusão explícita; demo expira e limpa. Não há purge automático de mídia familiar.
+- As credenciais do R2 (`R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY`) ficam no `siao.env`; o bucket é privado e só a API assina URLs.
+- Retenção: sessões e tickets por TTL; notificações por 180 dias; localização por 30 dias; eventos do Stripe por 90 dias. Mensagem apagada vira tombstone com `deletedAt` e texto nulo. Mídia da família fica no R2 até exclusão explícita; demo expira e limpa. Não há purge automático de mídia familiar.
 
 ## 12. Observabilidade
 
 - `GET /health`: processo vivo, sem tocar no banco.
-- `GET /health/ready`: ping no Mongo e teste de escrita no diretório de mídia. Retorna `503` quando algo essencial está fora.
+- `GET /health/ready`: ping no Mongo e teste de conectividade com o R2. Retorna `503` quando algo essencial está fora.
 - Logs estruturados no `journald`, com rotação pelo próprio systemd.
 - Cada resposta e cada evento carrega `requestId` ou `connectionId` para correlacionar.
 - Métricas ficam para depois. O primeiro corte usa health check, logs e um monitor externo simples.
@@ -251,7 +255,7 @@ Push:
 | ADR-03 | MongoDB | Documentos por tenant, listas e conversas cabem bem, TTL e índices resolvem retenção | Transações multi-documento exigem cuidado |
 | ADR-04 | IDs ULID em string, com prefixo de tipo | Já são strings no app, ordenáveis por tempo, sem conversão de ObjectId | O prefixo deixa o tipo visível; um pouco maiores que ObjectId, sem problema no volume do Sião |
 | ADR-05 | Um processo por CT | Simples de operar e barato para o tamanho da família | Fan-out em memória; escala horizontal exige barramento |
-| ADR-06 | Mídia em disco local | Custo e simplicidade; o volume é pequeno | Backup e restauração do disco entram no plano de deploy |
+| ADR-06 | Mídia no Cloudflare R2 | Tira a biblioteca do disco do CT e separa durabilidade de mídia do backup do banco | Depende de credenciais e disponibilidade da Cloudflare; upload e download usam URL pré-assinada |
 | ADR-07 | Sem migração de dados | O Cloudflare já foi removido e o novo modelo é diferente | O banco nasce vazio; dados antigos não são importados |
 | ADR-08 | Jobs no processo com lease | Evita mais um serviço no primeiro corte | Um reinício atrasa jobs; o lease evita duplicidade |
 | ADR-09 | Mesma origem para app, site e API | Cookies, CSRF e WS sem CORS complexo | O proxy precisa rotear `/`, `/api` e `/ws` no mesmo host |
@@ -263,7 +267,7 @@ Push:
 ## 14. Limites e não objetivos
 
 - Não há compatibilidade com o código Hono/D1 atual.
-- Não há importação de dados do D1, R2 ou Durable Objects.
+- Não há importação de dados do D1, do R2 antigo ou de Durable Objects.
 - Não há múltiplas regiões, CDN ou replicação de Mongo no primeiro corte.
 - Não há vídeo transcode, miniatura ou antivírus no primeiro corte. O upload valida tipo e tamanho.
 - Não há busca full-text. Fica para uma fase posterior, se o volume justificar.
@@ -277,11 +281,12 @@ Push:
 | Autorização e token do túnel `siao` | Fernando e Sérgio | Bloqueia URL pública, TLS e WSS |
 | Domínio final e DNS | Fernando | Bloqueia cookie, CORS e links públicos |
 | Credenciais do MongoDB | Sérgio | Bloqueia `ready` e persistência |
+| Credenciais do R2 | Fernando | Bloqueia upload e download de mídia |
 | Teste de restauração completa do CT 135 | Sérgio | Valida o RTO e o procedimento |
-| Cópia externa ao servidor | Sérgio e Fernando | Protege contra perda do host |
+| Cópia externa do `vzdump` | Sérgio e Fernando | Protege contra perda do host |
 | Firebase, Stripe e VAPID | Fernando | Push e billing ficam desligados até configurar |
 | Retenção de estatísticas de jogos | Fernando | Define TTL de `gameCompletions` |
 | Monitor externo | Sérgio | Define alerta de queda |
-| Limite de upload do plano Cloudflare | Fernando e Sérgio | Pode limitar o vídeo de 100 MB |
+| Custo e limites do R2 | Fernando | Define o teto de mídia do plano |
 
 Enquanto essas pendências existirem, o deploy fica em rascunho. Ver `docs/deploy.md`.

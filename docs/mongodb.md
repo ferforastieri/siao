@@ -67,7 +67,7 @@ Coleções por domínio:
 | `passwordHash` | string | Argon2id |
 | `name` | string \| null | Nome de exibição |
 | `platformRole` | `"super_admin"` \| null | Administração da plataforma |
-| `avatarKey` | string \| null | Caminho da mídia |
+| `avatarKey` | string \| null | Chave do objeto no R2; não é caminho de filesystem. Só é gravada depois de `media.upload.complete` |
 | `createdAt` | Date | |
 | `updatedAt` | Date | |
 
@@ -176,7 +176,7 @@ Fluxo: `auth.locationToken.create` faz upsert por `userId`, substitui `tokenHash
 - `{ stripeCustomerId: 1 }` unique partial, quando o campo existe. Evita duas famílias no mesmo cliente Stripe.
 - `{ stripeSubscriptionId: 1 }` unique partial. Idempotência do webhook.
 
-TTL: nenhum em `tenants`. O job de demo precisa encontrar o tenant e apagar a mídia antes de remover o documento. TTL apagaria o registro e deixaria arquivos órfãos.
+TTL: nenhum em `tenants`. O job de demo precisa encontrar o tenant e apagar os objetos de mídia no R2 antes de remover o documento. TTL apagaria o registro e deixaria objetos órfãos.
 
 Suspender ou excluir um tenant fecha os sockets dele com `4003` e invalida as sessões daquele tenant. O status não é só cosmético.
 
@@ -330,7 +330,7 @@ TTL: nenhum.
 | --- | --- | --- |
 | `_id` | string | |
 | `tenantId` | string | |
-| `mediaKey` | string | Caminho no disco, único |
+| `mediaKey` | string | Chave do objeto no bucket R2, única |
 | `type` | `"image"` \| `"video"` | |
 | `caption` | string \| null | |
 | `album` | string \| null | `Geral` quando vazio |
@@ -344,7 +344,7 @@ TTL: nenhum.
 - `{ tenantId: 1, album: 1, takenAt: -1 }`. Filtro por álbum.
 - `{ mediaKey: 1 }` unique. Evita dois metadados para o mesmo arquivo.
 
-TTL: nenhum. A remoção é explícita e apaga o arquivo junto.
+TTL: nenhum. A remoção é explícita e apaga o objeto no R2 junto.
 
 ### 6.5 `homeSettings`
 
@@ -856,11 +856,11 @@ Concorrência:
 
 O Sião é uma aplicação familiar. A estimativa inicial é de dezenas de tenants, milhares de usuários, dezenas de milhares de mensagens e algumas dezenas de milhares de fotos.
 
-O desenho aprovado usa o CT 135 com 2 GB de RAM e 40 GB de disco, MongoDB 8.0.40 local. A estimativa anterior de 4 GB de RAM foi substituída por 2 GB; o disco de 40 GB foi confirmado pelo Sérgio. Para o volume inicial, 2 GB são o alvo, mas a margem de RAM é curta: memória e o crescimento de `/srv/siao/media` entram no monitoramento desde o primeiro dia. Se o volume crescer, o primeiro ajuste é separar a mídia e aumentar RAM ou disco, não trocar o modelo.
+O desenho aprovado usa o CT 135 com 2 GB de RAM e 40 GB de disco, MongoDB 8.0.40 local. A estimativa anterior de 4 GB de RAM foi substituída por 2 GB; o disco de 40 GB foi confirmado pelo Sérgio. A mídia fica no Cloudflare R2 e não ocupa o disco do CT. Para o volume inicial, 2 GB são o alvo, mas a margem de RAM é curta: memória e o tamanho do banco entram no monitoramento desde o primeiro dia.
 
 Se o volume crescer:
 
-- Separar a mídia para um storage S3-compatible.
+- Aumentar o plano ou o bucket do R2, não o disco do CT.
 - Migrar recibos de leitura para uma coleção própria.
 - Adicionar réplica de leitura.
 - Trocar o fan-out em memória por change streams ou Redis.
@@ -892,11 +892,11 @@ O boot da API não cria nem apaga índice: ele só assume que o deploy já rodou
 
 Regras fixadas para o G1:
 
-- **Mensagem apagada é tombstone.** O documento continua com `deletedAt` preenchido, `text: null`, `mediaKey: null` e `mediaType: null`. O histórico não é removido. A mídia referenciada deixa de ser acessível e pode ser apagada do disco.
+- **Mensagem apagada é tombstone.** O documento continua com `deletedAt` preenchido, `text: null`, `mediaKey: null` e `mediaType: null`. O histórico não é removido. A mídia referenciada deixa de ser acessível e pode ser apagada do R2.
 - **Mídia da família fica até exclusão explícita.** `photos` não tem TTL. Foto, vídeo, avatar e logo só saem por ação do usuário, exclusão de conta ou limpeza de demo. Não há purge automático de mídia familiar.
-- **Demo expira e limpa.** O job de demo apaga documentos e arquivos por prefixo. Esse é o único fluxo que remove mídia sem uma ação explícita da família.
+- **Demo expira e limpa.** O job de demo apaga documentos e objetos por prefixo no R2. Esse é o único fluxo que remove mídia sem uma ação explícita da família.
 - **Notificações** somem em 180 dias por TTL. **Sessões, tickets e tokens** somem pelo TTL curto. **Localização** some em 30 dias. **Eventos do Stripe** somem em 90 dias. **Idempotência** some em 24 horas.
-- **Backups** seguem a retenção do `docs/deploy.md`. Um documento apagado pode continuar em backup até a rotação; isso precisa estar claro na política de privacidade e no contrato de retenção.
+- **Backup** é o `vzdump` do CT, com o MongoDB em modo snapshot crash-consistent. A mídia não entra no `vzdump`; ela fica no R2. Um documento apagado pode continuar no backup até a rotação; isso precisa estar claro na política de privacidade.
 - **`gameCompletions`** ainda não tem prazo definido. Até a decisão do Fernando, não há TTL.
 
 ## 20. Decisões em aberto
@@ -905,4 +905,4 @@ Regras fixadas para o G1:
 - Necessidade de `dedupeKey` em notificações.
 - Uso de change streams para múltiplas instâncias.
 - Política de backup e restauração testada.
-- Migração de mídia para storage externo, se o disco do CT ficar pequeno.
+- Retenção e ciclo de vida dos objetos no bucket R2.
