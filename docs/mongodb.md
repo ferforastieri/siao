@@ -3,13 +3,13 @@
 Modelo da nova stack. O banco nasce vazio, sem migração do D1. Este documento cobre coleções, campos, índices, unique, TTL e a justificativa de cada escolha.
 
 - Banco: `siao`
-- MongoDB: 7 ou 8, em replica set de nó único `rs0` para permitir transações
+- MongoDB: 8.0.40, em replica set de nó único `rs0` para permitir transações
 - Driver: oficial `mongodb` para Bun
-- IDs: UUIDv7 em string, gerado pela API
+- IDs: ULID de 26 caracteres com prefixo de tipo (`usr_`, `ten_`, `lst_`, `itm_`), gerado pela API
 
 ## 1. Convenções
 
-- `_id` é string UUIDv7. O app já trabalha com IDs string e UUIDv7 é ordenável por tempo.
+- `_id` é um ULID de 26 caracteres com prefixo do tipo (`usr_`, `ten_`, `lst_`, `itm_`, `cnv_`, `msg_`). O app já trabalha com IDs string e ULID é ordenável por tempo.
 - `tenantId` é string e aparece em todo documento de família. Toda consulta filtra por ele.
 - Datas são BSON `Date`. A API converte para ISO 8601 nas respostas.
 - Campos em `camelCase`. Nada de `snake_case` no banco novo.
@@ -62,7 +62,7 @@ Coleções por domínio:
 
 | Campo | Tipo | Regra |
 | --- | --- | --- |
-| `_id` | string | UUIDv7 |
+| `_id` | string | ULID com prefixo |
 | `email` | string | Minúsculo, normalizado, único |
 | `passwordHash` | string | Argon2id |
 | `name` | string \| null | Nome de exibição |
@@ -82,7 +82,7 @@ TTL: nenhum. Conta não expira.
 
 | Campo | Tipo | Regra |
 | --- | --- | --- |
-| `_id` | string | UUIDv7 |
+| `_id` | string | ULID com prefixo |
 | `userId` | string | Referência a `users` |
 | `tokenHash` | string | SHA-256 do refresh token, único |
 | `tenantId` | string \| null | Tenant ativo da sessão |
@@ -104,7 +104,7 @@ TTL: remove sessão vencida. Sessão revogada permanece até `expiresAt` para au
 
 | Campo | Tipo | Regra |
 | --- | --- | --- |
-| `_id` | string | UUIDv7 |
+| `_id` | string | ULID com prefixo |
 | `tokenHash` | string | SHA-256 do ticket, único |
 | `userId` | string | |
 | `tenantId` | string | |
@@ -124,20 +124,23 @@ TTL: ticket é descartável. Usado ou não, some em 60 segundos.
 
 | Campo | Tipo | Regra |
 | --- | --- | --- |
-| `_id` | string | UUIDv7 |
+| `_id` | string | ULID com prefixo |
 | `tokenHash` | string | SHA-256 do token, único |
 | `userId` | string | |
 | `tenantId` | string | |
 | `expiresAt` | Date | 30 dias |
 | `createdAt` | Date | |
+| `rotatedAt` | Date | Última emissão ou rotação |
 
 Índices:
 
 - `{ tokenHash: 1 }` unique.
-- `{ userId: 1 }`. Um token novo por usuário.
+- `{ userId: 1 }` unique. Um único token ativo por usuário, em qualquer tenant.
 - `{ expiresAt: 1 }` TTL com `expireAfterSeconds: 0`.
 
 TTL: o token de localização em segundo plano não pode viver para sempre. 30 dias é o mesmo prazo do código atual.
+
+Fluxo: `auth.locationToken.create` faz upsert por `userId`, substitui `tokenHash`, `tenantId`, `expiresAt` e `rotatedAt` no mesmo documento e invalida o token anterior sem precisar de `delete` prévio. O logout apaga o documento do usuário. `location.sharing.set(false)` e `tenant.locationEnabled=false` também apagam os tokens correspondentes. O índice unique garante que duas emissões concorrentes não deixem dois tokens válidos.
 
 ## 4. Tenant e membros
 
@@ -145,7 +148,7 @@ TTL: o token de localização em segundo plano não pode viver para sempre. 30 d
 
 | Campo | Tipo | Regra |
 | --- | --- | --- |
-| `_id` | string | UUIDv7 |
+| `_id` | string | ULID com prefixo |
 | `name` | string | |
 | `slug` | string | Único, minúsculo, reservado bloqueado |
 | `status` | `"active"` \| `"suspended"` \| `"deleted"` | |
@@ -181,7 +184,7 @@ Suspender ou excluir um tenant fecha os sockets dele com `4003` e invalida as se
 
 | Campo | Tipo | Regra |
 | --- | --- | --- |
-| `_id` | string | UUIDv7 |
+| `_id` | string | ULID com prefixo |
 | `tenantId` | string | |
 | `userId` | string | |
 | `role` | `"owner"` \| `"admin"` \| `"member"` | Papel na família |
@@ -203,7 +206,7 @@ TTL: nenhum. Remover membro é operação explícita. A remoção revoga as sess
 
 | Campo | Tipo | Regra |
 | --- | --- | --- |
-| `_id` | string | UUIDv7 |
+| `_id` | string | ULID com prefixo |
 | `tenantId` | string | |
 | `email` | string | Minúsculo |
 | `membershipRole` | `"admin"` \| `"member"` | `owner` não é convidável |
@@ -795,6 +798,7 @@ Abrange chat, criação de conteúdo e billing. As demais mutações usam idempo
 | --- | --- |
 | Login por email | `users.email` unique |
 | Sessão por refresh | `authSessions.tokenHash` unique |
+| Token de localização por usuário | `locationTokens.userId` unique |
 | Principal por usuário e tenant | `memberships(tenantId, userId)` unique + `tenants._id` + `users._id` |
 | Famílias do usuário | `memberships(userId, createdAt)` |
 | Membros da família | `memberships(tenantId, createdAt)` |
@@ -850,7 +854,9 @@ Concorrência:
 
 ## 17. Volume e capacidade
 
-O Sião é uma aplicação familiar. A estimativa inicial é de dezenas de tenants, milhares de usuários, dezenas de milhares de mensagens e algumas dezenas de milhares de fotos. Um CT com 4 GB de RAM e 40 GB de disco atende com folga, desde que a mídia fique em disco separado do banco ou com backup claro.
+O Sião é uma aplicação familiar. A estimativa inicial é de dezenas de tenants, milhares de usuários, dezenas de milhares de mensagens e algumas dezenas de milhares de fotos.
+
+O desenho aprovado usa o CT 135 com 2 GB de RAM e 40 GB de disco, MongoDB 8.0.40 local. A estimativa anterior de 4 GB de RAM foi substituída por 2 GB; o disco de 40 GB foi confirmado pelo Sérgio. Para o volume inicial, 2 GB são o alvo, mas a margem de RAM é curta: memória e o crescimento de `/srv/siao/media` entram no monitoramento desde o primeiro dia. Se o volume crescer, o primeiro ajuste é separar a mídia e aumentar RAM ou disco, não trocar o modelo.
 
 Se o volume crescer:
 
@@ -863,7 +869,7 @@ Nada disso é necessário no primeiro corte.
 
 ## 18. Criação de índices
 
-A API deve criar os índices de forma idempotente no boot, com `createIndexes` e nomes estáveis. Exemplo do formato, sem credenciais:
+O deploy é o dono da criação dos índices. O helper `siao-deploy` roda `bun run db:indexes` antes de trocar o symlink e reiniciar o `siao.service`; se o comando falhar, o deploy falha e não publica a release. O comando é idempotente, usa `createIndexes` e nomes estáveis. Exemplo do formato, sem credenciais:
 
 ```js
 await db.collection('messages').createIndex(
@@ -880,7 +886,7 @@ await db.collection('messages').createIndex(
 );
 ```
 
-O boot não deve apagar índice existente nem rodar migração destrutiva. Mudança de índice entra em um script versionado, revisado e com rollback documentado.
+O boot da API não cria nem apaga índice: ele só assume que o deploy já rodou `db:indexes`. O deploy não apaga índice existente nem roda migração destrutiva. Mudança de índice entra em um script versionado, revisado e com rollback documentado.
 
 ## 19. Retenção
 

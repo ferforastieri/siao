@@ -11,13 +11,13 @@ Contrato da conexão entre o app Flutter e a API Bun/Elysia. Toda operação JSO
 ## 1. Convenções
 
 - Campos em `camelCase`.
-- IDs são strings. O servidor usa UUIDv7.
+- IDs são strings. O servidor usa ULID de 26 caracteres com prefixo de tipo (`usr_`, `ten_`, `lst_`, `itm_`, `cnv_`, `msg_`).
 - Datas são strings ISO 8601 em UTC, por exemplo `2026-12-12T18:30:00.000Z`.
 - `tenantId` nunca aparece no payload. Ele vem da sessão.
 - Listas paginadas usam `page` e `limit` na entrada e `{ items, page, limit, total, pages }` na saída. `page` e `limit` menores que 1 são normalizados para 1; `limit` é limitado a 100; página além do fim devolve `items: []` com `total` correto.
 - Campos opcionais podem ser omitidos. `null` só quando o contrato permitir.
 - O cliente deve ignorar campos e eventos desconhecidos. Isso permite evolução aditiva dentro da versão 1.
-- Excluir recurso inexistente ou repetir uma exclusão retorna `NOT_FOUND`, não `200`.
+- Excluir recurso inexistente retorna `NOT_FOUND`. Repetir uma exclusão só é idempotente quando a ação declara isso; `chat.message.delete` é a exceção e devolve o tombstone com sucesso.
 - Mutações críticas aceitam `clientMutationId`; chat aceita também `clientMessageId`. A idempotência está na seção 11.
 - Datas de entrada e saída são ISO 8601 em UTC. O app converte para o fuso da família.
 
@@ -251,7 +251,7 @@ O cliente pode enviar `ping` a qualquer momento para medir latência. O servidor
 
 ### 5.1 Logout, expiração e remoção de vínculo
 
-- Logout HTTP revoga a sessão e fecha todos os sockets daquela sessão com `4001`, sem esperar a próxima ação.
+- Logout HTTP revoga a sessão, revoga o token de localização do usuário e fecha todos os sockets daquela sessão com `4001`, sem esperar a próxima ação.
 - Access token expirado faz a próxima ação retornar `AUTH_EXPIRED`; o cliente pode fazer um refresh HTTP e reconectar. O socket não fica aceitando ações com sessão vencida.
 - Remoção de membership, tenant suspenso ou tenant excluído fecha os sockets do usuário ou do tenant com `4003`.
 - Depois do fechamento, o servidor remove a sessão do registry e não entrega mais eventos. A próxima ação, se o socket ainda existir por algum instante, retorna `FORBIDDEN`.
@@ -392,7 +392,7 @@ Regras de conteúdo:
 - `letters.create` gera `notifications.created` com título, sem o corpo da carta.
 - `spotifyUrl` é validado como URL. Link inválido retorna `VALIDATION_FAILED`.
 - Edição concorrente usa a última gravação e mantém `updatedAt` coerente. Não há bloqueio otimista no primeiro corte.
-- Excluir ID inexistente ou repetir a exclusão retorna `NOT_FOUND`.
+- Excluir ID inexistente retorna `NOT_FOUND`. A exceção é `chat.message.delete`, que é idempotente e devolve o tombstone na segunda chamada.
 
 ### 7.4 Fotos e mídia
 
@@ -465,7 +465,7 @@ Regras de localização:
 
 - `tenant.locationEnabled=false` bloqueia leitura e escrita de localização no servidor, remove `locationLatest`, `locationPresences` e `locationTokens` do tenant e emite `location.settings`. Não é só esconder na interface.
 - `location.sharing.set` com `enabled: false` remove a posição e as presenças do próprio usuário e apaga os tokens dele. Com `true`, o usuário volta a poder enviar.
-- `auth.locationToken.create` invalida o token anterior do mesmo usuário. Só existe um token válido por vez. Com `tenant.locationEnabled=false` ou `membership.locationSharing=false`, retorna `FORBIDDEN`.
+- `auth.locationToken.create` rotaciona o token do usuário com upsert em `locationTokens` (`{ userId: 1 }` unique). Só existe um documento e um token válido por vez; o token anterior deixa de valer na mesma operação. O logout revoga o token de localização do usuário. Com `tenant.locationEnabled=false` ou `membership.locationSharing=false`, retorna `FORBIDDEN`.
 - `radiusMeters` é normalizado para a faixa de 20 a 5000 metros.
 - Chegada e saída geram no máximo uma notificação por transição. Bateria baixa gera no máximo uma notificação por hora por usuário.
 - O autor da posição, do SOS ou do check-in não recebe a própria notificação.
@@ -531,6 +531,7 @@ Regras do chat:
 - Conversa direta só é visível para os participantes e exige `chat.subscribe` explícito. O servidor valida o participante antes de assinar.
 - `clientMessageId` é opcional, mas recomendado. O servidor grava um índice único por conversa para não duplicar mensagem em retry. `clientMutationId` também é aceito para a idempotência de 24 horas.
 - Mensagem apagada vira tombstone: `text: null`, `mediaKey: null`, `mediaType: null` e `deletedAt` preenchido. O histórico e o tombstone não são removidos; a mídia deixa de ser acessível.
+- `chat.message.delete` é idempotente: a primeira chamada grava o tombstone e devolve a mensagem; a segunda devolve o mesmo tombstone com sucesso, sem `NOT_FOUND`. Mensagem que nunca existiu retorna `NOT_FOUND`.
 - Só o autor edita ou apaga a própria mensagem. Admin não apaga mensagem de outra pessoa sem uma regra explícita futura.
 - Digitação não é persistida. O evento vai para os assinantes da conversa, exceto o remetente.
 
@@ -966,7 +967,7 @@ A tabela cobre todas as rotas do código legado. `:id`, `:token` e similares vir
 
 Estas decisões fecham a seção 18 da matriz de QA da issue #8. Elas valem para o protocolo 1 e para os testes do primeiro gate.
 
-1. **Logout e expiração fecham o socket.** O logout HTTP revoga a sessão e fecha todos os sockets daquela sessão com `4001` na hora. Expiração de access token também encerra a sessão: o servidor não espera a próxima mensagem para recusar. Se a próxima ação chegar antes do fechamento, ela retorna `AUTH_EXPIRED` e o socket é fechado. O cliente faz no máximo um refresh HTTP e reconecta; não entra em loop.
+1. **Logout e expiração fecham o socket.** O logout HTTP revoga a sessão, apaga o token de localização do usuário e fecha todos os sockets daquela sessão com `4001` na hora. Expiração de access token também encerra a sessão: o servidor não espera a próxima mensagem para recusar. Se a próxima ação chegar antes do fechamento, ela retorna `AUTH_EXPIRED` e o socket é fechado. O cliente faz no máximo um refresh HTTP e reconecta; não entra em loop.
 
 2. **`tenant.locationEnabled=false` bloqueia no servidor.** Leitura e escrita de localização retornam `FORBIDDEN`, inclusive no `POST /api/location/update` com Bearer. O servidor remove `locationLatest`, `locationPresences` e `locationTokens` do tenant e emite `location.settings`. Não é só esconder na interface. `membership.locationSharing=false` remove a posição, as presenças e os tokens do próprio usuário.
 
@@ -985,7 +986,6 @@ Exceções HTTP confirmadas: `/health`, `/health/ready`, login, refresh, logout 
 ## 16. Decisões em aberto
 
 - Nome final do host e do subdomínio. Afeta cookie, CORS e exemplos.
-- Versão do MongoDB e uso de transações. A proposta assume MongoDB 7 ou 8.
 - Necessidade de replay de eventos. O primeiro corte não tem; se o chat perder mensagens em reconexão, reavaliar.
 - Estratégia de múltiplas instâncias. O primeiro corte é um processo só.
 - Retenção de `gameCompletions`. A decisão 7 não fixa prazo para estatísticas de jogos.

@@ -1,114 +1,165 @@
-# Deploy do Sião no CT
+# Deploy do Sião no CT 135
 
-Rascunho do deploy da nova stack em um CT no servidor do Fernando. Nada foi executado: o CT, o MongoDB, o domínio e o runner do Gitea ainda não foram informados. Este documento separa o que já está decidido do que depende do Sérgio e do Fernando.
+Runbook da stack nova no CT 135 do servidor do Fernando. A infraestrutura foi preparada pelo Sérgio em 12/12/2026; o primeiro deploy real ainda não foi executado. O desenho está fechado e este documento separa o que já existe do que ainda depende de terceiros.
 
-- Status: rascunho para revisão.
-- Alvo: Bun + Elysia + MongoDB em um CT Linux.
-- Fora de escopo: deploy real, migração de dados e configuração de produção sem acesso.
+- Status: infraestrutura preparada, primeiro deploy pendente.
+- Alvo: CT 135 com Bun 1.4.5, Elysia e MongoDB 8.0.40 local, atrás de um Cloudflare Tunnel dedicado.
+- Fora de escopo: deploy manual, migração de dados e criação do workflow nesta entrega de documentação.
 
-## 1. Topologia proposta
+Referência das decisões: [issue #7](https://github.com/ferforastieri/siao/issues/7).
+
+## 1. Topologia
 
 ```mermaid
 flowchart TB
-  Internet["Internet"] -->|"80 e 443"| Caddy["Caddy no CT"]
-  Caddy -->|"arquivos estáticos"| Public["/srv/siao/shared/public"]
-  Caddy -->|"/api e /ws"| Bun["API Bun na porta 3000"]
-  Bun --> Mongo[("MongoDB em 127.0.0.1:27017")]
-  Bun --> Media[("Mídia em /srv/siao/shared/media")]
+  Internet["Internet"] -->|"HTTPS e WSS"| Edge["Cloudflare<br/>TLS na borda"]
+  Edge -->|"túnel siao"| Tunnel["cloudflared 2026.12.0<br/>CT 135"]
+  Tunnel -->|"HTTP 127.0.0.1:3000"| Bun["siao.service<br/>Bun 1.4.5"]
+  Tunnel -.->|"se Caddy existir"| Caddy["Caddy interno<br/>127.0.0.1:8080"]
+  Caddy -.->|"/api, /ws e estáticos"| Bun
+  Bun --> Mongo[("MongoDB 8.0.40<br/>127.0.0.1:27017")]
+  Bun --> Media[("Mídia em /srv/siao/media")]
   Bun --> Providers["FCM, Web Push e Stripe"]
-  Runner["Runner do Gitea"] -->|"deploy por SSH ou local"| Releases["/srv/siao/releases"]
-  Backup["Backup externo"] --> Mongo
-  Backup --> Media
+  Gitea["Gitea CT 134<br/>espelho a cada 1 min"] -->|"push espelhado"| Runner["act_runner siao-ct135<br/>label siao:host"]
+  Runner -->|"sudo siao-deploy"| Releases["/opt/siao/releases<br/>3 releases"]
+  Releases --> Bun
+  Backup["Backup do Mongo<br/>03:30, 14 dias"] --> Mongo
+  Backup -.->|"mídia pendente"| Media
 ```
 
-Um único CT, um processo Bun e um MongoDB local. O proxy TLS fica na frente. O MongoDB não abre porta para a internet.
+O tráfego público entra pela Cloudflare e chega ao CT 135 pelo túnel `siao`. O CT não abre 80/443: o `cloudflared` faz uma conexão de saída e entrega em `127.0.0.1:3000`. O TLS termina na borda da Cloudflare; o CT só fala HTTP em loopback.
 
-## 2. O que falta definir
+O desenho atual não tem Caddy instalado. Se os estáticos forem separados da API, um Caddy interno em `127.0.0.1:8080` serve o app e o site e repassa `/api` e `/ws` ao Bun. Caddy, Bun e MongoDB nunca escutam em endereço público.
 
-| Item | Depende de | Estado | Impacto |
-| --- | --- | --- | --- |
-| Hostname e IP do CT | Sérgio | pendente | Bloqueia DNS, TLS e deploy |
-| Acesso SSH e usuário de deploy | Sérgio | pendente | Bloqueia instalação |
-| Sistema operacional do CT | Sérgio | proposto Ubuntu 24.04 LTS | Muda comandos de instalação |
-| Domínio final | Fernando | pendente | Cookie, CORS, links e app Android |
-| Registro DNS | Sérgio ou Fernando | pendente | Bloqueia TLS |
-| Runner do Gitea | Fernando | pendente | Bloqueia pipeline automático |
-| Repositório no Gitea | Fernando | pendente | Bloqueia checkout no CT |
-| MongoDB e credenciais | Sérgio | pendente | Bloqueia `ready` |
-| Firebase | Fernando | pendente | Push Android desligado |
-| Stripe | Fernando | pendente | Billing desligado |
-| VAPID | Fernando | pendente | Web Push desligado |
-| Destino de backup | Sérgio | pendente | Bloqueia política de recuperação |
-| Monitor externo | Sérgio | pendente | Bloqueia alerta de queda |
-| Retenção de estatísticas de jogos | Fernando | pendente | `gameCompletions` ainda sem prazo |
+## 2. Decidido e pendente
 
-## 3. Especificação do CT
+### 2.1 Decidido
 
-Proposta inicial:
+| Item | Valor atual |
+| --- | --- |
+| CT | 135, `192.168.15.39`, Ubuntu 24.04.5, 2 vCPU, 2 GB de RAM, 40 GB, unprivileged, onboot |
+| MongoDB | 8.0.40 local, `127.0.0.1:27017`, autenticação ligada, banco `siao`, usuário de app `siao` com `readWrite` |
+| Runtime | Bun 1.4.5, serviço systemd `siao.service` em `127.0.0.1:3000` |
+| Ingress | `cloudflared` 2026.12.0, túnel dedicado `siao`, sem portas públicas; CNAME previsto `siao.fer.tec.br` |
+| Caddy | não instalado; se entrar, fica interno em `127.0.0.1:8080` e sem TLS próprio |
+| Runner | `act_runner` v0.2.13, nome `siao-ct135`, label `siao:host` (label `siao` em modo host), online |
+| Workflow | `.gitea/workflows/deploy.yml` com `runs-on: siao`, checkout em `/opt/siao/app`, `bun install`/`bun test`, `sudo siao-deploy` e validação de `/health` |
+| Gitea | CT 134 espelha o GitHub a cada 1 min; o sync foi testado e o Gitea só dispara o deploy |
+| Releases | `/opt/siao/releases/<data>-<sha>`, symlink `current`, 3 releases guardadas e rollback automático |
+| Mídia | `/srv/siao/media`, fora de `/opt/siao/releases`; `MEDIA_ROOT` aponta para lá |
+| Backup do Mongo | diário às 03:30, `/var/backups/siao/siao-AAAAMMDD-HHMMSS.gz`, script `siao-backup`, units `siao-backup.service` e `.timer`, retenção de 14 dias |
+
+### 2.2 Pendente
+
+| Item | Depende de | Impacto |
+| --- | --- | --- |
+| Autorização da zona `fer.tec.br` e do túnel `siao` | Fernando | Bloqueia URL pública, TLS e WSS |
+| Token e credenciais do túnel | Fernando e Sérgio | Bloqueia o `cloudflared` de produção |
+| Confirmação do domínio `siao.fer.tec.br` | Fernando | Bloqueia cookie, CORS, links e app Android |
+| Credenciais do MongoDB no `api.env` | Sérgio | Bloqueia `/health/ready` e persistência |
+| Firebase, Stripe e VAPID | Fernando | Push e billing ficam desligados |
+| Backup de `/srv/siao/media` | Sérgio | Diretório e inclusão no backup ainda pendentes |
+| Destino externo do backup | Sérgio | Bloqueia a política de recuperação |
+| Monitor externo | Sérgio | Bloqueia alerta de queda |
+| Retenção de estatísticas de jogos | Fernando | Define o TTL de `gameCompletions` |
+| Limite de upload do plano Cloudflare | Fernando e Sérgio | Pode limitar o vídeo de 100 MB |
+
+O que já está decidido não volta para esta lista. A ausência de um item aqui significa que ele já tem dono e valor acordado.
+
+## 3. Especificação do CT 135
 
 | Recurso | Valor |
 | --- | --- |
-| Sistema | Ubuntu 24.04 LTS, 64 bits |
+| Identificador | CT 135 `siao` |
+| Host/IP | `192.168.15.39`, rede interna do Proxmox |
+| Sistema | Ubuntu 24.04.5 LTS, 64 bits, unprivileged, onboot |
 | CPU | 2 vCPU |
-| RAM | 4 GB |
-| Disco | 40 GB SSD para sistema, Mongo e releases |
-| Disco de mídia | 40 GB adicionais ou volume separado, se possível |
-| Rede | IP fixo, portas 80 e 443 abertas |
-| Acesso | SSH por chave, sem senha |
-| Fuso | UTC no servidor; app exibe no fuso da família |
-| Swap | 2 GB, se o provedor não entregar |
+| RAM | 2 GB |
+| Disco | 40 GB SSD para sistema, MongoDB, releases e mídia |
+| Swap | 1 GB |
+| Rede | sem portas públicas; saída para Cloudflare, GitHub, FCM e Stripe |
+| Acesso | SSH por chave na rede interna, sem senha |
+| Fuso | UTC no servidor; o app exibe no fuso da família |
 
-A mídia cresce mais rápido que o banco. Se o CT tiver um só disco, o backup precisa incluir `/srv/siao/shared/media` e o espaço livre deve ser monitorado. Para uma família pequena, 40 GB atendem por bastante tempo; para vídeos, um volume extra é recomendado.
+A mídia fica em `/srv/siao/media`, fora de `/opt/siao/releases`, no mesmo disco de 40 GB do CT. O espaço livre e o crescimento da mídia entram no monitoramento desde o primeiro dia. Se o volume crescer, um volume separado ou storage S3-compatible entra sem mudar o desenho da API.
+
+O dimensionamento anterior de 4 GB de RAM foi substituído por 2 GB, conforme o CT 135 real. O disco de 40 GB foi confirmado pelo Sérgio. A margem de RAM é curta e precisa de medição após o primeiro deploy.
 
 ## 4. Usuários e diretórios
 
 Usuários:
 
-- `siao`: dono da aplicação e da mídia, sem login interativo.
-- `deploy`: usado pelo runner para publicar releases, com chave restrita.
+- `siao`: dono da aplicação, da mídia e do checkout; também executa o `act_runner`.
 - `mongod`: usuário do MongoDB, criado pelo pacote.
+- `root`: systemd, `cloudflared` e o helper de deploy.
+
+O usuário `siao` tem uma única regra de `sudo`, restrita ao helper:
+
+```text
+siao ALL=(root) NOPASSWD: /usr/local/sbin/siao-deploy
+```
+
+O helper é `root:root`, `0755`, não é gravável por `siao` e valida o SHA e os caminhos antes de publicar. Nenhum outro comando recebe `sudo`.
 
 Diretórios:
 
 ```text
-/srv/siao/
+/opt/siao/
+  app/                  checkout do espelho Gitea
   releases/
     20261212-abc1234/
-  current -> /srv/siao/releases/20261212-abc1234
+  current -> /opt/siao/releases/20261212-abc1234
   shared/
-    media/
-      tenants/
-      quarantine/
     public/
       site/
     tmp/
-  backups/
+/srv/siao/
+  media/
+    tenants/
+    quarantine/
+/var/backups/siao/
+  siao-20261212-033000.gz
 /etc/siao/
   api.env
   firebase-service-account.json
+/etc/cloudflared/
+  config.yml
+  <tunnel-id>.json
+/usr/local/sbin/
+  siao-deploy
+  siao-backup
 ```
 
-`/srv/siao/shared` é persistente entre releases. `current` é um symlink atômico para a release ativa.
+`/opt/siao/shared` é persistente entre releases. `/srv/siao/media` é a raiz da mídia, fora das releases, e precisa entrar no backup do CT quando o Sérgio configurar. `current` é um symlink atômico para a release ativa. O checkout em `/opt/siao/app` é atualizado pelo workflow com `git fetch` e `git reset --hard origin/main`; ele não é a release ativa.
 
 Permissões:
 
 - `/etc/siao/api.env`: `root:root`, `600`.
 - `/etc/siao/firebase-service-account.json`: `root:siao`, `640`.
-- `/srv/siao/shared/media`: `siao:siao`, `750`.
-- Releases: `deploy:siao`, leitura para o serviço.
+- `/etc/cloudflared`: `root:root`, `700`; `config.yml` e credenciais `600`.
+- `/srv/siao/media`: `siao:siao`, `750`, quando o Sérgio criar o diretório.
+- `/var/backups/siao`: `root:root`, `700`.
+- `/opt/siao/releases`: `siao:siao`, `755`; o serviço só lê.
+- `/usr/local/sbin/siao-deploy` e `/usr/local/sbin/siao-backup`: `root:root`, `0755`.
 
 ## 5. Instalação base
 
-Comandos de referência, a ajustar ao que o Sérgio padronizar:
+O CT 135 já tem Bun 1.4.5, MongoDB 8.0.40 e `cloudflared` 2026.12.0. Os comandos abaixo são referência para reconstrução ou conferência, não um passo a repetir no servidor em produção.
 
 ```bash
 sudo apt update
 sudo apt install -y curl ca-certificates gnupg lsb-release ufw fail2ban unzip
-curl -fsSL https://bun.sh/install | bash
-sudo install -m 0755 /home/deploy/.bun/bin/bun /usr/local/bin/bun
 ```
 
-MongoDB 8 Community:
+Bun 1.4.5:
+
+```bash
+curl -fsSL https://bun.sh/install | bash
+sudo install -m 0755 /home/siao/.bun/bin/bun /usr/local/bin/bun
+bun --version
+```
+
+MongoDB 8.0:
 
 ```bash
 curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc \
@@ -119,21 +170,20 @@ sudo apt update
 sudo apt install -y mongodb-org
 ```
 
-O Sérgio pode preferir instalar pelo repositório da distribuição. O importante é a versão suportada e o replica set.
-
-Caddy:
+`cloudflared` 2026.12.0:
 
 ```bash
-sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https
-curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
-  | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
-  | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+sudo mkdir -p --mode=0755 /usr/share/keyrings
+curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg \
+  | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" \
+  | sudo tee /etc/apt/sources.list.d/cloudflared.list
 sudo apt update
-sudo apt install -y caddy
+sudo apt install -y cloudflared
+cloudflared --version
 ```
 
-Alternativa: Nginx com `certbot`. A configuração muda, mas o desenho de proxy e TLS é o mesmo.
+O Caddy não faz parte da instalação atual. Se for adotado, a instalação e a configuração ficam na seção 9.
 
 ## 6. MongoDB
 
@@ -157,11 +207,9 @@ replication:
   replSetName: rs0
 ```
 
-O bind em `127.0.0.1` é obrigatório. Não abrir 27017 no firewall.
+O bind em `127.0.0.1` é obrigatório. Não abrir 27017 no firewall. O MongoDB 8.0.40 usa autenticação e um replica set de nó único para permitir transações.
 
 ### 6.2 Replica set de nó único
-
-Transações do MongoDB exigem replica set. Um nó único `rs0` atende o primeiro corte e já deixa a porta aberta para change streams.
 
 ```bash
 sudo systemctl enable --now mongod
@@ -169,10 +217,6 @@ mongosh --eval 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:2
 ```
 
 Criar usuário administrativo e usuário da aplicação:
-
-```bash
-mongosh
-```
 
 ```js
 db.getSiblingDB('admin').createUser({
@@ -182,7 +226,7 @@ db.getSiblingDB('admin').createUser({
 });
 
 db.getSiblingDB('siao').createUser({
-  user: 'siao_app',
+  user: 'siao',
   pwd: '<outra-senha-forte>',
   roles: [{ role: 'readWrite', db: 'siao' }],
 });
@@ -192,7 +236,7 @@ As senhas são geradas no servidor, guardadas no gerenciador de segredos do Fern
 
 ### 6.3 Índices
 
-A API cria os índices de forma idempotente no boot. O deploy deve rodar o comando de índices antes de reiniciar o serviço e falhar se ele não terminar. Nenhum índice destrutivo entra no deploy.
+O deploy é o dono dos índices. O helper `siao-deploy` roda `bun run db:indexes` antes de trocar o symlink e reiniciar o `siao.service`; se o comando falhar, o deploy falha e não publica a release. Nenhum índice destrutivo entra no deploy. O boot da API não cria índice.
 
 ## 7. Variáveis de ambiente
 
@@ -204,11 +248,11 @@ HOST=127.0.0.1
 PORT=3000
 PUBLIC_ORIGIN=https://<dominio>
 CORS_ORIGIN=https://<dominio>
-MONGODB_URI=mongodb://siao_app:<senha>@127.0.0.1:27017/siao?authSource=siao&replicaSet=rs0
+MONGODB_URI=mongodb://siao:<senha>@127.0.0.1:27017/siao?authSource=siao&replicaSet=rs0
 JWT_SECRET=<segredo-gerado-no-servidor>
 COOKIE_SECURE=true
 COOKIE_SAME_SITE=lax
-MEDIA_ROOT=/srv/siao/shared/media
+MEDIA_ROOT=/srv/siao/media
 MEDIA_BASE_URL=https://<dominio>/api/media
 MEDIA_SIGNING_SECRET=<segredo-gerado-no-servidor>
 FIREBASE_SERVICE_ACCOUNT_FILE=/etc/siao/firebase-service-account.json
@@ -226,11 +270,12 @@ Regras:
 - O arquivo é `root:root` e `600`. O systemd lê como root antes de baixar para o usuário `siao`.
 - O segredo do JWT e o segredo de mídia são diferentes.
 - `MONGODB_URI` não aparece em log, em `ps` ou em script versionado.
-- O Stripe e o Firebase podem ficar vazios no primeiro boot; as funções correspondentes respondem `SERVICE_UNAVAILABLE` até configurar.
+- O Stripe, o Firebase e o VAPID podem ficar vazios no primeiro boot; as funções correspondentes respondem `SERVICE_UNAVAILABLE` até configurar.
+- Quando o domínio final for confirmado, `PUBLIC_ORIGIN`, `CORS_ORIGIN` e `MEDIA_BASE_URL` são atualizados no mesmo deploy.
 
 ## 8. Serviço systemd
 
-`/etc/systemd/system/siao-api.service`:
+`/etc/systemd/system/siao.service`:
 
 ```ini
 [Unit]
@@ -242,7 +287,7 @@ Wants=network-online.target mongod.service
 Type=simple
 User=siao
 Group=siao
-WorkingDirectory=/srv/siao/current
+WorkingDirectory=/opt/siao/current
 EnvironmentFile=/etc/siao/api.env
 ExecStart=/usr/local/bin/bun run start
 Restart=on-failure
@@ -253,14 +298,22 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/srv/siao/shared/media /srv/siao/shared/tmp
+ReadWritePaths=/srv/siao/media /opt/siao/shared/tmp
 LimitNOFILE=65535
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-O `ExecStart` exato depende do `package.json` da nova API. O contrato é: escutar em `127.0.0.1:3000` e encerrar de forma limpa no `SIGTERM`, drenando as conexões WS.
+O `ExecStart` exato depende do `package.json` da API. O contrato é: escutar em `127.0.0.1:3000`, responder `/health` e encerrar de forma limpa no `SIGTERM`, drenando as conexões WS.
+
+O `siao.service` atual roda em modo bootstrap e responde:
+
+```json
+{"status":"ok","app":"siao","mode":"bootstrap"}
+```
+
+O primeiro deploy real substitui o código da release, não a unit.
 
 Health check opcional no systemd:
 
@@ -270,12 +323,48 @@ ExecStartPost=/usr/bin/curl -fsS http://127.0.0.1:3000/health
 
 Se `curl` não estiver disponível, usar `wget -qO-` ou deixar o monitor externo cuidar disso.
 
-## 9. Proxy TLS com Caddy
+## 9. Ingress com Cloudflare Tunnel
+
+O CT 135 não tem Caddy instalado. O caminho atual é:
+
+```text
+Internet -> Cloudflare (TLS) -> túnel siao -> cloudflared -> 127.0.0.1:3000 (Bun)
+```
+
+O `cloudflared` roda como serviço no CT e não abre porta de entrada. A conexão é de saída para a Cloudflare. O TLS é terminado na borda; o trecho até o CT é o túnel criptografado.
+
+Configuração de referência em `/etc/cloudflared/config.yml`:
+
+```yaml
+tunnel: siao
+credentials-file: /etc/cloudflared/<tunnel-id>.json
+ingress:
+  - hostname: siao.fer.tec.br
+    service: http://127.0.0.1:3000
+  - service: http_status:404
+```
+
+O hostname `siao.fer.tec.br` é o previsto e depende da autorização da zona `fer.tec.br` pelo Fernando. O token e as credenciais do túnel ficam no gerenciador de segredos e em arquivo `600`; nunca no repositório, no chat ou no histórico do shell.
+
+### 9.1 Caddy interno (opcional)
+
+Se o app e o site forem servidos por um processo separado, o Caddy fica em `127.0.0.1:8080`, sem TLS próprio, e o ingress do túnel aponta para ele:
+
+```yaml
+ingress:
+  - hostname: siao.fer.tec.br
+    service: http://127.0.0.1:8080
+  - service: http_status:404
+```
 
 `/etc/caddy/Caddyfile`:
 
 ```caddyfile
-<dominio> {
+{
+  auto_https off
+}
+
+http://127.0.0.1:8080 {
   encode zstd gzip
 
   request_body {
@@ -293,7 +382,7 @@ Se `curl` não estiver disponível, usar `wget -qO-` ou deixar o monitor externo
   }
 
   handle {
-    root * /srv/siao/shared/public/site
+    root * /opt/siao/shared/public/site
     try_files {path} /index.html
     file_server
   }
@@ -302,124 +391,214 @@ Se `curl` não estiver disponível, usar `wget -qO-` ou deixar o monitor externo
 
 Pontos de atenção:
 
-- O Caddy faz upgrade de WebSocket sem configuração extra. Não configurar timeout curto de idle para `/ws`; o heartbeat do protocolo cuida da conexão morta.
-- `max_size` precisa cobrir o maior vídeo permitido, com folga. Se o proxy limitar menos que a API, o upload falha antes de chegar ao serviço.
-- O bloco `request_body` exige uma versão recente do Caddy. Se a versão instalada não tiver o diretivo, aplicar o limite no provedor ou validar o tamanho na API e registrar a diferença.
+- O Caddy faz upgrade de WebSocket sem configuração extra. Não configurar timeout curto de idle para `/ws`; o heartbeat do protocolo precisa caber no idle timeout da Cloudflare.
+- `max_size` precisa cobrir o maior vídeo permitido, com folga. O limite de upload do plano Cloudflare também precisa ser confirmado; o vídeo de 100 MB pode esbarrar nesse limite.
+- O bloco `request_body` exige uma versão recente do Caddy. Se a versão instalada não tiver o diretivo, validar o tamanho na API e registrar a diferença.
 - A aplicação Flutter fica em `/`, e o snapshot SEO da landing fica em `/seo`. O roteamento por `User-Agent` do Worker antigo precisa ser reproduzido no proxy ou em um pequeno handler. O acesso direto a `/seo` deve continuar bloqueado.
 - `/termos` e `/privacidade` redirecionam para `/#/termos` e `/#/privacidade`, como hoje.
 - Cabeçalhos de segurança e CSP entram no Caddy ou em um `_headers` equivalente. A política atual está em `frontend/app/tool/site_headers.txt` e no `finalize.dart` da landing.
-- TLS automático do Caddy usa Let's Encrypt. O DNS precisa apontar para o CT antes do primeiro boot.
+- O Caddy não usa Let's Encrypt e não abre 80/443. O certificado público é da Cloudflare.
 
 ## 10. DNS e TLS
 
-1. Criar o registro `A` (e `AAAA`, se houver IPv6) para o domínio final.
-2. Abrir 80 e 443 no firewall do provedor e no `ufw`.
-3. Subir o Caddy e confirmar o certificado.
-4. Testar `https://<dominio>/health` e `https://<dominio>/health/ready`.
-5. Testar o upgrade WS com `wscat` ou ferramenta equivalente.
+1. O Fernando autoriza a zona `fer.tec.br` e o túnel `siao`.
+2. O túnel é criado e as credenciais são guardadas no Vault e em `/etc/cloudflared`.
+3. O CNAME `siao.fer.tec.br` aponta para `<tunnel-id>.cfargotunnel.com`, criado por `cloudflared tunnel route dns siao siao.fer.tec.br` ou pelo painel da Cloudflare.
+4. O ingress aponta para `http://127.0.0.1:3000` (ou `http://127.0.0.1:8080`, com Caddy).
+5. Testar `https://siao.fer.tec.br/health` e o upgrade WS com `wscat` ou ferramenta equivalente.
 
-O domínio atual do Sião foi removido junto com o Cloudflare. O novo nome precisa ser confirmado pelo Fernando. Até lá, os exemplos usam `<dominio>`.
+Não criar registro `A` ou `AAAA` para o CT e não abrir 80/443. O TLS público é da Cloudflare; o CT só recebe HTTP em loopback.
 
-## 11. Pipeline de deploy
+O domínio `siao.fer.tec.br` ainda depende da autorização da zona e da confirmação do Fernando. Se o nome mudar, atualizar `PUBLIC_ORIGIN`, `CORS_ORIGIN`, `MEDIA_BASE_URL`, o app Flutter e o CNAME.
 
-Proposta com runner do Gitea:
+## 11. Espelho, runner e pipeline
+
+O código e os PRs continuam no GitHub. O Gitea do CT 134 mantém um espelho de pull do repositório `ferforastieri/siao`, branch `main`, com intervalo de 1 min. O sync foi testado. O Gitea não recebe PR, não faz merge e não é a fonte da verdade: ele só dispara o deploy.
+
+O `act_runner` v0.2.13 está registrado no CT 135 como `siao-ct135`, com label `siao:host` (label `siao`, modo host), online. O workflow roda como o usuário `siao` e usa `sudo` apenas no helper.
+
+Workflow `.gitea/workflows/deploy.yml` na `main`:
+
+```yaml
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: siao
+    steps:
+      - name: Checkout
+        run: |
+          cd /opt/siao/app
+          git fetch origin main
+          git reset --hard origin/main
+
+      - name: Install
+        working-directory: /opt/siao/app
+        run: bun install --frozen-lockfile
+
+      - name: Test
+        working-directory: /opt/siao/app
+        run: bun test
+
+      - name: Deploy
+        run: sudo /usr/local/sbin/siao-deploy
+
+      - name: Health
+        run: curl -fsS http://127.0.0.1:3000/health
+```
+
+Ordem real do deploy:
 
 ```text
-push na main
-  -> checkout
+merge na main no GitHub
+  -> espelho do Gitea sincroniza (cerca de 1 min)
+  -> workflow .gitea/workflows/deploy.yml no runner siao
+  -> checkout em /opt/siao/app (git fetch + reset --hard origin/main)
   -> bun install --frozen-lockfile
-  -> bun run lint e bun test (quando existirem)
-  -> flutter build web e jaspr build
-  -> criar release em /srv/siao/releases/<sha>
-  -> copiar artefatos estáticos para /srv/siao/shared/public/site
-  -> rodar índices do Mongo
-  -> trocar o symlink current
-  -> systemctl restart siao-api
-  -> smoke test /health/ready
-  -> rollback automático se o smoke test falhar
+  -> bun test
+  -> sudo /usr/local/sbin/siao-deploy
+  -> release em /opt/siao/releases/<data>-<sha>
+  -> bun run db:indexes
+  -> troca do symlink current
+  -> systemctl restart siao.service
+  -> curl http://127.0.0.1:3000/health
+  -> rollback automático se o /health falhar
 ```
+
+Contrato do `siao-deploy`:
+
+- É o único comando com `sudo` permitido para o usuário `siao`.
+- Cria a release com data e SHA, copia os artefatos e roda `bun run db:indexes`.
+- Troca o symlink `current`, reinicia `siao.service` e valida `GET /health`.
+- Se o health falhar, volta para a release anterior e reinicia o serviço.
+- Guarda as 3 últimas releases.
+- Não recebe senha do MongoDB. O `api.env` é lido pelo systemd, não pelo runner.
 
 Regras:
 
-- Um deploy por vez. O runner usa um lock.
-- O build do Flutter e do Jaspr pode rodar no runner, não no CT, para não competir com a API. Se o runner estiver no mesmo CT, aceitar a janela de CPU e memória.
-- O artefato da API é a release com `node_modules` instalado ou um bundle do Bun. A escolha fica para a implementação.
-- O deploy não roda migração destrutiva. Índice novo é aditivo.
-- O smoke test cobre `GET /health/ready`, login de teste e uma ação WS de leitura.
-- O runner nunca tem a senha do MongoDB; ele só reinicia o serviço e chama o health check.
-
-Se o runner do Gitea não estiver disponível, o deploy manual segue os mesmos passos. O importante é não inventar um pipeline no Cloudflare.
+- Não fazer deploy manual. O caminho é o workflow.
+- Um deploy por vez. O helper usa um lock.
+- Nenhum segredo no repositório, no workflow ou em variável de build do Flutter.
+- O workflow atual cobre a API. O build do app Flutter e do site Jaspr entra quando os estáticos forem integrados ao repositório; não faz parte deste contrato inicial.
+- Se o espelho do Gitea atrasar ou falhar, o deploy não começa. Isso é operação do Sérgio, não um motivo para rodar o helper à mão.
 
 ## 12. Release e rollback
 
 Estrutura:
 
 ```text
-/srv/siao/releases/20261212-abc1234/
-/srv/siao/releases/20261211-def5678/
-/srv/siao/current -> 20261212-abc1234
+/opt/siao/releases/20261212-abc1234/
+/opt/siao/releases/20261211-def5678/
+/opt/siao/current -> 20261212-abc1234
 ```
 
-Troca atômica:
+O helper faz a troca atômica e o restart. Os comandos abaixo são referência do que ele executa, não um convite ao deploy manual:
 
 ```bash
-ln -sfn /srv/siao/releases/<novo> /srv/siao/current.new
-mv -Tf /srv/siao/current.new /srv/siao/current
-sudo systemctl restart siao-api
-curl -fsS https://<dominio>/health/ready
+ln -sfn /opt/siao/releases/<novo> /opt/siao/current.new
+mv -Tf /opt/siao/current.new /opt/siao/current
+sudo systemctl restart siao.service
+curl -fsS http://127.0.0.1:3000/health
 ```
 
 Rollback:
 
 ```bash
-ln -sfn /srv/siao/releases/<anterior> /srv/siao/current.new
-mv -Tf /srv/siao/current.new /srv/siao/current
-sudo systemctl restart siao-api
-curl -fsS https://<dominio>/health/ready
+ln -sfn /opt/siao/releases/<anterior> /opt/siao/current.new
+mv -Tf /opt/siao/current.new /opt/siao/current
+sudo systemctl restart siao.service
+curl -fsS http://127.0.0.1:3000/health
 ```
 
 Regras de rollback:
 
-- Manter as 5 últimas releases.
+- Manter as 3 últimas releases.
 - A release anterior precisa ter os mesmos índices ou índices compatíveis. Índice aditivo não quebra código antigo.
 - Se houve migração de dados, o rollback de código não basta: restaurar o dump anterior e avisar o Fernando.
 - O rollback de deploy é diferente do rollback de dados. O primeiro é rápido; o segundo é uma restauração e pode perder dados entre o dump e a falha.
+- O rollback automático cobre falha de `/health`. Falha de banco ou de migração exige decisão humana.
 
 ## 13. Backup e restauração
 
-Banco:
+### 13.1 MongoDB
 
-```bash
-mongodump --uri="$MONGODB_URI" --gzip --archive=/srv/siao/backups/mongo-$(date +%F-%H%M).gz
+O backup do MongoDB roda diariamente às 03:30, com retenção de 14 dias:
+
+- Diretório: `/var/backups/siao/`.
+- Arquivos: `siao-AAAAMMDD-HHMMSS.gz`.
+- Script: `/usr/local/sbin/siao-backup`, `root:root`, `0755`.
+- Units: `siao-backup.service` e `siao-backup.timer`.
+- O script lê a URI de um arquivo `600` fora do repositório. O caminho exato fica no script, não no repositório.
+- O arquivo contém apenas a URI, no formato `mongodb://siao:<senha>@127.0.0.1:27017/siao?authSource=siao&replicaSet=rs0`. A URI nunca aparece na linha de comando, no histórico do shell, no repositório ou no chat.
+
+`siao-backup.service`:
+
+```ini
+[Unit]
+Description=Siao MongoDB backup
+After=network-online.target mongod.service
+Wants=network-online.target mongod.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/siao-backup
 ```
 
-- Rodar diariamente.
-- Guardar 7 diários, 4 semanais e 6 mensais.
-- Cifrar o backup em repouso.
+`siao-backup.timer`:
+
+```ini
+[Unit]
+Description=Daily Siao MongoDB backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
+```
+
+O script faz:
+
+1. `mongodump --gzip --archive` para `/var/backups/siao/siao-<data>-<hora>.gz`.
+2. `mongorestore --dryRun` sobre o arquivo gerado para validar antes de considerar o backup bom.
+3. Remoção dos arquivos com mais de 14 dias (`find /var/backups/siao -type f -mtime +14 -delete`).
+
+Comandos de referência, sem a URI na linha de comando:
+
+```bash
+sudo systemctl enable --now siao-backup.timer
+systemctl list-timers siao-backup.timer
+sudo systemctl status siao-backup.service
+```
+
 - Testar restauração em um banco temporário pelo menos uma vez por mês.
-- Não colocar a URI na linha de comando em produção; ler de um arquivo `600` ou de uma variável protegida.
+- Cifrar o backup em repouso é recomendado antes de uma cópia externa.
+- O backup local no CT não substitui uma cópia externa. O destino externo ainda depende do Sérgio.
 
-Mídia:
+### 13.2 Mídia
 
-```bash
-rsync -a /srv/siao/shared/media/ /srv/siao/backups/media/
-```
+A raiz da mídia é `/srv/siao/media`, fora de `/opt/siao/releases`. O backup de mídia ainda está pendente de configuração no CT: o Sérgio foi acionado para criar o diretório e incluir `/srv/siao/media` no backup. Não considerar esse backup pronto até a inclusão ser confirmada.
 
 - A cópia precisa sair do CT. Backup no mesmo disco não protege contra perda do CT.
-- O destino depende do Sérgio: outro CT, storage S3-compatible ou disco externo.
+- O destino externo ainda depende do Sérgio: outro CT, storage S3-compatible ou disco externo.
 - Mídia da família fica até exclusão explícita. Não há purge automático de foto ou vídeo familiar.
 - Mensagem apagada é tombstone no banco; a mídia correspondente deixa de ser acessível e pode ser removida do disco.
 - Demo expira e é limpa pelo job, incluindo a mídia por prefixo. Esse é o único fluxo automático de remoção.
 - Documento ou arquivo apagado pode continuar no backup até a rotação. A política de privacidade precisa dizer isso.
-- A retenção do backup segue a política do Fernando: 7 diários, 4 semanais e 6 mensais.
 
-Restauração:
+### 13.3 Restauração
 
-1. Parar a API.
+1. Parar o `siao.service`.
 2. Restaurar o dump do Mongo no banco `siao`.
-3. Restaurar a mídia.
-4. Rodar os índices.
-5. Subir a API e validar `ready`.
+3. Restaurar a mídia, quando o backup de `/srv/siao/media` estiver configurado.
+4. Rodar `bun run db:indexes`.
+5. Subir o serviço e validar `/health`.
 6. Testar login, uma leitura e uma escrita.
 
 ## 14. Firewall e segurança do servidor
@@ -428,62 +607,81 @@ Restauração:
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 sudo ufw allow 22/tcp
-sudo ufw allow 80/tcp
-sudo ufw allow 443/tcp
 sudo ufw enable
+sudo ufw status verbose
 ```
 
-- SSH só por chave. Desabilitar login de root e senha.
+- SSH só por chave, restrito à rede administrativa quando possível. Desabilitar login de root e senha.
 - `fail2ban` para SSH.
+- Não abrir 80/443. O ingresso é o túnel de saída do `cloudflared`.
 - MongoDB só em `127.0.0.1`.
+- Bun só em `127.0.0.1:3000`.
+- Caddy, se existir, só em `127.0.0.1:8080`.
+- Conferir com `ss -ltnp`: nenhuma porta de aplicação em `0.0.0.0`.
 - `unattended-upgrades` para patches de segurança.
 - Logs e backups fora do alcance público.
-- Nenhum segredo em `docker-compose`, script de deploy ou variável de build do Flutter.
+- Nenhum segredo em script de deploy, workflow ou variável de build do Flutter.
 - O app Flutter recebe apenas URLs públicas e chaves públicas do Firebase e VAPID.
 
 ## 15. Health check e monitoramento
 
-- `GET /health`: processo vivo. Usado pelo proxy e pelo sistema.
-- `GET /health/ready`: Mongo responde e a mídia aceita escrita. Usado pelo deploy e pelo monitor externo.
+- `GET /health`: processo vivo. O bootstrap atual responde `200` com `mode: "bootstrap"`; o deploy valida este endpoint.
+- `GET /health/ready`: quando a API real entrar, verifica Mongo e escrita na mídia. Usado pelo monitor externo.
 - Monitor externo a cada 1 a 5 minutos, com alerta para o Fernando.
 - `systemd` reinicia em falha. `OnFailure` pode disparar um aviso.
-- Logs no `journald`: `journalctl -u siao-api -f`.
+- Logs no `journald`: `journalctl -u siao.service -f`.
 - Alertas mínimos: API fora, `ready` falhando, disco acima de 80%, backup atrasado.
 
 ## 16. Checklist de cutover
 
-- [ ] CT criado, SSH e firewall conferidos.
-- [ ] MongoDB em replica set, usuário da aplicação criado.
-- [ ] Domínio e DNS apontando para o CT.
-- [ ] Caddy com TLS válido.
+Estado em 12/12/2026. Itens marcados foram informados pelo Sérgio; não foram verificados por mim.
+
+- [x] CT 135 criado em `192.168.15.39`, 2 vCPU, 2 GB, 40 GB, Ubuntu 24.04.5, sem portas públicas.
+- [x] MongoDB 8.0.40 local, replica set, autenticação e usuário `siao` com `readWrite`.
+- [x] Bun 1.4.5 e `siao.service` em `127.0.0.1:3000`, com `/health` de bootstrap `200`.
+- [x] `act_runner` v0.2.13 online, nome `siao-ct135`, label `siao:host`.
+- [x] Espelho do Gitea a cada 1 min, sync testado.
+- [x] Backup do MongoDB diário às 03:30, `/var/backups/siao`, script `siao-backup`, retenção de 14 dias.
+- [ ] Backup de `/srv/siao/media` configurado no CT.
+- [ ] `/health` real e workflow `.gitea/workflows/deploy.yml` na `main`.
+- [ ] Autorização da zona `fer.tec.br` e do túnel `siao` pelo Fernando.
+- [ ] CNAME `siao.fer.tec.br` e ingress para `127.0.0.1:3000`.
 - [ ] `api.env` com todos os segredos, permissão `600`.
 - [ ] Índices criados.
-- [ ] `GET /health/ready` verde.
+- [ ] Primeiro deploy pelo workflow, sem deploy manual.
+- [ ] `GET /health` verde depois do deploy.
 - [ ] Login, WS, chat, lista, foto e notificação testados.
 - [ ] App web rebuildado com `API_BASE_URL` e `SOCKET_URL` novos.
 - [ ] APK Android rebuildado e publicado.
-- [ ] Backup do Mongo e da mídia rodando.
+- [ ] Restauração de backup testada.
 - [ ] Monitor externo ativo.
 - [ ] Rollback ensaiado com uma release anterior.
 - [ ] Aviso ao Fernando com janela e risco.
 
 ## 17. O que não foi verificado
 
-- Não há CT, MongoDB, domínio, DNS ou runner configurados.
-- Nenhum comando deste documento foi executado em produção.
-- O tempo de build do Flutter e do Jaspr no CT não foi medido.
-- O volume real de mídia e o espaço em disco não foram medidos.
+- Não acessei o CT 135. Os valores de IP, versões, serviço, runner, espelho e backup vêm do levantamento do Sérgio.
+- O primeiro deploy real não foi executado.
+- O `/health` real e o workflow ainda não estão na `main` nesta entrega.
+- O túnel `siao` ainda não tem autorização da zona; não existe URL pública.
+- O CNAME `siao.fer.tec.br` ainda não foi criado.
 - A restauração de backup não foi testada.
-- O comportamento do Caddy com o snapshot SEO e o app na mesma origem ainda precisa de validação.
-- A versão do MongoDB e o suporte a transações no CT precisam ser confirmados pelo Sérgio.
+- O backup do MongoDB foi informado pelo Sérgio; não executei o `siao-backup` nem o `mongorestore --dryRun`.
+- O backup de `/srv/siao/media` ainda não está configurado no CT.
+- O Caddy interno não está instalado; o caminho opcional com estáticos não foi validado.
+- O limite de upload do plano Cloudflare não foi confirmado.
+- O tempo de build e o consumo de RAM com o runner no CT não foram medidos.
+- O volume real de mídia e o espaço em disco não foram medidos.
 - As credenciais de Firebase, Stripe e VAPID não foram configuradas.
 - O app Flutter ainda não foi adaptado ao novo protocolo WS.
+- Nenhum comando deste documento foi executado em produção por mim.
 
 ## 18. Decisões que dependem do Fernando
 
-- Nome final do domínio e quem controla o DNS.
-- Quem opera o Gitea e onde o runner roda.
-- Política de retenção de estatísticas de jogos e janela de backup.
-- Janela de cutover e comunicação com a família.
-- Contratação ou não de storage externo para mídia.
-- Uso de monitor externo pago ou Uptime Kuma no próprio servidor.
+- Autorizar a zona `fer.tec.br` e o túnel `siao`, com o token entregue pelo Vault.
+- Confirmar o domínio final `siao.fer.tec.br` e quem controla o DNS.
+- Definir a janela de cutover e a comunicação com a família.
+- Definir a retenção de estatísticas de jogos.
+- Definir o destino externo do backup e se haverá storage pago.
+- Definir o monitor externo, pago ou Uptime Kuma no próprio servidor.
+- Confirmar o limite de upload do plano Cloudflare para vídeos de 100 MB.

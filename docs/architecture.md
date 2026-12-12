@@ -8,7 +8,7 @@ Documento da stack alvo: **Bun + Elysia + MongoDB**, com uma conexão WebSocket 
 
 ## 1. Resumo
 
-Uma única API Bun/Elysia roda em um CT no servidor do Fernando. O MongoDB guarda o estado. O proxy TLS na frente serve o app, o site e a API na mesma origem. Toda operação de dados do app passa por `/ws`; o HTTP fica restrito a saúde, autenticação de sessão, mídia binária e poucas exceções documentadas.
+Uma única API Bun/Elysia roda no CT 135 do servidor do Fernando. O MongoDB guarda o estado. O ingresso é um Cloudflare Tunnel dedicado, com TLS na borda, e o CT não abre 80/443. Toda operação de dados do app passa por `/ws`; o HTTP fica restrito a saúde, autenticação de sessão, mídia binária e poucas exceções documentadas.
 
 ```mermaid
 flowchart TB
@@ -16,15 +16,18 @@ flowchart TB
     App["App Flutter Web e Android"]
     Site["Site Jaspr"]
   end
-  Proxy["Proxy TLS Caddy ou Nginx"]
-  App -->|"HTTPS e WSS"| Proxy
-  Site -->|"HTTPS"| Proxy
-  Proxy -->|"/ws"| Gateway["Gateway WebSocket"]
-  Proxy -->|"/api/auth, /api/media, /health"| HttpApi["API HTTP Elysia"]
+  Edge["Cloudflare<br/>TLS na borda"]
+  Tunnel["cloudflared no CT 135<br/>túnel siao"]
+  Proxy["Caddy interno opcional<br/>127.0.0.1:8080"]
+  App -->|"HTTPS e WSS"| Edge
+  Site -->|"HTTPS"| Edge
+  Edge -->|"túnel siao"| Tunnel
+  Tunnel -->|"HTTP 127.0.0.1:3000"| Gateway["API Bun/Elysia<br/>Gateway WS e HTTP"]
+  Tunnel -.->|"se Caddy existir"| Proxy
+  Proxy -.->|"/ws e /api"| Gateway
   Gateway --> Services["Serviços de domínio"]
-  HttpApi --> Services
-  Services --> Mongo[("MongoDB")]
-  Services --> Media[("Mídia em disco")]
+  Services --> Mongo[("MongoDB 8<br/>127.0.0.1:27017")]
+  Services --> Media[("Mídia em /srv/siao/media")]
   Services --> FCM["FCM"]
   Services --> WebPush["Web Push"]
   Scheduler["Agendador no processo"] --> Services
@@ -36,7 +39,7 @@ A mesma origem é uma decisão de segurança e de simplicidade: cookies `HttpOnl
 
 - O Cloudflare do Sião já foi removido: Worker, D1, R2, fila, Durable Objects, domínio e DNS. Nada nesta proposta usa `wrangler`.
 - Não há migração de dados nem compatibilidade com o código atual. O banco novo nasce vazio.
-- O CT, o MongoDB, o domínio final, o runner do Gitea e as credenciais ainda não foram informados. O rascunho de deploy marca essas dependências.
+- O desenho do CT 135 está fechado com o Sérgio: Ubuntu 24.04, 2 vCPU, 2 GB de RAM, 40 GB de disco, MongoDB 8 local, ingresso por Cloudflare Tunnel dedicado e `act_runner` com label `siao:host`. Ainda dependem de terceiros o host Proxmox e o acesso SSH, a autorização e o token do túnel, o domínio final e as credenciais do MongoDB.
 - O app Flutter e o site Jaspr continuam como estão. Se o Fernando trocar uma das duas plataformas, este documento e o protocolo precisam de ajuste.
 - Operações JSON passam por WebSocket. HTTP fica para `/health`, transferência binária de mídia e as exceções da seção 8.
 - O Sião é multi-família. O `tenantId` vem sempre da sessão autenticada, nunca do corpo da requisição.
@@ -45,14 +48,17 @@ A mesma origem é uma decisão de segurança e de simplicidade: cookies `HttpOnl
 
 | Componente | Responsabilidade | Observação |
 | --- | --- | --- |
-| Proxy TLS | Termina HTTPS, faz upgrade de `/ws`, limita corpo, serve app e site | Caddy com TLS automático é a proposta; Nginx é alternativa |
-| API Bun/Elysia | Autenticação, autorização, regras de negócio, HTTP e WebSocket | Um processo por CT no início |
+| Cloudflare + Tunnel | Termina TLS na borda e entrega o tráfego ao `cloudflared` | Túnel dedicado `siao`; nenhuma porta 80/443 no CT |
+| Caddy interno (opcional) | Serve estáticos e repassa `/api` e `/ws` ao Bun | Só em `127.0.0.1:8080`, sem TLS próprio |
+| API Bun/Elysia | Autenticação, autorização, regras de negócio, HTTP e WebSocket | `siao.service` em `127.0.0.1:3000`, um processo no CT 135 |
 | Gateway WebSocket | Handshake, sessão, heartbeat, backpressure, roteamento de ações | Em memória, no mesmo processo da API |
 | Serviços de domínio | Conteúdo, listas, chat, localização, notificações, jogos, billing | Validam tenant, papel e permissão |
-| MongoDB | Estado durável, índices, TTL e agregações | Driver oficial, transações quando necessário |
+| MongoDB | Estado durável, índices, TTL e agregações | MongoDB 8 local em `127.0.0.1:27017`, transações com replica set |
 | Armazenamento de mídia | Fotos, vídeos, avatares e logos | Disco local no CT, acesso por URL assinada |
 | Agendador | Notificações vencidas, limpeza de demo e limpeza periódica | `setInterval` no processo com lease no Mongo |
 | Push | FCM no Android e Web Push no navegador | Credenciais em variáveis de ambiente |
+| act_runner | Executa o workflow de deploy no CT 135 | `siao:host` (label `siao`, modo host); `sudo` só no helper `siao-deploy` |
+| Gitea (CT 134) | Espelha o GitHub e dispara o deploy | Código e PRs continuam no GitHub |
 | App Flutter | Interface Web e Android | Consome WS e HTTP de mídia |
 | Site Jaspr | Landing pública e SEO | Consome apenas leitura pública e o logo |
 
@@ -81,13 +87,15 @@ Cada domínio expõe ações WS e, quando necessário, uma rota HTTP. O gateway 
 ```mermaid
 sequenceDiagram
   participant C as Cliente
-  participant P as Proxy
+  participant E as Cloudflare
+  participant T as cloudflared
   participant A as API Bun
   participant M as MongoDB
   participant R as Realtime
   participant O as Outros clientes
-  C->>P: GET /ws com cookie ou ticket
-  P->>A: Upgrade WebSocket
+  C->>E: GET /ws com cookie ou ticket
+  E->>T: túnel siao
+  T->>A: Upgrade WebSocket em 127.0.0.1:3000
   A->>A: Valida origem, versão e autenticação
   A->>M: Carrega usuário, membership e tenant
   M-->>A: Principal
@@ -101,6 +109,8 @@ sequenceDiagram
   A->>R: Publica evento de domínio
   R-->>O: event com payload
 ```
+
+Com Caddy interno, o `cloudflared` entrega em `127.0.0.1:8080` e o Caddy repassa o upgrade para o Bun. O restante do fluxo é igual.
 
 Passo a passo:
 
@@ -176,7 +186,7 @@ O HTTP não é o caminho padrão de dados. Nenhuma rota de dados da família fic
 | Leitura pública | `GET /api/public/legal`, `GET /api/public/branding/logo` | Landing, SEO e tela de login antes da sessão |
 | Localização em segundo plano | `POST /api/location/update` com `Authorization: Bearer <location-token>` | O app pode estar em segundo plano, sem WS aberto |
 
-As exceções de sessão, mídia binária, localização em segundo plano e webhook do Stripe são as confirmadas para o G1. Registro, CSRF, ticket, demo e leituras públicas são passos de bootstrap ou leituras sem sessão, não rotas de dados do app. Qualquer nova rota HTTP precisa entrar nesta tabela com o mesmo nível de justificativa. As decisões de contrato estão em `docs/ws-protocol.md`, seção 15.
+As exceções de sessão, mídia binária, localização em segundo plano, webhook do Stripe e tiles do mapa são as confirmadas para o G1. Registro, CSRF, ticket, demo e leituras públicas são passos de bootstrap ou leituras sem sessão, não rotas de dados do app. Qualquer nova rota HTTP precisa entrar nesta tabela com o mesmo nível de justificativa. As decisões de contrato estão em `docs/ws-protocol.md`, seção 15.
 
 ## 9. Mídia
 
@@ -187,8 +197,8 @@ As exceções de sessão, mídia binária, localização em segundo plano e webh
 - Leitura usa `GET /api/media/:key?expires=...&signature=...`, com validação de tenant e tipo.
 - Limites iniciais: imagem até 25 MB, vídeo até 100 MB, avatar e logo até 8 MB.
 - Tipos aceitos: `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4`, `video/webm`.
-- O disco do CT guarda `/srv/siao/shared/media/tenants/<tenantId>/...` e `/srv/siao/shared/media/quarantine/...`.
-- A limpeza de demo e a exclusão explícita de conta removem os arquivos por prefixo. Não há purge automático de mídia familiar. O backup da mídia é separado do backup do Mongo.
+- O disco do CT guarda `/srv/siao/media/tenants/<tenantId>/...` e `/srv/siao/media/quarantine/...`.
+- A limpeza de demo e a exclusão explícita de conta removem os arquivos por prefixo. Não há purge automático de mídia familiar. O backup da mídia é separado do backup do Mongo e ainda precisa ser configurado no CT.
 
 ## 10. Jobs e push
 
@@ -221,7 +231,7 @@ Push:
 - `tenant.locationEnabled=false` bloqueia leitura e escrita de localização no servidor, remove posições, presenças e tokens do tenant. Não é só esconder na interface. `membership.locationSharing=false` bloqueia o envio do próprio usuário.
 - Mutações críticas usam `clientMutationId` persistido por 24 horas em coleção de idempotência. Chat usa também `clientMessageId` por conversa.
 - Logs em JSON com `requestId`, `sessionId`, `tenantId`, `action`, duração e resultado. Sem conteúdo de mensagem, senha, token ou dado pessoal.
-- Segredos só em `/etc/siao/api.env`, com permissão `600`. Nunca no repositório, no banco ou no chat.
+- Segredos só em `/etc/siao/api.env` e `/etc/cloudflared`, com permissão `600` e dono `root`. Nunca no repositório, no banco ou no chat.
 - Retenção: sessões e tickets por TTL; notificações por 180 dias; localização por 30 dias; eventos do Stripe por 90 dias. Mensagem apagada vira tombstone com `deletedAt` e texto nulo. Mídia da família fica até exclusão explícita; demo expira e limpa. Não há purge automático de mídia familiar.
 
 ## 12. Observabilidade
@@ -239,7 +249,7 @@ Push:
 | ADR-01 | WS para JSON, HTTP para exceções | Menos latência, um canal autenticado, eventos no mesmo lugar | App e API precisam de reconexão e heartbeat bem definidos |
 | ADR-02 | Bun + Elysia | Runtime único, WebSocket nativo, tipagem e validação boas, deploy simples | Menos familiaridade que Node/Express; exige treino |
 | ADR-03 | MongoDB | Documentos por tenant, listas e conversas cabem bem, TTL e índices resolvem retenção | Transações multi-documento exigem cuidado |
-| ADR-04 | IDs UUIDv7 em string | Já são strings no app, ordenáveis por tempo, sem conversão de ObjectId | Um pouco maiores que ObjectId; sem problema no volume do Sião |
+| ADR-04 | IDs ULID em string, com prefixo de tipo | Já são strings no app, ordenáveis por tempo, sem conversão de ObjectId | O prefixo deixa o tipo visível; um pouco maiores que ObjectId, sem problema no volume do Sião |
 | ADR-05 | Um processo por CT | Simples de operar e barato para o tamanho da família | Fan-out em memória; escala horizontal exige barramento |
 | ADR-06 | Mídia em disco local | Custo e simplicidade; o volume é pequeno | Backup e restauração do disco entram no plano de deploy |
 | ADR-07 | Sem migração de dados | O Cloudflare já foi removido e o novo modelo é diferente | O banco nasce vazio; dados antigos não são importados |
@@ -248,6 +258,7 @@ Push:
 | ADR-10 | Flutter e Jaspr mantidos | Premissa do Fernando; reduz o escopo da mudança | O app precisa de uma camada WS nova e o site só de leitura pública |
 | ADR-11 | Idempotência de 24h para mutações críticas | Retry e reconexão não podem duplicar chat, conteúdo ou billing | Uma coleção com TTL e uma chave por usuário e ação |
 | ADR-12 | Retenção com tombstone e mídia até exclusão | Preserva histórico e evita purge automático de memória familiar | Backups precisam respeitar a janela de retenção |
+| ADR-13 | Ingress por Cloudflare Tunnel dedicado, sem 80/443 público | Reduz a superfície exposta e deixa o TLS na borda | Depende da Cloudflare e do túnel `siao`; o `cloudflared` vira processo crítico |
 
 ## 14. Limites e não objetivos
 
@@ -256,18 +267,21 @@ Push:
 - Não há múltiplas regiões, CDN ou replicação de Mongo no primeiro corte.
 - Não há vídeo transcode, miniatura ou antivírus no primeiro corte. O upload valida tipo e tamanho.
 - Não há busca full-text. Fica para uma fase posterior, se o volume justificar.
-- Não há deploy automático antes do runner do Gitea e do CT estarem definidos.
+- Ainda não há deploy automático: o `act_runner` já está online no CT 135, mas o workflow `.gitea/workflows/deploy.yml` será criado com a API.
 
 ## 15. Pendências que dependem de outras pessoas
 
 | Pendência | Depende de | Impacto |
 | --- | --- | --- |
-| Hostname, IP e acesso ao CT | Sérgio | Bloqueia instalação e TLS |
+| Acesso SSH ao CT 135 | Sérgio | Bloqueia operação e diagnóstico |
+| Autorização e token do túnel `siao` | Fernando e Sérgio | Bloqueia URL pública, TLS e WSS |
 | Domínio final e DNS | Fernando | Bloqueia cookie, CORS e links públicos |
-| Runner do Gitea e credenciais de deploy | Fernando | Bloqueia pipeline e rollback automatizado |
-| MongoDB, usuário e senha | Sérgio | Bloqueia `ready` e persistência |
+| Credenciais do MongoDB | Sérgio | Bloqueia `ready` e persistência |
+| Backup de `/srv/siao/media` | Sérgio | Diretório e inclusão no backup pendentes |
 | Firebase, Stripe e VAPID | Fernando | Push e billing ficam desligados até configurar |
 | Retenção de estatísticas de jogos | Fernando | Define TTL de `gameCompletions` |
+| Destino externo do backup | Sérgio | Define a política de recuperação |
 | Monitor externo | Sérgio | Define alerta de queda |
+| Limite de upload do plano Cloudflare | Fernando e Sérgio | Pode limitar o vídeo de 100 MB |
 
 Enquanto essas pendências existirem, o deploy fica em rascunho. Ver `docs/deploy.md`.

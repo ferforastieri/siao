@@ -18,8 +18,9 @@ Worker, D1, R2, fila, Durable Objects, domínio e DNS.
   publicado.
 - O app continua Flutter e o site continua Jaspr. Se o Fernando mudar uma das
   duas plataformas, a documentação será ajustada.
-- Ainda não há deploy da stack nova. O CT, o MongoDB, o domínio e o runner do
-  Gitea dependem do Sérgio e do Fernando. Ver [`docs/deploy.md`](docs/deploy.md).
+- A infraestrutura do CT 135 está preparada, mas o primeiro deploy da stack
+  nova ainda não foi executado. Faltam o workflow na `main`, a autorização do
+  túnel Cloudflare e o domínio final. Ver [`docs/deploy.md`](docs/deploy.md).
 
 ## O que dá para fazer
 
@@ -39,25 +40,28 @@ Worker, D1, R2, fila, Durable Objects, domínio e DNS.
 
 ```mermaid
 flowchart LR
-  App["App Flutter Web e Android"] -->|"HTTPS e WSS"| Proxy["Proxy TLS"]
-  Site["Site Jaspr"] -->|"HTTPS"| Proxy
-  Proxy -->|"/ws"| WS["API Bun e Elysia"]
-  Proxy -->|"/api/auth, /api/media, /health"| HTTP["HTTP"]
-  WS --> Mongo[("MongoDB")]
+  App["App Flutter Web e Android"] -->|"HTTPS e WSS"| Edge["Cloudflare<br/>TLS na borda"]
+  Site["Site Jaspr"] -->|"HTTPS"| Edge
+  Edge -->|"túnel siao"| Tunnel["cloudflared no CT 135"]
+  Tunnel -->|"/ws"| WS["API Bun e Elysia"]
+  Tunnel -->|"/api/auth, /api/media, /health"| HTTP["HTTP"]
+  WS --> Mongo[("MongoDB 8")]
   HTTP --> Mongo
   WS --> Media[("Mídia em disco")]
   WS --> Push["FCM e Web Push"]
 ```
 
 - **Uma conexão WebSocket por sessão** carrega as operações JSON do app.
+- **Ingresso** por Cloudflare Tunnel dedicado, com TLS na borda. O CT não abre
+  80/443; o Caddy interno é opcional e fica em `127.0.0.1:8080`.
 - **HTTP** fica para `/health`, login, refresh, logout, troca de tenant,
   mídia binária, localização em segundo plano com Bearer e webhook do Stripe.
   A lista completa e as demais exceções de bootstrap estão em
   [`docs/architecture.md`](docs/architecture.md).
 - **MongoDB** guarda usuários, famílias, membros, conteúdo, chat, localização,
   notificações, jogos e billing.
-- **Mídia** fica em disco no CT, com URL assinada e curta. O binário não passa
-  pelo WebSocket.
+- **Mídia** fica em `/srv/siao/media`, com URL assinada e curta. O binário não
+  passa pelo WebSocket.
 - **Push** usa FCM no Android e Web Push no navegador.
 - **Tempo real** usa salas por família e por conversa, com heartbeat,
   reconexão e backpressure definidos em
@@ -70,7 +74,7 @@ flowchart LR
 | [`docs/architecture.md`](docs/architecture.md) | Componentes, fluxo de uma requisição WS, autenticação, limites e ADRs |
 | [`docs/ws-protocol.md`](docs/ws-protocol.md) | Envelope, ações, eventos, erros, heartbeat, reconexão, backpressure e mapeamento das rotas atuais |
 | [`docs/mongodb.md`](docs/mongodb.md) | Coleções, campos, índices, unique, TTL e consultas principais |
-| [`docs/deploy.md`](docs/deploy.md) | Rascunho do CT, Bun, MongoDB, TLS, health check, backup e rollback |
+| [`docs/deploy.md`](docs/deploy.md) | CT 135, Bun, MongoDB, Cloudflare Tunnel, health check, backup e rollback |
 
 ## Estrutura do repositório
 
@@ -92,9 +96,9 @@ A API nova ainda não está no repositório. Quando entrar, a estrutura sugerida
 ### Pré-requisitos
 
 - Bun 1.2 ou superior
-- MongoDB 7 ou 8
+- MongoDB 8
 - Flutter estável
-- Dart 3.13 ou superior para o site Jaspr
+- Dart 3.10 ou superior para o site Jaspr
 
 ### MongoDB local
 
@@ -149,11 +153,15 @@ jaspr serve
 
 ## Deploy
 
-O deploy da stack nova será feito no CT, com Bun, MongoDB, Caddy e TLS. O
-rascunho, as dependências e o rollback estão em
+O deploy da stack nova será feito no CT 135, com Bun, MongoDB 8 local e
+Cloudflare Tunnel. O TLS termina na Cloudflare e o CT não abre 80/443. O
+runbook, as dependências e o rollback estão em
 [`docs/deploy.md`](docs/deploy.md). Nada foi implantado ainda.
 
-- **App web e site** serão servidos pelo proxy TLS do CT.
+- **Ingresso** pelo túnel `siao`; o Caddy interno é opcional e fica em
+  `127.0.0.1:8080`.
+- **Deploy** pelo workflow `.gitea/workflows/deploy.yml`, com o Gitea
+  espelhando o GitHub e o `act_runner` no próprio CT.
 - **APK Android** continua sendo gerado pelo GitHub Actions e publicado na
   página de releases. O workflow precisa das novas URLs de API e socket.
 - **Cloudflare Workers Builds** não é mais usado.
@@ -178,8 +186,8 @@ rascunho, as dependências e o rollback estão em
 
 - [Aplicativo Android](https://github.com/ferforastieri/siao/releases/latest/download/app-release.apk)
 - [Repositório](https://github.com/ferforastieri/siao)
-- Site e aplicativo web: em definição com o novo CT. O endereço antigo não é
-  mais publicado pelo Cloudflare.
+- Site e aplicativo web: `siao.fer.tec.br` previsto, aguardando a autorização
+  do túnel e do DNS. O endereço antigo não é mais publicado pelo Cloudflare.
 
 ## Licença
 
