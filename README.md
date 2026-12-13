@@ -32,8 +32,8 @@ Igreja ou promessa de endosso dentro do produto.
 A landing em `frontend/landing` é escrita em Jaspr e pré-renderizada em HTML no
 build. O HTML inclui `title`, `description`, `keywords`, canonical, Open
 Graph/Twitter, `lang="pt-BR"` e JSON-LD (`Organization` + `SoftwareApplication`)
-com o mesmo posicionamento SUD da página. O Worker entrega essa versão
-pré-renderizada aos crawlers na raiz e o app Flutter às pessoas.
+com o mesmo posicionamento SUD da página. A landing é a raiz do site, servida em
+HTML para qualquer visitante; o app Flutter fica em `/app/`.
 
 Ao mudar o posicionamento, atualize em conjunto a landing, este README e
 `docs/produto.md`, para que site, documentação e metadados continuem dizendo a
@@ -71,6 +71,7 @@ Aplicativo (Flutter Web/Android)          Site (Jaspr)
 
 - **Aplicativo e site** rodam na Cloudflare e conversam com a API pela
   mesma origem, o que mantém cookies, sessões e WebSocket simples e seguros.
+  A landing pública ocupa a raiz (`/`) e o app Flutter fica em `/app/`.
 - **API** concentra autenticação, permissões, regras de negócio e acesso aos dados.
 - **Banco** guarda usuários, famílias, membros e todo o conteúdo textual.
 - **Mídia** fica em armazenamento privado; o acesso é sempre temporário e assinado.
@@ -97,7 +98,7 @@ Aplicativo (Flutter Web/Android)          Site (Jaspr)
 frontend/app       aplicativo Flutter (Web e Android)
 frontend/landing   fonte da landing pública (build incorporado ao siao)
 workers/api        código da API, banco, tempo real, filas e notificações
-workers/web        entrypoint do Worker combinado (site, SEO e API)
+workers/web        entrypoint do Worker combinado (landing, app, API e WebSocket)
 ```
 
 ## Como rodar
@@ -116,7 +117,7 @@ desenvolvimento local do Worker completo:
 
 ```bash
 cd frontend/app
-flutter build web --release --base-href /
+flutter build web --release --base-href /app/
 npx wrangler dev
 ```
 
@@ -152,7 +153,7 @@ jaspr serve
 - **Cloudflare Workers Builds:** root directory `frontend/app`, build command
   `bash tool/workers_build.sh`, deploy command `npx wrangler deploy`.
   Watch paths: `frontend/app/**`, `frontend/landing/**` e `workers/**`.
-  O script instala Flutter/Dart, gera o app, a landing e o HTML de SEO.
+  O script instala Flutter/Dart, gera o app em `/app/` e a landing na raiz.
 - O GitHub Actions cuida somente do APK Android.
 - **Aplicativo Android** é gerado pelo GitHub Actions e publicado na página de
   releases. O título da release recebe a versão do `pubspec.yaml`, que o app usa
@@ -162,7 +163,8 @@ jaspr serve
 
 ## Links
 
-- Site e aplicativo web: https://siao.fer.tec.br
+- Landing pública: https://siao.fer.tec.br
+- Aplicativo web: https://siao.fer.tec.br/app/
 - Aplicativo Android: https://github.com/ferforastieri/siao/releases/latest/download/app-release.apk
 - API: https://siao.fer.tec.br/api/health
 

@@ -69,8 +69,8 @@ class SiteShell extends StatelessComponent {
           ('Dúvidas', '/#faq'),
         ]),
         _footerColumn('Confiança', [
-          ('Política de privacidade', '/#/privacidade'),
-          ('Termos de uso', '/#/termos'),
+          ('Política de privacidade', '/app/#/privacidade'),
+          ('Termos de uso', '/app/#/termos'),
         ]),
       ]),
       div(classes: 'footer-bottom', [

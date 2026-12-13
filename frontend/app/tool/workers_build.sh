@@ -11,7 +11,7 @@ LANDING="$ROOT/frontend/landing"
 
 SITE_URL="${SITE_URL:-https://siao.fer.tec.br}"
 API_URL="${API_URL:-$SITE_URL/api}"
-APP_URL="${APP_URL:-$SITE_URL/}"
+APP_URL="${APP_URL:-$SITE_URL/app}"
 
 API_BASE_URL="${API_BASE_URL:-$SITE_URL/api}"
 SOCKET_URL="${SOCKET_URL:-$SITE_URL}"
@@ -45,7 +45,7 @@ export PATH="$DART_HOME/bin:$PATH"
 
 cd "$APP"
 flutter pub get
-flutter build web --release --base-href / \
+flutter build web --release --base-href /app/ \
   --no-wasm-dry-run \
   --dart-define=API_BASE_URL="$API_BASE_URL" \
   --dart-define=SOCKET_URL="$SOCKET_URL" \
