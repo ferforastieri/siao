@@ -2,9 +2,9 @@
 set -euo pipefail
 
 # Assembles the single deployable site:
-#   /     -> Flutter landing for people, SEO HTML for crawlers
-#   /termos, /privacidade -> Flutter routes (legacy HTML redirects)
-#   /api  -> separate API Worker through service binding
+#   /      -> the Jaspr landing for everyone (people and crawlers)
+#   /app   -> the Flutter app (base href /app/)
+#   /api   -> separate API Worker through service binding
 # The API remains a separate Worker and is reached through /api and /ws.
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 APP="$ROOT/frontend/app"
@@ -21,17 +21,11 @@ if [[ ! -f "$LANDING/build/jaspr/index.html" ]]; then
 fi
 
 rm -rf "$SITE"
-mkdir -p "$SITE/seo"
+mkdir -p "$SITE/app"
 
-# Flutter app at the public root.
-cp -R "$APP/build/web/." "$SITE/"
-
-# The same landing content, pre-rendered as HTML for crawlers.
-cp "$LANDING/build/jaspr/index.html" "$SITE/seo/index.html"
-
-# Landing styles, scripts and images required by the SEO snapshot and legal pages.
-mkdir -p "$SITE/assets"
-cp -R "$LANDING/build/jaspr/assets/." "$SITE/assets/"
+# The landing is the public root.
+cp "$LANDING/build/jaspr/index.html" "$SITE/index.html"
+cp -R "$LANDING/build/jaspr/assets" "$SITE/assets"
 cp "$LANDING/build/jaspr/styles.css" "$SITE/styles.css"
 cp "$LANDING/build/jaspr/design-system.css" "$SITE/design-system.css"
 cp "$LANDING/build/jaspr"/main.client.dart.js* "$SITE/"
@@ -41,6 +35,17 @@ fi
 cp "$LANDING/build/jaspr/sitemap.xml" "$SITE/sitemap.xml"
 cp "$LANDING/build/jaspr/robots.txt" "$SITE/robots.txt"
 
-# One shared policy for the Flutter app, SEO snapshot and legal pages.
+# Unregisters the Flutter web service worker that used to control the root
+# before the app moved to /app/. Browsers with the old app cached pick this
+# file up on their next update check, clear the caches and reload.
+if [[ -f "$LANDING/build/jaspr/flutter_service_worker.js" ]]; then
+  cp "$LANDING/build/jaspr/flutter_service_worker.js" "$SITE/flutter_service_worker.js"
+fi
+
+# Flutter app under /app/. Its _headers is inert outside the site root.
+cp -R "$APP/build/web/." "$SITE/app/"
+rm -f "$SITE/app/_headers"
+
+# One shared policy for the landing and the app.
 cp "$APP/tool/site_headers.txt" "$SITE/_headers"
 echo "Site assembled at $SITE"

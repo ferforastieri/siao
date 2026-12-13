@@ -56,9 +56,10 @@ pré-renderizada no build e inclui:
 - títulos, seções e textos que repetem os mesmos termos de forma natural, sem
   keyword stuffing.
 
-O Worker entrega o HTML pré-renderizado aos crawlers na raiz. Pessoas recebem o
-app Flutter. Ao alterar o posicionamento, mantenha landing, README e este
-documento alinhados.
+O Worker serve o HTML pré-renderizado da landing na raiz, em `/`, para todos os
+visitantes. O app Flutter fica em `/app/`; `/termos` e `/privacidade`
+redirecionam para as rotas equivalentes dentro do app. Ao alterar o
+posicionamento, mantenha landing, README e este documento alinhados.
 
 ## Aviso de nova versão
 
