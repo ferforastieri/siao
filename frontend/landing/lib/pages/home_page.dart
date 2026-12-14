@@ -1,7 +1,6 @@
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
-import '../components/rose_ornament.dart';
 import '../components/seo_head.dart';
 import '../components/site_shell.dart';
 import '../site_config.dart';
@@ -72,9 +71,11 @@ class HomePage extends StatelessComponent {
         },
       ),
       _hero(),
+      _sprigDivider(),
       _sudSection(),
+      _sprigDivider(),
       _featuresSection(),
-      _privacySection(),
+      _sprigDivider(),
       _plansSection(),
       _faqSection(),
       _finalCta(),
@@ -82,21 +83,30 @@ class HomePage extends StatelessComponent {
   );
 
   Component _hero() => section(classes: 'hero', id: 'inicio', [
-    div(classes: 'hero-copy', [
+    div(classes: 'hero-inner', [
+      img(
+        src: '/assets/brand/sprig.png',
+        width: 150,
+        height: 140,
+        alt: '',
+        loading: MediaLoading.lazy,
+        attributes: const {'decoding': 'async'},
+        classes: 'hero-sprig',
+      ),
       p(classes: 'kicker', [
         .text('Um app para famílias Santos dos Últimos Dias'),
       ]),
       h1([.text('A memória da sua família, guardada com reverência.')]),
-      p(classes: 'lede', [
+      p(classes: 'hero-lede', [
         .text(
           'O Sião é um app religioso independente para famílias SUD reunirem fotos, cartas, história familiar e a rotina de casa em um espaço privado.',
         ),
       ]),
       div(classes: 'actions', [
-        a(href: appHome, classes: 'button button-primary', [
+        a(href: appHome, classes: 'ds-button ds-button-primary', [
           .text('Criar nosso espaço'),
         ]),
-        a(href: '#recursos', classes: 'button button-ghost', [
+        a(href: '#recursos', classes: 'ds-button ds-button-ghost', [
           .text('Ver o que cabe aqui'),
         ]),
       ]),
@@ -110,32 +120,10 @@ class HomePage extends StatelessComponent {
         a(href: appHome, [.text('Entrar no Sião')]),
       ]),
     ]),
-    div(classes: 'hero-art', [
-      div(classes: 'arch', [
-        div(classes: 'arch-inner', [
-          img(
-            src: '/assets/family-logo.png',
-            width: 300,
-            height: 300,
-            alt: 'Emblema do Sião com ramos de flores e uma rosa',
-            classes: 'arch-mark',
-          ),
-          p(classes: 'arch-word', [.text('Sião')]),
-          p(classes: 'arch-note', [.text('família, história e convênio')]),
-        ]),
-      ]),
-      const RoseBranch(className: 'hero-branch branch-a', idPrefix: 'hero-a'),
-      const RoseBranch(
-        className: 'hero-branch branch-b',
-        flip: true,
-        idPrefix: 'hero-b',
-      ),
-    ]),
   ]);
 
-  Component
-  _sudSection() => section(classes: 'sud-band', id: 'para-familias-sud', [
-    div(classes: 'section sud-inner', [
+  Component _sudSection() => section(classes: 'band', id: 'para-familias-sud', [
+    div(classes: 'section', [
       div(classes: 'section-head', [
         div([
           p(classes: 'kicker', [.text('Público e propósito')]),
@@ -147,7 +135,7 @@ class HomePage extends StatelessComponent {
           ),
         ]),
       ]),
-      div(classes: 'value-list', [
+      div(classes: 'value-grid', [
         _value(
           'Família',
           'A rotina, as conversas e os pequenos rituais que fortalecem o lar.',
@@ -161,8 +149,8 @@ class HomePage extends StatelessComponent {
           'Um lugar para guardar as memórias e os propósitos que acompanham a vida de convênio.',
         ),
         _value(
-          'Valores que edificam',
-          'Conteúdo privado, sem feed público, para cultivar o que aproxima a família.',
+          'Privacidade por família',
+          'Cada família tem seu espaço isolado, com entrada por convite. Sem feed público, a intimidade de vocês não vira conteúdo.',
         ),
       ]),
       div(classes: 'disclaimer', [
@@ -186,7 +174,7 @@ class HomePage extends StatelessComponent {
         ),
       ]),
     ]),
-    div(classes: 'feature-ledger', [
+    div(classes: 'feature-grid', [
       _feature(
         'Memórias em fotos e vídeos',
         'Álbuns privados para os momentos que vocês não querem perder.',
@@ -196,45 +184,13 @@ class HomePage extends StatelessComponent {
         'Notas, cartas e capítulos para guardar a voz de cada geração.',
       ),
       _feature(
-        'Listas e rotina compartilhada',
-        'O que precisa ser feito, sem virar mais um grupo perdido no celular.',
+        'Rotina e conversa',
+        'Listas, lembretes e o chat da família no mesmo lugar, sem virar mais um grupo perdido no celular.',
       ),
       _feature(
-        'Chat e presença',
-        'Conversa, respostas e leitura em um só lugar, com a família certa.',
+        'Presença e localização',
+        'Compartilhe onde está, celebre chegadas e avise quando precisar, com cuidado e permissão.',
       ),
-      _feature(
-        'Localização com cuidado',
-        'Compartilhe onde está, celebre chegadas e avise quando precisar.',
-      ),
-      _feature(
-        'Músicas e jogos',
-        'Playlists e brincadeiras para lembrar que família também é alegria.',
-      ),
-    ]),
-  ]);
-
-  Component _privacySection() => section(classes: 'privacy-band', [
-    div(classes: 'section privacy-inner', [
-      div(classes: 'privacy-copy', [
-        p(classes: 'kicker kicker-light', [.text('Privacidade')]),
-        h2([.text('Privado por família. Não é um feed.')]),
-        p([
-          .text(
-            'Cada família tem seu próprio espaço, acessível por convite. Fotos e vídeos ficam em armazenamento privado, com links temporários. A intimidade de vocês não vira conteúdo público.',
-          ),
-        ]),
-        ul(classes: 'privacy-list', [
-          li([.text('Um espaço isolado para cada família')]),
-          li([.text('Entrada por convite e permissões por pessoa')]),
-          li([.text('Mídia com acesso temporário e assinado')]),
-          li([.text('Sem feed público e sem exposição da rotina')]),
-        ]),
-        a(href: appHome, classes: 'button button-light', [
-          .text('Conhecer o app'),
-        ]),
-      ]),
-      const RoseBranch(className: 'privacy-branch', idPrefix: 'privacy'),
     ]),
   ]);
 
@@ -281,8 +237,7 @@ class HomePage extends StatelessComponent {
     ]),
   ]);
 
-  Component
-  _faqSection() => section(classes: 'section faq-section', id: 'faq', [
+  Component _faqSection() => section(classes: 'section', id: 'faq', [
     div(classes: 'section-head', [
       div([
         p(classes: 'kicker', [.text('Dúvidas')]),
@@ -294,80 +249,88 @@ class HomePage extends StatelessComponent {
         ),
       ]),
     ]),
-    div(classes: 'faq-list', [
-      _faq(
-        'O que é o Sião?',
-        'É um app para a família guardar memórias, organizar a rotina e conversar em um espaço privado. Fotos, cartas, listas, chat, localização, músicas e jogos ficam no mesmo lugar.',
-      ),
-      _faq(
-        'O Sião é oficial da Igreja?',
-        'Não. O Sião é um projeto independente, sem vínculo ou endosso oficial da Igreja de Jesus Cristo dos Santos dos Últimos Dias.',
-      ),
-      _faq(
-        'É só para famílias SUD?',
-        'O foco é o público SUD, com valores de família, história familiar, convênio e templo. Qualquer família que se identifique com esses valores pode usar.',
-      ),
-      _faq(
-        'Onde ficam as fotos e as memórias?',
-        'Em armazenamento privado. Cada família vê apenas o próprio espaço, e o acesso à mídia usa links temporários. Não existe feed público.',
-      ),
-      _faq(
-        'Preciso instalar algo?',
-        'Não. O Sião funciona no navegador e também tem aplicativo para Android. Os dois usam a mesma conta e o mesmo espaço da família.',
-      ),
-      _faq(
-        'Como recebo uma versão nova do app?',
-        'Ao abrir, o Sião consulta a última versão publicada no GitHub. Se houver uma mais nova, aparece um aviso curto com o link para baixar, uma vez por versão.',
-      ),
-      _faq(
-        'Quanto custa?',
-        'Há um plano Free e planos mensal e anual. Os valores atuais estão na seção de planos e dentro do app.',
-      ),
-    ]),
-  ]);
-
-  Component _finalCta() => section(classes: 'final-cta', [
-    const RoseSprig(className: 'final-sprig', idPrefix: 'final'),
-    div(classes: 'final-copy', [
-      p(classes: 'kicker', [.text('Comece pela sua família')]),
-      h2([.text('O lugar de vocês já tem nome.')]),
-      p([
-        .text(
-          'Crie o espaço da sua família ou abra o app para continuar de onde parou.',
+    div(classes: 'ds-card faq-card', [
+      div(classes: 'faq-list', [
+        _faq(
+          'O que é o Sião?',
+          'É um app para a família guardar memórias, organizar a rotina e conversar em um espaço privado. Fotos, cartas, listas, chat, localização, músicas e jogos ficam no mesmo lugar.',
+        ),
+        _faq(
+          'O Sião é oficial da Igreja?',
+          'Não. O Sião é um projeto independente, sem vínculo ou endosso oficial da Igreja de Jesus Cristo dos Santos dos Últimos Dias.',
+        ),
+        _faq(
+          'É só para famílias SUD?',
+          'O foco é o público SUD, com valores de família, história familiar, convênio e templo. Qualquer família que se identifique com esses valores pode usar.',
+        ),
+        _faq(
+          'Onde ficam as fotos e as memórias?',
+          'Em armazenamento privado. Cada família vê apenas o próprio espaço, e o acesso à mídia usa links temporários. Não existe feed público.',
+        ),
+        _faq(
+          'Preciso instalar algo?',
+          'Não. O Sião funciona no navegador e também tem aplicativo para Android. Os dois usam a mesma conta e o mesmo espaço da família.',
+        ),
+        _faq(
+          'Como recebo uma versão nova do app?',
+          'Ao abrir, o Sião consulta a última versão publicada no GitHub. Se houver uma mais nova, aparece um aviso curto com o link para baixar, uma vez por versão.',
+        ),
+        _faq(
+          'Quanto custa?',
+          'Há um plano Free e planos mensal e anual. Os valores atuais estão na seção de planos e dentro do app.',
         ),
       ]),
-      div(classes: 'actions', [
-        a(href: appHome, classes: 'button button-primary', [
-          .text('Criar nosso espaço'),
+    ]),
+  ]);
+
+  Component _finalCta() => section(classes: 'section final-section', [
+    div(classes: 'ds-card final-cta', [
+      img(
+        src: '/assets/brand/sprig.png',
+        width: 150,
+        height: 140,
+        alt: '',
+        loading: MediaLoading.lazy,
+        attributes: const {'decoding': 'async'},
+        classes: 'final-sprig',
+      ),
+      div(classes: 'final-copy', [
+        p(classes: 'kicker', [.text('Comece pela sua família')]),
+        h2([.text('O lugar de vocês já tem nome.')]),
+        p([
+          .text(
+            'Crie o espaço da sua família ou abra o app para continuar de onde parou.',
+          ),
         ]),
-        a(href: _androidDownloadUrl, classes: 'button button-ghost', [
-          .text('Baixar para Android'),
+        div(classes: 'actions', [
+          a(href: appHome, classes: 'ds-button ds-button-primary', [
+            .text('Criar nosso espaço'),
+          ]),
+          a(href: _androidDownloadUrl, classes: 'ds-button ds-button-ghost', [
+            .text('Baixar para Android'),
+          ]),
         ]),
-      ]),
-      p(classes: 'final-note', [
-        .text(
-          'App religioso independente para famílias Santos dos Últimos Dias. ',
-        ),
-        a(href: _releasesUrl, [.text('Ver versões')]),
+        p(classes: 'final-note', [
+          .text(
+            'App religioso independente para famílias Santos dos Últimos Dias. ',
+          ),
+          a(href: _releasesUrl, [.text('Ver versões')]),
+        ]),
       ]),
     ]),
   ]);
 
-  Component _value(String title, String body) => article(classes: 'value', [
-    const RoseMark(),
-    div([
-      h3([.text(title)]),
-      p([.text(body)]),
-    ]),
-  ]);
+  Component _value(String title, String body) =>
+      article(classes: 'ds-card value-card', [
+        h3([.text(title)]),
+        p([.text(body)]),
+      ]);
 
-  Component _feature(String title, String body) => article(classes: 'feature', [
-    const RoseMark(className: 'feature-mark'),
-    div([
-      h3([.text(title)]),
-      p([.text(body)]),
-    ]),
-  ]);
+  Component _feature(String title, String body) =>
+      article(classes: 'ds-card feature-card', [
+        h3([.text(title)]),
+        p([.text(body)]),
+      ]);
 
   Component _plan(
     String title,
@@ -376,20 +339,36 @@ class HomePage extends StatelessComponent {
     List<String> features,
     String action, {
     bool featured = false,
-  }) => article(classes: 'plan${featured ? ' plan-featured' : ''}', [
+  }) => article(classes: 'ds-card plan${featured ? ' plan-featured' : ''}', [
     h3([.text(title)]),
     p(classes: 'plan-price', [
       strong([.text(price)]),
       span([.text(' $cadence')]),
     ]),
-    ul([
+    ul(classes: 'plan-list', [
       for (final feature in features) li([.text(feature)]),
     ]),
-    a(href: appHome, classes: 'button button-primary', [.text(action)]),
+    a(href: appHome, classes: 'ds-button ds-button-primary', [.text(action)]),
   ]);
 
   Component _faq(String question, String answer) => details([
     summary([.text(question)]),
     p([.text(answer)]),
   ]);
+
+  Component _sprigDivider() => div(
+    classes: 'sprig-divider',
+    attributes: const {'aria-hidden': 'true'},
+    [
+      img(
+        src: '/assets/brand/sprig.png',
+        width: 150,
+        height: 140,
+        alt: '',
+        loading: MediaLoading.lazy,
+        attributes: const {'decoding': 'async'},
+        classes: 'sprig-img',
+      ),
+    ],
+  );
 }
