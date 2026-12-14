@@ -412,18 +412,6 @@ svg {
   background: linear-gradient(160deg, var(--card), var(--paper-deep));
 }
 
-.plan-badge {
-  position: absolute;
-  top: -0.85rem;
-  right: 1.2rem;
-  border-color: var(--wine);
-  background: var(--wine);
-  color: white;
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .plan h3 {
   margin-bottom: 0.35rem;
   font-size: 1.75rem;
@@ -721,7 +709,8 @@ summary:focus-visible {
   }
 }
 
-@media (max-width: 1100px) {
+/* Branches frame the page from 1100px up; below that they stay hidden. */
+@media (max-width: 1099.98px) {
   .page-vines {
     display: none;
   }

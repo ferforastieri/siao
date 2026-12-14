@@ -340,8 +340,6 @@ class HomePage extends StatelessComponent {
     String action, {
     bool featured = false,
   }) => article(classes: 'ds-card plan${featured ? ' plan-featured' : ''}', [
-    if (featured)
-      span(classes: 'ds-chip plan-badge', [.text('Mais escolhido')]),
     h3([.text(title)]),
     p(classes: 'plan-price', [
       strong([.text(price)]),
