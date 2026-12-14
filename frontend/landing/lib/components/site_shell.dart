@@ -2,6 +2,7 @@ import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
 import '../site_config.dart';
+import 'app_icons.dart';
 
 const _androidDownloadUrl =
     'https://github.com/ferforastieri/siao/releases/latest/download/app-release.apk';
@@ -48,12 +49,17 @@ class SiteShell extends StatelessComponent {
             a(href: '/', classes: 'brand', [
               img(
                 src: '/assets/family-logo.png',
-                width: 54,
-                height: 54,
+                width: 44,
+                height: 44,
                 alt: '',
                 classes: 'brand-mark',
               ),
-              span([.text('Sião')]),
+              span(classes: 'brand-text', [
+                span(classes: 'brand-title', [.text('Sião')]),
+                span(classes: 'brand-tagline', [
+                  .text('Memórias e rotina em um espaço privado'),
+                ]),
+              ]),
             ]),
             div(classes: 'nav-links', [
               a(href: '/#para-familias-sud', [.text('Para famílias SUD')]),
@@ -62,7 +68,8 @@ class SiteShell extends StatelessComponent {
               a(href: '/#faq', [.text('Dúvidas')]),
             ]),
             div(classes: 'nav-actions', [
-              a(href: appHome, classes: 'ds-button ds-button-primary', [
+              a(href: appHome, classes: 'ds-button ds-button-secondary', [
+                appIcon('login'),
                 .text('Abrir o Sião'),
               ]),
             ]),

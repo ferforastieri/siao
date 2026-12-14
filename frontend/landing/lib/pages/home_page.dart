@@ -1,6 +1,7 @@
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
+import '../components/app_icons.dart';
 import '../components/seo_head.dart';
 import '../components/site_shell.dart';
 import '../site_config.dart';
@@ -71,11 +72,8 @@ class HomePage extends StatelessComponent {
         },
       ),
       _hero(),
-      _sprigDivider(),
       _sudSection(),
-      _sprigDivider(),
       _featuresSection(),
-      _sprigDivider(),
       _plansSection(),
       _faqSection(),
       _finalCta(),
@@ -84,15 +82,6 @@ class HomePage extends StatelessComponent {
 
   Component _hero() => section(classes: 'hero', id: 'inicio', [
     div(classes: 'hero-inner', [
-      img(
-        src: '/assets/brand/sprig.png',
-        width: 150,
-        height: 140,
-        alt: '',
-        loading: MediaLoading.lazy,
-        attributes: const {'decoding': 'async'},
-        classes: 'hero-sprig',
-      ),
       p(classes: 'kicker', [
         .text('Um app para famílias Santos dos Últimos Dias'),
       ]),
@@ -104,6 +93,7 @@ class HomePage extends StatelessComponent {
       ]),
       div(classes: 'actions', [
         a(href: appHome, classes: 'ds-button ds-button-primary', [
+          appIcon('person-add'),
           .text('Criar nosso espaço'),
         ]),
         a(href: '#recursos', classes: 'ds-button ds-button-ghost', [
@@ -111,9 +101,12 @@ class HomePage extends StatelessComponent {
         ]),
       ]),
       p(classes: 'hero-note', [
-        .text(
-          'Família, história familiar, convênio e templo no centro. Projeto independente, sem vínculo ou endosso oficial da Igreja.',
-        ),
+        appIcon('info'),
+        span([
+          .text(
+            'Família, história familiar, convênio e templo no centro. Projeto independente, sem vínculo ou endosso oficial da Igreja.',
+          ),
+        ]),
       ]),
       p(classes: 'hero-login', [
         .text('Já tem uma conta? '),
@@ -304,9 +297,11 @@ class HomePage extends StatelessComponent {
         ]),
         div(classes: 'actions', [
           a(href: appHome, classes: 'ds-button ds-button-primary', [
+            appIcon('person-add'),
             .text('Criar nosso espaço'),
           ]),
           a(href: _androidDownloadUrl, classes: 'ds-button ds-button-ghost', [
+            appIcon('download'),
             .text('Baixar para Android'),
           ]),
         ]),
@@ -355,20 +350,4 @@ class HomePage extends StatelessComponent {
     summary([.text(question)]),
     p([.text(answer)]),
   ]);
-
-  Component _sprigDivider() => div(
-    classes: 'sprig-divider',
-    attributes: const {'aria-hidden': 'true'},
-    [
-      img(
-        src: '/assets/brand/sprig.png',
-        width: 150,
-        height: 140,
-        alt: '',
-        loading: MediaLoading.lazy,
-        attributes: const {'decoding': 'async'},
-        classes: 'sprig-img',
-      ),
-    ],
-  );
 }
