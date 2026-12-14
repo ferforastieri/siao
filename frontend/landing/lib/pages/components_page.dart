@@ -50,6 +50,51 @@ class ComponentsPage extends StatelessComponent {
             ],
           ),
           _block(
+            'Card de seção',
+            'FamilyCard que agrupa a seção inteira: padding 20 (28 em wide), heading dentro e conteúdo no mesmo card. É a composição de SUD, recursos, planos e FAQ.',
+            [
+              div(classes: 'ds-card section-card', [
+                div(classes: 'card-head', [
+                  p(classes: 'kicker', [.text('Público e propósito')]),
+                  h2([
+                    .text('Feito para famílias SUD, com a família no centro.'),
+                  ]),
+                  p(classes: 'section-lede', [
+                    .text(
+                      'O heading fica dentro do card, com a descrição e os valores abaixo.',
+                    ),
+                  ]),
+                ]),
+                div(classes: 'value-grid', [
+                  div(classes: 'value', [
+                    span(classes: 'value-icon', [
+                      appIcon('favorite', size: 21),
+                    ]),
+                    div([
+                      h3([.text('Família')]),
+                      p([
+                        .text(
+                          'A rotina, as conversas e os pequenos rituais que fortalecem o lar.',
+                        ),
+                      ]),
+                    ]),
+                  ]),
+                  div(classes: 'value', [
+                    span(classes: 'value-icon', [appIcon('shield', size: 21)]),
+                    div([
+                      h3([.text('Valores que edificam')]),
+                      p([
+                        .text(
+                          'Conteúdo privado, sem feed público, para cultivar o que aproxima a família.',
+                        ),
+                      ]),
+                    ]),
+                  ]),
+                ]),
+              ]),
+            ],
+          ),
+          _block(
             'Cards',
             'FamilyCard: raio 18, padding 20, borda primary 22%, sombra primary 7% com blur 18 e offset (0, 8).',
             [
@@ -120,13 +165,79 @@ class ComponentsPage extends StatelessComponent {
           ),
           _block(
             'Header',
-            'Logo 44, título 23 w700, tagline 13 muted, botão Entrar outlined 48/14. O exemplo é o header desta página.',
+            'Logo 44, título 23 w700, tagline 13 muted, botão Entrar outlined 48/14. Os links de navegação são específicos da landing e ficam no mesmo header.',
             [
               div(classes: 'component-row', [
                 span(classes: 'ds-chip', [.text('logo 44')]),
                 span(classes: 'ds-chip', [.text('título 23 / 700')]),
                 span(classes: 'ds-chip', [.text('tagline 13')]),
                 span(classes: 'ds-chip', [.text('botão 48 / 14')]),
+              ]),
+            ],
+          ),
+          _block(
+            'Planos',
+            'FamilyCard de plano: título 21 w900, preço 28 w900 primary, descrição 14, itens com check 18 e botão primário de largura total.',
+            [
+              article(classes: 'ds-card plan demo-plan', [
+                h3([.text('Mensal')]),
+                p(classes: 'plan-price', [
+                  strong([.text('R\$ 30,00')]),
+                  span([.text('por mês')]),
+                ]),
+                p(classes: 'plan-desc', [
+                  .text('Para viver o Sião sem limites.'),
+                ]),
+                ul(classes: 'plan-list', [
+                  li([
+                    appIcon('check', size: 18),
+                    span([.text('Todas as funções liberadas')]),
+                  ]),
+                  li([
+                    appIcon('check', size: 18),
+                    span([.text('Fotos sem limite')]),
+                  ]),
+                ]),
+                a(href: '#', classes: 'ds-button ds-button-primary', [
+                  .text('Criar conta e assinar'),
+                ]),
+              ]),
+            ],
+          ),
+          _block(
+            'FAQ',
+            'Perguntas e respostas do app, sempre visíveis, em cards FamilyCard 18 e grid de 2 colunas a partir de 760.',
+            [
+              div(classes: 'faq-grid', [
+                article(classes: 'ds-card faq-item', [
+                  h3([.text('O que é o Sião?')]),
+                  p([
+                    .text(
+                      'É um app para a família guardar memórias, organizar a rotina e conversar em um espaço privado.',
+                    ),
+                  ]),
+                ]),
+                article(classes: 'ds-card faq-item', [
+                  h3([.text('O Sião é oficial da Igreja?')]),
+                  p([
+                    .text(
+                      'Não. O Sião é um projeto independente, sem vínculo ou endosso oficial da Igreja.',
+                    ),
+                  ]),
+                ]),
+              ]),
+            ],
+          ),
+          _block(
+            'Footer',
+            'Footer do app: divisor primary 22%, © 2026 Sião 12 e links Termos e Privacidade 13 w700 primary. O exemplo real está no fim desta página.',
+            [
+              div(classes: 'component-row', [
+                span(classes: 'ds-chip', [.text('divisor 1px / 22%')]),
+                span(classes: 'ds-chip', [.text('© 2026 Sião / 12')]),
+                span(classes: 'ds-chip', [
+                  .text('Termos e Privacidade / 13 / 700'),
+                ]),
               ]),
             ],
           ),
