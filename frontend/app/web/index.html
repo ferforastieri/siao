@@ -64,16 +64,18 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 2px;
+        gap: 8px;
         margin-left: 10px;
       }
       .seo-nav a {
-        color: var(--siao-ink);
+        color: var(--siao-wine);
+        background: rgb(255 253 248 / .9);
+        border: 1px solid rgb(159 77 77 / .34);
+        border-radius: 999px;
         font-weight: 800;
         font-size: .86rem;
         text-decoration: none;
-        padding: 8px 10px;
-        border-radius: 10px;
+        padding: 8px 14px;
       }
       .seo-nav a:hover { background: rgb(159 77 77 / .08); }
       .seo-brand {
@@ -85,10 +87,12 @@
       .seo-tagline { color: var(--siao-muted); font-size: .8rem; }
       .seo-entry {
         margin-left: auto;
-        border: 1px solid var(--siao-wine);
+        border: 1px solid var(--siao-wine-dark);
         border-radius: 999px;
         padding: 10px 16px;
-        color: var(--siao-wine-dark);
+        background: var(--siao-wine);
+        color: #fff;
+        box-shadow: 0 6px 16px rgb(159 77 77 / .24);
         font-weight: 800;
         font-size: .86rem;
         text-decoration: none;

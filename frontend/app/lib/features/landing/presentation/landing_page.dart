@@ -322,6 +322,13 @@ class _LandingHeader extends StatelessWidget {
           );
           final cta = FamilyFilledButton.icon(
             onPressed: onCreate,
+            style: FilledButton.styleFrom(
+              elevation: 2,
+              shadowColor: palette.primary.withValues(alpha: .35),
+              side: BorderSide(
+                color: palette.primaryDark.withValues(alpha: .38),
+              ),
+            ),
             icon: Icon(
               loggedIn
                   ? FamilyIcons.homeOutlined
@@ -340,8 +347,10 @@ class _LandingHeader extends StatelessWidget {
                 logo,
                 const SizedBox(width: 16),
                 Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: navLinks,
                   ),
                 ),
@@ -359,10 +368,11 @@ class _LandingHeader extends StatelessWidget {
                   cta,
                 ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               Wrap(
                 alignment: WrapAlignment.center,
-                spacing: 2,
+                spacing: 8,
+                runSpacing: 8,
                 children: navLinks,
               ),
             ],
@@ -382,14 +392,20 @@ class _HeaderLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    return TextButton(
+    return OutlinedButton(
       onPressed: onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: palette.foreground,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: palette.primary,
+        backgroundColor: palette.card.withValues(alpha: .88),
+        side: BorderSide(
+          color: palette.primary.withValues(alpha: .34),
+          width: 1.2,
+        ),
         minimumSize: Size.zero,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
       ),
       child: Text(label),
     );

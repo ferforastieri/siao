@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../landing_content.dart';
+import 'floral_backdrop.dart';
 import 'landing_widgets.dart';
 
 class LandingHero extends StatelessWidget {
@@ -33,8 +34,8 @@ class LandingHero extends StatelessWidget {
             return Column(
               children: [
                 copy,
-                const SizedBox(height: 28),
-                const _PhonePreview(compact: true),
+                const SizedBox(height: 18),
+                const _HeroPhoneShowcase(compact: true),
               ],
             );
           }
@@ -43,7 +44,8 @@ class LandingHero extends StatelessWidget {
             children: [
               Expanded(flex: 6, child: copy),
               const SizedBox(width: 36),
-              const Expanded(flex: 5, child: _PhonePreview()),
+              const Expanded(
+                  flex: 5, child: _HeroPhoneShowcase(compact: false)),
             ],
           );
         },
@@ -121,60 +123,254 @@ class _HeroCopy extends StatelessWidget {
   }
 }
 
-class _PhonePreview extends StatelessWidget {
-  const _PhonePreview({this.compact = false});
+class _HeroPreview {
+  const _HeroPreview({
+    required this.asset,
+    required this.title,
+    required this.semanticsLabel,
+  });
+
+  final String asset;
+  final String title;
+  final String semanticsLabel;
+}
+
+const _heroPreviews = [
+  _HeroPreview(
+    asset: 'assets/brand/landing/mobile-home.webp',
+    title: 'Início',
+    semanticsLabel: 'Tela inicial do app Sião no celular',
+  ),
+  _HeroPreview(
+    asset: 'assets/brand/landing/mobile-memories.webp',
+    title: 'Memórias em Fotos',
+    semanticsLabel: 'Tela de memórias em fotos do app Sião no celular',
+  ),
+  _HeroPreview(
+    asset: 'assets/brand/landing/mobile-journey.webp',
+    title: 'Nossa Jornada',
+    semanticsLabel: 'Tela Nossa Jornada do app Sião no celular',
+  ),
+];
+
+class _HeroPhoneShowcase extends StatefulWidget {
+  const _HeroPhoneShowcase({required this.compact});
 
   final bool compact;
 
   @override
+  State<_HeroPhoneShowcase> createState() => _HeroPhoneShowcaseState();
+}
+
+class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
+  int _selected = 0;
+
+  void _select(_HeroPreview item) {
+    final index = _heroPreviews.indexOf(item);
+    if (index == _selected || index < 0) return;
+    setState(() => _selected = index);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final width = compact ? 226.0 : 270.0;
-    final imageWidth = width * 860 / 780;
-    final imageHeight = imageWidth * 1749 / 860;
-    return Center(
-      child: SizedBox(
-        width: imageWidth + 24,
-        height: imageHeight + 16,
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
-          children: [
-            Positioned(
-              left: 0,
-              bottom: 10,
-              width: width * .5,
-              child: ExcludeSemantics(
-                child: Image.asset(
-                  'assets/brand/landing/rose-cluster-v2.png',
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.high,
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const imageAspect = 1749 / 860;
+        final gap = widget.compact ? 12.0 : 16.0;
+        final maxMainWidth = widget.compact ? 224.0 : 255.0;
+        final mainWidth = ((constraints.maxWidth - gap) / 1.48)
+            .clamp(160.0, maxMainWidth)
+            .toDouble();
+        final thumbWidth = mainWidth * .48;
+        final mainHeight = mainWidth * imageAspect;
+        final thumbHeight = thumbWidth * imageAspect;
+        const thumbGap = 14.0;
+        final thumbsHeight = thumbHeight * 2 + thumbGap;
+        final thumbsTop = (mainHeight - thumbsHeight) / 2;
+        final active = _heroPreviews[_selected];
+        final others = [
+          for (var i = 0; i < _heroPreviews.length; i++)
+            if (i != _selected) _heroPreviews[i],
+        ];
+
+        final caption = ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Text(
+            'Toque nos celulares ao lado para ver outras telas.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: palette.muted,
+              fontSize: 12.5,
+              height: 1.35,
+            ),
+          ),
+        );
+        final stage = SizedBox(
+          width: mainWidth + gap + thumbWidth,
+          height: mainHeight,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: -mainWidth * .05,
+                bottom: mainHeight * .015,
+                width: mainWidth * .45,
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: Image.asset(
+                      floralRoseCluster,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
+                  ),
                 ),
               ),
-            ),
-            Positioned(
-              right: 0,
-              top: 12,
-              width: width * .5,
-              child: ExcludeSemantics(
-                child: Image.asset(
-                  'assets/brand/landing/branch-right-v2.png',
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.high,
+              Positioned(
+                right: -thumbWidth * .12,
+                top: -mainHeight * .015,
+                width: thumbWidth,
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: Image.asset(
+                      floralBranchRight,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
+                  ),
                 ),
               ),
-            ),
-            Semantics(
-              image: true,
-              label: 'Tela inicial do app Sião no celular',
+              Positioned(
+                left: 0,
+                top: 0,
+                width: mainWidth,
+                height: mainHeight,
+                child: Semantics(
+                  image: true,
+                  label: active.semanticsLabel,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 320),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) {
+                      final scale = Tween<double>(
+                        begin: .94,
+                        end: 1,
+                      ).animate(
+                        CurvedAnimation(
+                          parent: animation,
+                          curve: Curves.easeOutCubic,
+                        ),
+                      );
+                      return FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: scale,
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: Image.asset(
+                      active.asset,
+                      key: ValueKey(active.asset),
+                      width: mainWidth,
+                      height: mainHeight,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: mainWidth + gap,
+                top: thumbsTop,
+                width: thumbWidth,
+                child: Column(
+                  children: [
+                    _ShowcaseThumb(
+                      key: ValueKey(others[0].asset),
+                      item: others[0],
+                      width: thumbWidth,
+                      height: thumbHeight,
+                      onTap: () => _select(others[0]),
+                    ),
+                    const SizedBox(height: thumbGap),
+                    _ShowcaseThumb(
+                      key: ValueKey(others[1].asset),
+                      item: others[1],
+                      width: thumbWidth,
+                      height: thumbHeight,
+                      onTap: () => _select(others[1]),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: widget.compact
+                ? [caption, const SizedBox(height: 8), stage]
+                : [stage, const SizedBox(height: 12), caption],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ShowcaseThumb extends StatefulWidget {
+  const _ShowcaseThumb({
+    super.key,
+    required this.item,
+    required this.width,
+    required this.height,
+    required this.onTap,
+  });
+
+  final _HeroPreview item;
+  final double width;
+  final double height;
+  final VoidCallback onTap;
+
+  @override
+  State<_ShowcaseThumb> createState() => _ShowcaseThumbState();
+}
+
+class _ShowcaseThumbState extends State<_ShowcaseThumb> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Ver ${widget.item.title} no celular',
+      child: Tooltip(
+        message: 'Ver ${widget.item.title}',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: _hovered ? 1.05 : 1,
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
               child: Image.asset(
-                'assets/brand/landing/mobile-home.webp',
-                width: imageWidth,
-                height: imageHeight,
+                widget.item.asset,
+                width: widget.width,
+                height: widget.height,
                 fit: BoxFit.contain,
                 filterQuality: FilterQuality.high,
+                excludeFromSemantics: true,
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

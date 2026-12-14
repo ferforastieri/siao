@@ -63,6 +63,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('hero showcases three screens and swaps on tap', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final auth = AuthController(SocketClient());
+    final toast = ToastController();
+    final router = GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, __) => LandingPage(auth: auth, toast: toast),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: buildAppTheme(),
+        routerConfig: router,
+      ),
+    );
+    await _pumpFrames(tester);
+
+    expect(
+      find.bySemanticsLabel('Tela inicial do app Sião no celular'),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Ver Memórias em Fotos'), findsOneWidget);
+    expect(find.byTooltip('Ver Nossa Jornada'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Ver Memórias em Fotos'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 360));
+
+    expect(
+      find.bySemanticsLabel(
+        'Tela de memórias em fotos do app Sião no celular',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Ver Início'), findsOneWidget);
+    expect(find.byTooltip('Ver Nossa Jornada'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('landing fits a narrow phone', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
