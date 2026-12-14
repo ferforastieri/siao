@@ -217,6 +217,16 @@ class _BootSplash extends StatelessWidget {
             Image.asset('assets/brand/family-logo.png', width: 96),
             const SizedBox(height: 20),
             const SkeletonBox(width: 120, height: 12, borderRadius: 999),
+            const SizedBox(height: 14),
+            Text(
+              'Conectando...',
+              style: TextStyle(
+                color: palette.muted,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                letterSpacing: .2,
+              ),
+            ),
           ],
         ),
       ),

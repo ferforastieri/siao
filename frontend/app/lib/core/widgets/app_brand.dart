@@ -39,6 +39,13 @@ class AppBrandLogo extends StatelessWidget {
     return ValueListenableBuilder<int>(
       valueListenable: brandGlobalVersion,
       builder: (context, _, __) {
+        final fallback = Image.asset(
+          'assets/brand/family-logo.png',
+          width: width,
+          height: height,
+          fit: fit,
+        );
+        if (!AppConfig.hasApiBaseUrl) return fallback;
         final user = AppBrandScope.maybeOf(context)?.user;
         final isFamilyLogo = user != null;
         final version = isFamilyLogo
@@ -53,12 +60,7 @@ class AppBrandLogo extends StatelessWidget {
           height: height,
           fit: fit,
           headers: isFamilyLogo ? authenticatedMediaHeaders() : null,
-          errorBuilder: (context, error, stackTrace) => Image.asset(
-            'assets/brand/family-logo.png',
-            width: width,
-            height: height,
-            fit: fit,
-          ),
+          errorBuilder: (context, error, stackTrace) => fallback,
         );
       },
     );
