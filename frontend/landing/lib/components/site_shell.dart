@@ -15,6 +15,30 @@ class SiteShell extends StatelessComponent {
   @override
   Component build(BuildContext context) => div([
     a(href: '#conteudo', classes: 'skip', [.text('Pular para o conteúdo')]),
+    div(
+      classes: 'page-vines',
+      attributes: const {'aria-hidden': 'true'},
+      [
+        img(
+          src: '/assets/brand/branch-left.png',
+          width: 287,
+          height: 836,
+          alt: '',
+          loading: MediaLoading.lazy,
+          attributes: const {'decoding': 'async'},
+          classes: 'vine vine-left',
+        ),
+        img(
+          src: '/assets/brand/branch-right.png',
+          width: 287,
+          height: 836,
+          alt: '',
+          loading: MediaLoading.lazy,
+          attributes: const {'decoding': 'async'},
+          classes: 'vine vine-right',
+        ),
+      ],
+    ),
     if (showHeader)
       header(classes: 'site-header', [
         nav(
@@ -38,7 +62,7 @@ class SiteShell extends StatelessComponent {
               a(href: '/#faq', [.text('Dúvidas')]),
             ]),
             div(classes: 'nav-actions', [
-              a(href: appHome, classes: 'button button-small', [
+              a(href: appHome, classes: 'ds-button ds-button-primary', [
                 .text('Abrir o Sião'),
               ]),
             ]),
@@ -58,7 +82,7 @@ class SiteShell extends StatelessComponent {
           ]),
         ]),
         _footerColumn('Comece', [
-          ('Criar minha família', appHome),
+          ('Criar nosso espaço', appHome),
           ('Abrir aplicativo', appHome),
           ('Baixar para Android', _androidDownloadUrl),
         ]),
