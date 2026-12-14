@@ -1,29 +1,264 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-BR">
   <head>
     <base href="$FLUTTER_BASE_HREF">
     <meta charset="UTF-8">
     <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-    <meta name="description" content="Aplicativo privado Sião">
-    <meta name="robots" content="noindex,nofollow">
-    <link rel="icon" type="image/png" href="/api/public/branding/logo">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#FEFBF3">
+    <meta name="color-scheme" content="light">
+    <!-- SEO_HEAD_START -->
+    <title>Sião — memórias, história e fé da sua família</title>
+    <meta name="description" content="App independente inspirado nos valores SUD para guardar memórias, história familiar e rotina em um espaço privado. Acolhe todas as famílias que cuidam do que é sagrado.">
+    <meta name="robots" content="index,follow">
+    <link rel="canonical" href="https://siao.fer.tec.br/">
+    <link rel="icon" type="image/png" href="favicon.png">
     <link rel="apple-touch-icon" href="icons/Icon-192.png">
     <link rel="manifest" href="manifest.json">
-    <title>Sião</title>
+    <!-- SEO_HEAD_END -->
     <style>
+      :root {
+        --siao-wine: #9f4d4d;
+        --siao-wine-dark: #763538;
+        --siao-paper: #fefbf3;
+        --siao-paper-deep: #fbebdc;
+        --siao-ink: #542a30;
+        --siao-muted: #7d5a5d;
+        --siao-line: #d8aca0;
+        --siao-card: #fffdf8;
+      }
       html, body {
-        height: 100%;
         margin: 0;
-        background: #fefbf3;
+        min-height: 100%;
+        background: var(--siao-paper);
+        color: var(--siao-ink);
+        font-family: "Nunito Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
         scrollbar-width: none;
       }
-      body::-webkit-scrollbar {
-        display: none;
+      body::-webkit-scrollbar { display: none; }
+      #seo-shell {
+        position: relative;
+        z-index: 0;
+        min-height: 100vh;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 12% 8%, rgb(251 235 220 / .9), transparent 38rem),
+          radial-gradient(circle at 88% 18%, rgb(251 235 220 / .65), transparent 34rem),
+          var(--siao-paper);
+      }
+      .seo-wrap {
+        position: relative;
+        z-index: 2;
+        width: min(1040px, calc(100% - 40px));
+        margin: 0 auto;
+      }
+      .seo-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 22px 0 12px;
+      }
+      .seo-header img { width: 46px; height: 46px; object-fit: contain; }
+      .seo-brand {
+        font-family: "Cormorant Garamond", Georgia, serif;
+        font-size: 1.55rem;
+        font-weight: 700;
+        letter-spacing: -.02em;
+      }
+      .seo-tagline { color: var(--siao-muted); font-size: .8rem; }
+      .seo-entry {
+        margin-left: auto;
+        border: 1px solid var(--siao-wine);
+        border-radius: 999px;
+        padding: 10px 16px;
+        color: var(--siao-wine-dark);
+        font-weight: 800;
+        font-size: .86rem;
+        text-decoration: none;
+      }
+      .seo-hero { padding: 50px 0 34px; max-width: 760px; }
+      .seo-kicker {
+        color: var(--siao-wine);
+        font-size: .72rem;
+        font-weight: 900;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+        margin: 0 0 14px;
+      }
+      .seo-hero h1, .seo-section h2, .seo-final h2 {
+        font-family: "Cormorant Garamond", Georgia, serif;
+        font-weight: 700;
+        letter-spacing: -.035em;
+        line-height: 1.05;
+        margin: 0;
+      }
+      .seo-hero h1 { font-size: clamp(2.35rem, 6vw, 3.9rem); max-width: 720px; }
+      .seo-lede {
+        color: var(--siao-muted);
+        font-size: 1.02rem;
+        line-height: 1.65;
+        max-width: 650px;
+        margin: 18px 0 0;
+      }
+      .seo-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+      .seo-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 48px;
+        padding: 0 18px;
+        border-radius: 14px;
+        border: 1px solid var(--siao-wine);
+        background: var(--siao-wine);
+        color: #fff;
+        font-weight: 800;
+        font-size: .92rem;
+        text-decoration: none;
+      }
+      .seo-btn.secondary { background: transparent; color: var(--siao-wine-dark); }
+      .seo-note { color: var(--siao-muted); font-size: .76rem; line-height: 1.5; margin-top: 18px; }
+      .seo-section { padding: 44px 0; border-top: 1px solid rgb(216 172 160 / .55); }
+      .seo-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 14px;
+        margin-top: 24px;
+      }
+      .seo-card {
+        background: var(--siao-card);
+        border: 1px solid var(--siao-line);
+        border-radius: 18px;
+        padding: 20px;
+        box-shadow: 0 18px 50px rgb(84 42 48 / .07);
+      }
+      .seo-card h3 {
+        font-family: "Cormorant Garamond", Georgia, serif;
+        font-size: 1.28rem;
+        margin: 0 0 6px;
+      }
+      .seo-card p { color: var(--siao-muted); font-size: .9rem; line-height: 1.55; margin: 0; }
+      .seo-privacy {
+        margin-top: 18px;
+        border-radius: 22px;
+        padding: 26px;
+        background: linear-gradient(135deg, var(--siao-wine-dark), var(--siao-wine));
+        color: #fff;
+      }
+      .seo-privacy h3 { font-family: "Cormorant Garamond", Georgia, serif; font-size: 1.6rem; margin: 0 0 8px; }
+      .seo-privacy p, .seo-privacy li { color: rgb(255 255 255 / .88); font-size: .9rem; line-height: 1.6; }
+      .seo-privacy ul { margin: 14px 0 0; padding-left: 20px; }
+      .seo-faq { margin-top: 22px; display: grid; gap: 12px; }
+      .seo-faq details {
+        background: var(--siao-card);
+        border: 1px solid var(--siao-line);
+        border-radius: 18px;
+        padding: 16px 20px;
+      }
+      .seo-faq summary { cursor: pointer; font-weight: 800; font-size: .95rem; }
+      .seo-faq p { color: var(--siao-muted); font-size: .9rem; line-height: 1.6; margin: 10px 0 0; }
+      .seo-plans {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 14px;
+        margin-top: 24px;
+      }
+      .seo-plan-price {
+        font-family: "Cormorant Garamond", Georgia, serif;
+        font-size: 2rem;
+        font-weight: 700;
+        margin: 8px 0;
+      }
+      .seo-plan-price small { font-family: "Nunito Sans", system-ui, sans-serif; font-size: .74rem; color: var(--siao-muted); font-weight: 600; }
+      .seo-plan ul { padding-left: 18px; color: var(--siao-muted); font-size: .88rem; line-height: 1.8; }
+      .seo-plan .seo-btn { width: 100%; margin-top: 10px; }
+      .seo-final {
+        margin: 34px 0;
+        border-radius: 24px;
+        padding: 36px 26px;
+        text-align: center;
+        background: linear-gradient(135deg, var(--siao-wine-dark), var(--siao-wine));
+        color: #fff;
+      }
+      .seo-final h2 { font-size: clamp(1.8rem, 4vw, 2.4rem); }
+      .seo-final p { color: rgb(255 255 255 / .86); max-width: 560px; margin: 12px auto 0; font-size: .95rem; line-height: 1.6; }
+      .seo-final .seo-btn { background: #fff; color: var(--siao-wine); border-color: #fff; }
+      .seo-final .seo-kicker, .seo-final .seo-note { color: rgb(255 255 255 / .78); }
+      .seo-footer {
+        border-top: 1px solid rgb(216 172 160 / .55);
+        padding: 24px 0 34px;
+        color: var(--siao-muted);
+        font-size: .75rem;
+        line-height: 1.6;
+      }
+      .seo-footer a { color: var(--siao-wine-dark); font-weight: 700; text-decoration: none; margin-right: 14px; }
+      .seo-vine {
+        position: absolute;
+        z-index: 1;
+        width: 280px;
+        opacity: .4;
+        pointer-events: none;
+        user-select: none;
+      }
+      .seo-vine.left { left: -70px; top: 120px; }
+      .seo-vine.right { right: -70px; top: 360px; transform: scaleX(-1); }
+      @media (max-width: 900px) {
+        .seo-tagline, .seo-vine { display: none; }
+        .seo-hero { padding-top: 34px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * { scroll-behavior: auto !important; }
       }
     </style>
   </head>
   <body>
+    <div id="seo-shell">
+      <img class="seo-vine left" src="assets/assets/brand/landing/branch-left.png" alt="" aria-hidden="true">
+      <img class="seo-vine right" src="assets/assets/brand/landing/branch-right.png" alt="" aria-hidden="true">
+      <!-- SEO_SHELL_START -->
+      <div class="seo-wrap">
+        <header class="seo-header">
+          <img src="assets/assets/brand/family-logo.png" alt="Sião">
+          <div>
+            <div class="seo-brand">Sião</div>
+            <div class="seo-tagline">Memórias e rotina em um espaço privado</div>
+          </div>
+          <a class="seo-entry" href="#inicio">Entrar</a>
+        </header>
+        <main id="inicio">
+          <section class="seo-hero">
+            <p class="seo-kicker">Inspirado nos valores SUD. Aberto a todas as famílias.</p>
+            <h1>Sua família não cabe em um grupo de mensagens.</h1>
+            <p class="seo-lede">O Sião reúne memórias, cartas, história familiar e a rotina de casa em um espaço privado. Nasceu dos valores de família, convênio e templo — e acolhe qualquer família que queira guardar o que é sagrado no cotidiano.</p>
+            <div class="seo-actions">
+              <a class="seo-btn" href="#explicacao">Conhecer o Sião</a>
+              <a class="seo-btn secondary" href="#precos">Ver planos</a>
+            </div>
+            <p class="seo-note">Projeto independente, sem vínculo ou endosso oficial da Igreja de Jesus Cristo dos Santos dos Últimos Dias.</p>
+          </section>
+        </main>
+      </div>
+      <!-- SEO_SHELL_END -->
+    </div>
     <script src="web-push.js"></script>
     <script src="flutter_bootstrap.js" async></script>
+    <script>
+      (function () {
+        var shell = document.getElementById('seo-shell');
+        if (!shell) return;
+        var done = false;
+        function hideShell() {
+          if (done) return;
+          if (document.querySelector('flutter-view, flt-glass-pane')) {
+            done = true;
+            shell.setAttribute('aria-hidden', 'true');
+            shell.inert = true;
+            observer.disconnect();
+          }
+        }
+        var observer = new MutationObserver(hideShell);
+        observer.observe(document.body, { childList: true, subtree: true });
+        hideShell();
+      })();
+    </script>
   </body>
 </html>

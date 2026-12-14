@@ -18,34 +18,33 @@ export default {
       return api.fetch(request, env, ctx);
     }
 
-    // The Flutter app lives under /app/. Old links without the trailing slash
-    // are sent to the app directory, whose index.html starts the app.
-    if (url.pathname === '/app') {
-      return Response.redirect(new URL('/app/', url).toString(), 308);
+    // The app used to live under /app. Keep old links working.
+    if (url.pathname === '/app' || url.pathname.startsWith('/app/')) {
+      return Response.redirect(new URL('/', url).toString(), 308);
     }
+
+    // The landing is the Flutter app at the root; legal pages are Flutter
+    // routes. These redirects preserve the old clean URLs.
     if (url.pathname === '/termos' || url.pathname === '/termos/') {
-      return Response.redirect(new URL('/app/#/termos', url).toString(), 308);
+      return Response.redirect(new URL('/#/termos', url).toString(), 308);
     }
     if (
       url.pathname === '/privacidade' ||
       url.pathname === '/privacidade/'
     ) {
-      return Response.redirect(
-        new URL('/app/#/privacidade', url).toString(),
-        308,
-      );
+      return Response.redirect(new URL('/#/privacidade', url).toString(), 308);
     }
-    // The landing used to be exposed under /seo/ while Flutter owned the root.
-    // It is now the root itself, so the old path must not exist.
+
+    // The old Jaspr SEO snapshot is no longer a public page.
     if (url.pathname === '/seo' || url.pathname.startsWith('/seo/')) {
       return new Response('Not found', { status: 404 });
     }
 
-    // Everything else is a static asset: the landing at the root and the
-    // Flutter app under /app/.
+    // Everything else is a static asset: the prerendered index.html, its
+    // assets and the Flutter bundle.
     return env.ASSETS.fetch(request);
   },
-  async queue(batch: MessageBatch<unknown>, env: Env): Promise<void> {
+  async queue(batch: MessageBatch<unknown>, env: Env, ctx: ExecutionContext): Promise<void> {
     return api.queue(batch, env);
   },
   async scheduled(

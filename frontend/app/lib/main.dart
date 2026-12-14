@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 
 import 'core/auth/auth_controller.dart';
 import 'core/chat/chat_controller.dart';
@@ -123,7 +124,7 @@ Future<void> main() async {
   }).catchError((_) {});
 }
 
-class MyFamilyApp extends StatelessWidget {
+class MyFamilyApp extends StatefulWidget {
   const MyFamilyApp({
     super.key,
     required this.auth,
@@ -144,9 +145,33 @@ class MyFamilyApp extends StatelessWidget {
   final FamilyRepository repository;
 
   @override
+  State<MyFamilyApp> createState() => _MyFamilyAppState();
+}
+
+class _MyFamilyAppState extends State<MyFamilyApp> {
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    _router = buildRouter(
+      widget.auth,
+      widget.notifications,
+      widget.chat,
+      widget.theme,
+      widget.toast,
+      widget.repository,
+      widget.location,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final auth = widget.auth;
+    final themes = widget.theme;
+    final toast = widget.toast;
     return ListenableBuilder(
-      listenable: Listenable.merge([auth, theme]),
+      listenable: Listenable.merge([auth, themes]),
       builder: (context, _) {
         if (auth.loading) {
           return MaterialApp(
@@ -154,10 +179,10 @@ class MyFamilyApp extends StatelessWidget {
             debugShowCheckedModeBanner: false,
             scrollBehavior: const AppScrollBehavior(),
             theme: buildAppTheme(
-              color: theme.color,
-              mode: theme.mode,
-              font: theme.font,
-              primary: theme.primary,
+              color: themes.color,
+              mode: themes.mode,
+              font: themes.font,
+              primary: themes.primary,
             ),
             builder: (context, child) => _AppTextScale(
               child: child ?? const SizedBox.shrink(),
@@ -175,20 +200,12 @@ class MyFamilyApp extends StatelessWidget {
             debugShowCheckedModeBanner: false,
             scrollBehavior: const AppScrollBehavior(),
             theme: buildAppTheme(
-              color: theme.color,
-              mode: theme.mode,
-              font: theme.font,
-              primary: theme.primary,
+              color: themes.color,
+              mode: themes.mode,
+              font: themes.font,
+              primary: themes.primary,
             ),
-            routerConfig: buildRouter(
-              auth,
-              notifications,
-              chat,
-              theme,
-              toast,
-              repository,
-              location,
-            ),
+            routerConfig: _router,
             builder: (context, child) => _AppTextScale(
               child: ToastOverlay(
                 controller: toast,

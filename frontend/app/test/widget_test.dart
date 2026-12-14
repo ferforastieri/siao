@@ -74,7 +74,7 @@ void main() {
 
     expect(find.byType(SkeletonBox), findsOneWidget);
     expect(find.text('Conectando...'), findsOneWidget);
-    expect(find.text('Criar nosso espaço'), findsNothing);
+    expect(find.text('Criar minha família'), findsNothing);
   });
 
   testWidgets('signed-out app opens the landing with app components',
@@ -82,10 +82,10 @@ void main() {
     await _pumpLanding(tester, const Size(390, 844));
 
     expect(
-      find.text('A memória da sua família, guardada com reverência.'),
+      find.text('Sua família não cabe em um grupo de mensagens.'),
       findsOneWidget,
     );
-    expect(find.text('Criar nosso espaço'), findsWidgets);
+    expect(find.text('Criar minha família'), findsWidgets);
     expect(find.textContaining('sem vínculo ou endosso oficial'), findsWidgets);
     expect(tester.takeException(), isNull);
 
@@ -94,7 +94,7 @@ void main() {
     await tester.scrollUntilVisible(
         find.text('O Sião é oficial da Igreja?'), 400);
     expect(find.text('Quanto custa?'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('© 2026 Sião'), 400);
+    await tester.scrollUntilVisible(find.textContaining('© 2026 Sião'), 400);
     expect(tester.takeException(), isNull);
   });
 
@@ -102,7 +102,7 @@ void main() {
       (tester) async {
     await _pumpLanding(tester, const Size(390, 844));
 
-    await tester.tap(find.text('Criar nosso espaço').first);
+    await tester.tap(find.text('Criar minha família').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Criar conta'), findsWidgets);
@@ -116,7 +116,7 @@ void main() {
     await _pumpLanding(tester, const Size(360, 900));
     expect(tester.takeException(), isNull);
 
-    await tester.scrollUntilVisible(find.text('© 2026 Sião'), 600);
+    await tester.scrollUntilVisible(find.textContaining('© 2026 Sião'), 600);
     expect(tester.takeException(), isNull);
   });
 
@@ -126,7 +126,7 @@ void main() {
       await _pumpLanding(tester, Size(width, 900));
       expect(tester.takeException(), isNull);
 
-      await tester.scrollUntilVisible(find.text('© 2026 Sião'), 600);
+      await tester.scrollUntilVisible(find.textContaining('© 2026 Sião'), 600);
       expect(tester.takeException(), isNull);
     });
   }

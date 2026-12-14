@@ -232,8 +232,8 @@ class _NavigationSheet extends StatelessWidget {
               _NavigationSheetItem(
                 icon: FamilyIcons.homeOutlined,
                 label: 'Início',
-                selected: currentLocation == '/',
-                onTap: () => navigate('/'),
+                selected: currentLocation == '/inicio',
+                onTap: () => navigate('/inicio'),
               ),
               _NavigationSheetItem(
                 icon: FamilyIcons.photoLibraryOutlined,
@@ -352,8 +352,8 @@ class _DesktopMainNavigation extends StatelessWidget {
                   icon: FamilyIcons.homeOutlined,
             selectedIcon: FamilyIcons.home,
             label: 'Início',
-            selected: currentLocation == '/',
-            onTap: () => context.openAppRoute('/'),
+            selected: currentLocation == '/inicio',
+            onTap: () => context.openAppRoute('/inicio'),
           ),
           _DesktopNavPill(
             icon: FamilyIcons.photoLibraryOutlined,
@@ -715,8 +715,8 @@ class _MobileBottomNavigation extends StatelessWidget {
                 icon: FamilyIcons.homeOutlined,
                 selectedIcon: FamilyIcons.home,
                 label: 'Início',
-                selected: currentLocation == '/',
-                onTap: () => context.openAppRoute('/'),
+                selected: currentLocation == '/inicio',
+                onTap: () => context.openAppRoute('/inicio'),
               ),
               _MobileNavButton(
                 icon: FamilyIcons.photoLibraryOutlined,
@@ -975,7 +975,7 @@ class _BadgeLabel extends StatelessWidget {
 }
 
 bool _isSelected(String itemPath, String currentLocation) {
-  if (itemPath == '/') return currentLocation == '/';
+  if (itemPath == '/inicio') return currentLocation == '/inicio';
   return currentLocation == itemPath ||
       currentLocation.startsWith('$itemPath/');
 }

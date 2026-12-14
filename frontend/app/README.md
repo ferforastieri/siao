@@ -50,6 +50,25 @@ O tracking Android usa servico nativo:
 - Envio para o backend por endpoint HTTP autenticado.
 - Reinicio apos boot/update quando ja configurado.
 
+## Landing pública, SEO e onboarding
+
+A raiz `/` é a landing em Flutter. O conteúdo fica em
+`lib/features/landing/landing_content.dart`; a tela usa os mesmos widgets do app
+(`family_ui`, `AppPalette`, `AppTextThemes`) e os ramos reais da logo em
+`assets/brand/landing/`.
+
+Depois do build web, gere o HTML para crawlers e prévias de link:
+
+```bash
+dart run tool/prerender.dart <site-url>
+bash tool/build_site.sh
+```
+
+O `Entrar` do topo abre o login no próprio app. Se a pessoa já estiver logada,
+ele abre `/inicio`. Ao criar uma conta, o onboarding animado pergunta o nome da
+família, quantas pessoas fazem parte e quem são; os convites com e-mail são
+enviados na hora.
+
 ## Desenvolvimento
 
 ```bash

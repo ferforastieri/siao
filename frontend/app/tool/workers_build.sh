@@ -7,11 +7,9 @@ set -euo pipefail
 # Deploy command in Workers Builds: npx wrangler deploy
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 APP="$ROOT/frontend/app"
-LANDING="$ROOT/frontend/landing"
 
 SITE_URL="${SITE_URL:-https://siao.fer.tec.br}"
 API_URL="${API_URL:-$SITE_URL/api}"
-APP_URL="${APP_URL:-$SITE_URL/app}"
 
 API_BASE_URL="${API_BASE_URL:-$SITE_URL/api}"
 SOCKET_URL="${SOCKET_URL:-$SITE_URL}"
@@ -33,19 +31,9 @@ fi
 export PATH="$FLUTTER_HOME/bin:$PATH"
 flutter config --no-analytics >/dev/null
 
-# Jaspr needs Dart 3.13+; install a pinned SDK for the landing build.
-DART_HOME="${DART_HOME:-$HOME/dart-sdk}"
-if [[ ! -x "$DART_HOME/bin/dart" ]]; then
-  DART_VERSION="${DART_VERSION:-3.13.6}"
-  curl -fsSL "https://storage.googleapis.com/dart-archive/channels/stable/release/${DART_VERSION}/sdk/dartsdk-linux-x64-release.zip" -o /tmp/dart-sdk.zip
-  unzip -q /tmp/dart-sdk.zip -d "$HOME"
-  mv "$HOME/dart-sdk" "$DART_HOME" 2>/dev/null || true
-fi
-export PATH="$DART_HOME/bin:$PATH"
-
 cd "$APP"
 flutter pub get
-flutter build web --release --base-href /app/ \
+flutter build web --release --base-href / \
   --no-wasm-dry-run \
   --dart-define=API_BASE_URL="$API_BASE_URL" \
   --dart-define=SOCKET_URL="$SOCKET_URL" \
@@ -60,20 +48,8 @@ flutter build web --release --base-href /app/ \
   --dart-define=FIREBASE_STORAGE_BUCKET="${FIREBASE_STORAGE_BUCKET:-siao-app.firebasestorage.app}" \
   --dart-define=FIREBASE_WEB_PUSH_CERTIFICATE_KEY="${FIREBASE_WEB_PUSH_CERTIFICATE_KEY:-}"
 
-dart pub global activate jaspr_cli 0.23.4 >/dev/null
-export PATH="$HOME/.pub-cache/bin:$PATH"
+# The landing content lives in the Flutter app. This step writes the same copy
+# into web/index.html as semantic HTML for crawlers and link previews.
+dart run tool/prerender.dart "$SITE_URL"
 
-cd "$LANDING"
-dart pub get
-rm -rf build/jaspr
-jaspr build \
-  --port 8099 \
-  --sitemap-domain "$SITE_URL" \
-  --sitemap-exclude '^/cadastro' \
-  --dart-define SITE_URL="$SITE_URL" \
-  --dart-define API_URL="$API_URL" \
-  --dart-define APP_URL="$APP_URL"
-dart run tool/finalize.dart "$SITE_URL" "$API_URL"
-
-cd "$APP"
 bash tool/build_site.sh
