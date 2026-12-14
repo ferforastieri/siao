@@ -598,7 +598,8 @@ class FamilyRepository {
 
   Future<List<Map<String, dynamic>>> getPlanPrices() async {
     final data = await api.get<dynamic>('/billing/prices');
-    final map = data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+    final map =
+        data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
     return ((map['items'] as List?) ?? const [])
         .map((row) => Map<String, dynamic>.from(row as Map))
         .toList();
@@ -666,6 +667,14 @@ class FamilyRepository {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<Map<String, dynamic>> updateTenantName(String name) async {
+    final data = await api.patch<Map<String, dynamic>>(
+      '/tenant',
+      data: {'name': name.trim()},
+    );
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<List<Map<String, dynamic>>> listTenantInvitations() async {
     final data = await api.get<List<dynamic>>('/tenant/invitations');
     return data.map((row) => Map<String, dynamic>.from(row as Map)).toList();
@@ -674,10 +683,15 @@ class FamilyRepository {
   Future<Map<String, dynamic>> inviteTenantMember({
     required String email,
     String role = 'member',
+    String relationship = 'friends',
   }) async {
     final data = await api.post<Map<String, dynamic>>(
       '/tenant/invitations',
-      data: {'email': email.trim(), 'role': role},
+      data: {
+        'email': email.trim(),
+        'role': role,
+        'relationship': relationship,
+      },
     );
     return Map<String, dynamic>.from(data);
   }

@@ -11,11 +11,12 @@ import '../../../core/theme/theme_controller.dart';
 import '../../../core/toast/toast_controller.dart';
 import '../../../data/family_repository.dart';
 import '../../admin/presentation/admin_page.dart';
-import '../../auth/presentation/welcome_page.dart';
 import '../../chat/presentation/chat_page.dart';
 import '../../content/presentation/editable_text_collection_page.dart';
 import '../../games/presentation/games_page.dart';
 import '../../home/presentation/home_page.dart';
+import '../../landing/presentation/family_onboarding_page.dart';
+import '../../landing/presentation/landing_page.dart';
 import '../../legal/presentation/legal_page.dart';
 import '../../lists/presentation/lists_page.dart';
 import '../../location/presentation/location_page.dart';
@@ -40,12 +41,14 @@ GoRouter buildRouter(
     redirect: (context, state) {
       final path = state.uri.path;
       if (auth.user == null) {
-        if (path == '/boas-vindas' ||
-            path == '/termos' ||
-            path == '/privacidade') {
+        if (path == '/' || path == '/termos' || path == '/privacidade') {
           return null;
         }
-        final query = <String, String>{...state.uri.queryParameters};
+        final isInvite = path.startsWith('/f/');
+        final query = <String, String>{
+          ...state.uri.queryParameters,
+          if (!isInvite && path != '/' && path != '/comecar') 'next': path,
+        };
         final segments = state.uri.pathSegments;
         final slug = state.pathParameters['slug'] ??
             (segments.length >= 2 && segments.first == 'f'
@@ -53,23 +56,37 @@ GoRouter buildRouter(
                 : null);
         if (slug != null && slug.isNotEmpty) query['tenantSlug'] = slug;
         return Uri(
-          path: '/boas-vindas',
+          path: '/',
           queryParameters: query.isEmpty ? null : query,
         ).toString();
       }
-      if (path == '/login' || path == '/boas-vindas') return '/';
+      if (path == '/login' || path == '/boas-vindas') return '/inicio';
+      if (path == '/') return null;
+      if (path == '/comecar') {
+        return auth.user?.isAdmin == true ? null : '/inicio';
+      }
       final accessKey = _accessForPath(path);
-      if (path == '/admin' && auth.user?.isAdmin != true) return '/';
+      if (path == '/admin' && auth.user?.isAdmin != true) return '/inicio';
       if (accessKey != null && auth.user?.canAccess(accessKey) != true) {
-        return '/';
+        return '/inicio';
       }
       return null;
     },
     routes: [
       GoRoute(
-        path: '/boas-vindas',
+        path: '/',
         pageBuilder: (context, state) => _page(
-          WelcomePage(auth: auth, toast: toast),
+          LandingPage(auth: auth, toast: toast),
+        ),
+      ),
+      GoRoute(
+        path: '/comecar',
+        pageBuilder: (context, state) => _page(
+          FamilyOnboardingPage(
+            auth: auth,
+            repository: repository,
+            toast: toast,
+          ),
         ),
       ),
       GoRoute(
@@ -98,13 +115,13 @@ GoRouter buildRouter(
           GoRoute(
             path: '/f/:slug',
             redirect: (context, state) {
-              if (auth.user != null) return '/';
+              if (auth.user != null) return '/inicio';
               final query = <String, String>{
                 'tenantSlug': state.pathParameters['slug'] ?? '',
                 ...state.uri.queryParameters,
               };
               return Uri(
-                path: '/boas-vindas',
+                path: '/',
                 queryParameters: query,
               ).toString();
             },
@@ -183,7 +200,7 @@ GoRouter buildRouter(
             )),
           ),
           GoRoute(
-            path: '/',
+            path: '/inicio',
             pageBuilder: (context, state) => _page(HomePage(
               repository: repository,
               theme: theme,

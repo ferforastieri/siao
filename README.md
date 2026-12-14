@@ -29,15 +29,19 @@ Igreja ou promessa de endosso dentro do produto.
 
 ## SEO e conteúdo público
 
-A landing em `frontend/landing` é escrita em Jaspr e pré-renderizada em HTML no
-build. O HTML inclui `title`, `description`, `keywords`, canonical, Open
-Graph/Twitter, `lang="pt-BR"` e JSON-LD (`Organization` + `SoftwareApplication`)
-com o mesmo posicionamento SUD da página. O Worker entrega essa versão
-pré-renderizada aos crawlers na raiz e o app Flutter às pessoas.
+A landing é o próprio app Flutter na raiz. O conteúdo público fica em
+`frontend/app/lib/features/landing/landing_content.dart`, a mesma fonte usada
+pela tela e pelo HTML pré-renderizado. Depois de `flutter build web`, o comando
+`dart run tool/prerender.dart <site-url>` grava no `index.html` o texto
+semântico, `title`, `description`, canonical, Open Graph/Twitter, `lang="pt-BR"`
+e JSON-LD (`Organization`, `WebSite`, `SoftwareApplication` e `FAQPage`). Também
+gera `sitemap.xml` e `robots.txt`.
 
-Ao mudar o posicionamento, atualize em conjunto a landing, este README e
-`docs/produto.md`, para que site, documentação e metadados continuem dizendo a
-mesma coisa.
+O HTML estático é servido a todas as pessoas e o Flutter assume a página em
+seguida. Crawlers e prévias de link recebem o mesmo conteúdo, sem troca por
+User-Agent. Ao mudar o posicionamento, atualize o conteúdo da landing, este
+README e `docs/produto.md`, para que tela, HTML e documentação continuem dizendo
+a mesma coisa.
 
 ## O que dá para fazer
 
@@ -56,17 +60,17 @@ mesma coisa.
 ## Arquitetura
 
 ```
-Aplicativo (Flutter Web/Android)          Site (Jaspr)
-                    │                            │
-                    └──────── HTTPS e WebSocket ──┘
-                                       │
-                              Cloudflare Workers
-                              API Hono na borda
-                                       │
-        ┌──────────────┬───────────────┼──────────────┬─────────────┐
-        │              │               │              │             │
-     Banco D1       Mídia R2      Tempo real      Filas/Cron    Firebase
-     (dados)        (fotos)      (Durable Objects) (rotinas)     (push)
+Aplicativo e landing (Flutter Web/Android)
+                    │
+                    │ HTTPS e WebSocket
+                    ▼
+            Cloudflare Workers
+            API Hono na borda
+                    │
+        ┌───────────┼────────────┬────────────┬────────────┐
+        │           │            │            │            │
+     Banco D1    Mídia R2    Tempo real   Filas/Cron   Firebase
+     (dados)     (fotos)    (Durable Obj.) (rotinas)    (push)
 ```
 
 - **Aplicativo e site** rodam na Cloudflare e conversam com a API pela
@@ -94,8 +98,7 @@ Aplicativo (Flutter Web/Android)          Site (Jaspr)
 ## Estrutura do repositório
 
 ```
-frontend/app       aplicativo Flutter (Web e Android)
-frontend/landing   fonte da landing pública (build incorporado ao siao)
+frontend/app       aplicativo Flutter e landing pública (Web e Android)
 workers/api        código da API, banco, tempo real, filas e notificações
 workers/web        entrypoint do Worker combinado (site, SEO e API)
 ```
@@ -105,8 +108,7 @@ workers/web        entrypoint do Worker combinado (site, SEO e API)
 ### Pré-requisitos
 
 - Node.js 22 ou superior
-- Flutter estável
-- Dart 3.13 ou superior
+- Flutter estável (inclui o Dart usado pelo gerador de SEO)
 - Conta Cloudflare com Workers, D1 e R2 para o ambiente completo
 
 ### API
@@ -135,14 +137,19 @@ flutter run -d chrome \
 
 Para Android, use o mesmo comando com um dispositivo ou emulador conectado.
 
-### Site
+### Landing e SEO
 
 ```bash
-cd frontend/landing
-dart pub get
-dart pub global activate jaspr_cli 0.23.4
-jaspr serve
+cd frontend/app
+flutter build web --release --base-href / \
+  --dart-define=API_BASE_URL=http://localhost:8787/api \
+  --dart-define=SOCKET_URL=http://localhost:8787
+dart run tool/prerender.dart http://localhost:8080
+bash tool/build_site.sh
 ```
+
+O diretório `build/site` contém o site completo: HTML pré-renderizado, bundle
+Flutter, `sitemap.xml`, `robots.txt` e os headers de segurança.
 
 ## Deploy
 
@@ -151,8 +158,9 @@ jaspr serve
   roda `npx wrangler deploy`.
 - **Cloudflare Workers Builds:** root directory `frontend/app`, build command
   `bash tool/workers_build.sh`, deploy command `npx wrangler deploy`.
-  Watch paths: `frontend/app/**`, `frontend/landing/**` e `workers/**`.
-  O script instala Flutter/Dart, gera o app, a landing e o HTML de SEO.
+  Watch paths: `frontend/app/**` e `workers/**`.
+  O script instala Flutter, gera o app web, pré-renderiza o HTML de SEO e monta
+  o site com `tool/build_site.sh`.
 - O GitHub Actions cuida somente do APK Android.
 - **Aplicativo Android** é gerado pelo GitHub Actions e publicado na página de
   releases. O título da release recebe a versão do `pubspec.yaml`, que o app usa

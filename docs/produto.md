@@ -46,19 +46,21 @@ dado não existe, a página não apresenta número ou prova social.
 
 ## SEO
 
-A landing pública em `frontend/landing` é a fonte do conteúdo indexável. Ela é
-pré-renderizada no build e inclui:
+A landing é o app Flutter na raiz. O conteúdo público fica em
+`frontend/app/lib/features/landing/landing_content.dart` e alimenta tanto a tela
+quanto o HTML pré-renderizado por `frontend/app/tool/prerender.dart`. O build
+gera:
 
 - `title`, `description` e `keywords` com o posicionamento SUD;
-- canonical e `lang="pt-BR"`;
-- Open Graph e Twitter Card com imagem própria;
-- JSON-LD de `Organization` e `SoftwareApplication`;
-- títulos, seções e textos que repetem os mesmos termos de forma natural, sem
-  keyword stuffing.
+- canonical, `lang="pt-BR"`, Open Graph e Twitter Card com imagem própria;
+- JSON-LD de `Organization`, `WebSite`, `SoftwareApplication` e `FAQPage`;
+- títulos, seções, FAQ e preços em HTML semântico, com o mesmo texto da tela;
+- `sitemap.xml` e `robots.txt`;
+- os ramos reais da logo como imagens PNG transparentes, sem desenho vetorial.
 
-O Worker entrega o HTML pré-renderizado aos crawlers na raiz. Pessoas recebem o
-app Flutter. Ao alterar o posicionamento, mantenha landing, README e este
-documento alinhados.
+O HTML estático é servido a todas as pessoas; o Flutter assume a página em
+seguida. Não há troca de conteúdo por User-Agent. Ao alterar o posicionamento,
+mantenha conteúdo, README e este documento alinhados.
 
 ## Aviso de nova versão
 

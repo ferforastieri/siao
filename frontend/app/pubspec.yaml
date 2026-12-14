@@ -45,4 +45,5 @@ flutter:
   assets:
     - assets/brand/family-logo.png
     - assets/brand/siao-logo.png
+    - assets/brand/landing/
     - assets/scenes/

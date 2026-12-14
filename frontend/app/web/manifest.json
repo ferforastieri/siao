@@ -1,11 +1,15 @@
 {
-  "name": "Sião",
+  "name": "Sião — memórias, história e fé da sua família",
   "short_name": "Sião",
-  "start_url": ".",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#FBF4EA",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "background_color": "#FEFBF3",
   "theme_color": "#9F4D4D",
-  "description": "App privado Sião.",
+  "description": "App independente inspirado nos valores SUD para guardar memórias, história familiar e rotina em um espaço privado.",
+  "categories": ["lifestyle", "social"],
   "gcm_sender_id": "103953800507",
   "icons": [
     {

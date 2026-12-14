@@ -12,6 +12,7 @@ class AuthSheet extends StatefulWidget {
     required this.auth,
     required this.toast,
     this.onAuthenticated,
+    this.onRegistered,
     this.initialRegisterMode = false,
     this.tenantSlug,
     this.invitationToken,
@@ -20,6 +21,7 @@ class AuthSheet extends StatefulWidget {
   final AuthController auth;
   final ToastController toast;
   final VoidCallback? onAuthenticated;
+  final VoidCallback? onRegistered;
   final bool initialRegisterMode;
   final String? tenantSlug;
   final String? invitationToken;
@@ -239,6 +241,11 @@ class _AuthSheetState extends State<AuthSheet> {
         );
       }
       widget.toast.backendSuccess(widget.auth.takeMessage());
+      final registered = registerMode;
+      if (registered && widget.onRegistered != null) {
+        widget.onRegistered!();
+        return;
+      }
       if (widget.onAuthenticated != null) {
         widget.onAuthenticated!();
       } else if (mounted) {
