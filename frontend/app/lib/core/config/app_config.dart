@@ -6,6 +6,8 @@ class AppConfig {
     defaultValue: 'http://localhost:3000',
   );
 
+  static bool get hasApiBaseUrl => _apiBaseUrl.trim().isNotEmpty;
+
   static String get apiBaseUrl => _requiredEnv('API_BASE_URL', _apiBaseUrl);
   static String get socketUrl => _requiredEnv('SOCKET_URL', _socketUrl);
 

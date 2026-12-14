@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/models.dart';
 import '../config/app_config.dart';
+import '../retry/retry_with_backoff.dart';
 import '../socket/socket_client.dart';
 import 'cookie_transport.dart';
 import 'authenticated_media.dart';
@@ -27,6 +28,10 @@ class AuthController extends ChangeNotifier {
 
   AppUser? user;
   bool loading = true;
+
+  /// True when the last bootstrap could not reach the server. The cached user
+  /// is kept in that case; a network failure is not a sign-out.
+  bool offline = false;
   String? csrfToken;
   Completer<bool>? _refreshCompleter;
 
@@ -42,7 +47,6 @@ class AuthController extends ChangeNotifier {
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
         user = AppUser.fromJson(Map<String, dynamic>.from(decoded));
-        loading = false;
         notifyListeners();
       }
     } catch (_) {
@@ -50,17 +54,36 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  /// Restores cookies, CSRF and the real session before releasing the app.
+  ///
+  /// [restoreCachedUser] may put a cached user on screen, but [loading] stays
+  /// true until this finishes, so the router never mounts with cookies or CSRF
+  /// still missing. A rejected session clears the cache; a network failure
+  /// keeps it and retries automatically.
   Future<void> bootstrap() async {
+    offline = false;
+    socket.onAuthError = _refreshSession;
+    socket.onBeforeRequest = _ensureSession;
+    socket.onTicket = _createWsTicket;
     try {
       await _ready;
-      await _loadCsrf();
-      socket.onAuthError = _refreshSession;
-      socket.onBeforeRequest = _ensureSession;
-      socket.onTicket = _createWsTicket;
+      await retryWithBackoff(
+        _loadCsrf,
+        delays: _bootRetryDelays,
+        shouldRetry: _isRetryableNetworkError,
+      );
       await _reconnectSocket();
-      await _loadCurrentUser(retry: true);
-    } catch (_) {
-      user = null;
+      await retryWithBackoff(
+        () => _loadCurrentUser(retry: true),
+        delays: _bootRetryDelays,
+        shouldRetry: _isRetryableNetworkError,
+      );
+    } catch (error) {
+      if (_isSessionRejected(error)) {
+        await _clearCachedSession();
+      } else {
+        offline = true;
+      }
     } finally {
       loading = false;
       notifyListeners();
@@ -160,9 +183,7 @@ class AuthController extends ChangeNotifier {
         return _loadCurrentUser(retry: false);
       }
       if (error.response?.statusCode == 401) {
-        user = null;
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.remove(_cachedUserKey);
+        await _clearCachedSession();
         return;
       }
       rethrow;
@@ -186,13 +207,27 @@ class AuthController extends ChangeNotifier {
       await _acceptSession(response);
       completer.complete(true);
       return true;
-    } catch (_) {
-      user = null;
+    } catch (error) {
+      if (_isSessionRejected(error)) {
+        await _clearCachedSession();
+      }
       completer.complete(false);
       return false;
     } finally {
       if (identical(_refreshCompleter, completer)) _refreshCompleter = null;
     }
+  }
+
+  Future<void> _clearCachedSession() async {
+    final hadUser = user != null;
+    user = null;
+    csrfToken = null;
+    socket.csrfToken = null;
+    await clearAuthenticatedMediaHeaders();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_cachedUserKey);
+    socket.disconnect();
+    if (hadUser) notifyListeners();
   }
 
   Future<String?> _ensureSession() async {
@@ -233,6 +268,25 @@ class AuthController extends ChangeNotifier {
   Future<void> _reconnectSocket({bool force = false}) async {
     final headers = await sessionCookies.headers(AppConfig.apiUri('/'));
     socket.connect(cookieHeader: headers['Cookie'], force: force);
+  }
+
+  static const _bootRetryDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+  ];
+
+  bool _isSessionRejected(Object error) {
+    if (error is! DioException) return false;
+    final status = error.response?.statusCode;
+    return status == 401 || status == 403;
+  }
+
+  bool _isRetryableNetworkError(Object error) {
+    if (error is! DioException) return false;
+    final status = error.response?.statusCode;
+    if (status == null) return true;
+    if (status == 408 || status == 429) return true;
+    return status >= 500;
   }
 
   Future<Map<String, dynamic>> _get(String path, {bool retry = true}) {

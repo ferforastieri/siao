@@ -4,6 +4,8 @@ import '../../../core/widgets/app_brand.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/api/http_api_client.dart';
+import '../../../core/retry/retry_with_backoff.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/auth/authenticated_media.dart';
@@ -42,6 +44,7 @@ class _HomePageState extends State<HomePage> {
   bool galleryTitleVisible = true;
   String galleryTitleLayout = 'arc';
   String? loadError;
+  int _loadRequest = 0;
 
   @override
   void initState() {
@@ -63,9 +66,23 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadSettings() async {
+    final request = ++_loadRequest;
+    if (loadError != null) {
+      setState(() => loadError = null);
+    }
     try {
-      final loaded = await widget.repository.getHomeSettings();
-      if (!mounted) return;
+      // The boot already waited for cookies and CSRF. If the network still
+      // drops, retry a few times before showing the manual error card.
+      final loaded = await retryWithBackoff(
+        widget.repository.getHomeSettings,
+        delays: const [
+          Duration(milliseconds: 800),
+          Duration(seconds: 2),
+          Duration(seconds: 4),
+        ],
+        shouldRetry: _isRetryableHomeError,
+      );
+      if (!mounted || request != _loadRequest) return;
       setState(() {
         loadError = null;
         events = loaded.events;
@@ -77,7 +94,7 @@ class _HomePageState extends State<HomePage> {
         counters = _buildCounters(events);
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || request != _loadRequest) return;
       setState(() {
         loadError = error.toString();
         events = [];
@@ -89,6 +106,14 @@ class _HomePageState extends State<HomePage> {
         counters = const [];
       });
     }
+  }
+
+  bool _isRetryableHomeError(Object error) {
+    if (error is! HttpApiException) return true;
+    final status = error.statusCode;
+    if (status == null) return true;
+    if (status == 408 || status == 429) return true;
+    return status >= 500;
   }
 
   @override
