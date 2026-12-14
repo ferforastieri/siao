@@ -54,11 +54,28 @@
       }
       .seo-header {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 12px;
         padding: 22px 0 12px;
       }
-      .seo-header img { width: 46px; height: 46px; object-fit: contain; }
+      .seo-header img { width: 60px; height: 60px; object-fit: contain; display: block; }
+      .seo-nav {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px;
+        margin-left: 10px;
+      }
+      .seo-nav a {
+        color: var(--siao-ink);
+        font-weight: 800;
+        font-size: .86rem;
+        text-decoration: none;
+        padding: 8px 10px;
+        border-radius: 10px;
+      }
+      .seo-nav a:hover { background: rgb(159 77 77 / .08); }
       .seo-brand {
         font-family: "Cormorant Garamond", Georgia, serif;
         font-size: 1.55rem;
@@ -195,7 +212,7 @@
         position: absolute;
         z-index: 1;
         width: 280px;
-        opacity: .4;
+        opacity: 1;
         pointer-events: none;
         user-select: none;
       }
@@ -217,12 +234,15 @@
       <!-- SEO_SHELL_START -->
       <div class="seo-wrap">
         <header class="seo-header">
-          <img src="assets/assets/brand/family-logo.png" alt="Sião">
-          <div>
-            <div class="seo-brand">Sião</div>
-            <div class="seo-tagline">Memórias e rotina em um espaço privado</div>
-          </div>
-          <a class="seo-entry" href="#inicio">Entrar</a>
+          <a href="#inicio" aria-label="Sião — início">
+            <img src="assets/assets/brand/family-logo.png" alt="Sião">
+          </a>
+          <nav class="seo-nav" aria-label="Seções">
+            <a href="#explicacao">Explicação</a>
+            <a href="#perguntas">Perguntas</a>
+            <a href="#precos">Preços</a>
+          </nav>
+          <a class="seo-entry" href="#inicio">Criar família</a>
         </header>
         <main id="inicio">
           <section class="seo-hero">

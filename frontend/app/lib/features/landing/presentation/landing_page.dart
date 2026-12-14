@@ -29,6 +29,8 @@ class LandingPage extends StatefulWidget {
 class _LandingPageState extends State<LandingPage> {
   final _scroll = ScrollController();
   final _explanationKey = GlobalKey();
+  final _faqKey = GlobalKey();
+  final _pricingKey = GlobalKey();
 
   bool get _loggedIn => widget.auth.user != null;
 
@@ -38,22 +40,46 @@ class _LandingPageState extends State<LandingPage> {
     super.dispose();
   }
 
-  void _howItWorks() {
-    final target = _explanationKey.currentContext;
+  void _scrollTop() {
+    _scroll.animateTo(
+      0,
+      duration: const Duration(milliseconds: 520),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _scrollTo(GlobalKey key) {
+    final target = key.currentContext;
     if (target == null) return;
     Scrollable.ensureVisible(
       target,
       duration: const Duration(milliseconds: 520),
       curve: Curves.easeOutCubic,
-      alignment: .08,
+      alignment: .04,
     );
   }
 
-  void _openAuth({required bool register, String? plan}) {
+  void _startCreate({String? plan}) {
+    if (_loggedIn) {
+      context.go('/inicio');
+      return;
+    }
+    final query = GoRouterState.of(context).uri.queryParameters;
+    final params = <String, String>{
+      if (query['next'] != null) 'next': query['next']!,
+      if (query['tenantSlug'] != null) 'tenantSlug': query['tenantSlug']!,
+      if (query['invitation'] != null) 'invitation': query['invitation']!,
+      if (plan != null) 'plano': plan,
+      if (plan == null && query['plano'] != null) 'plano': query['plano']!,
+    };
+    final suffix =
+        params.isEmpty ? '' : '?${Uri(queryParameters: params).query}';
+    context.go('/criar-familia$suffix');
+  }
+
+  void _openLogin() {
     final query = GoRouterState.of(context).uri.queryParameters;
     final next = query['next'];
-    final tenantSlug = query['tenantSlug'];
-    final invitationToken = query['invitation'];
     showAppSheet<void>(
       context: context,
       builder: (sheetContext) {
@@ -66,9 +92,9 @@ class _LandingPageState extends State<LandingPage> {
         return AuthSheet(
           auth: widget.auth,
           toast: widget.toast,
-          initialRegisterMode: register,
-          tenantSlug: tenantSlug,
-          invitationToken: invitationToken,
+          allowRegister: false,
+          tenantSlug: query['tenantSlug'],
+          invitationToken: query['invitation'],
           onAuthenticated: () {
             close();
             if (next != null && next.startsWith('/')) {
@@ -77,55 +103,12 @@ class _LandingPageState extends State<LandingPage> {
               context.go('/inicio');
             }
           },
-          onRegistered: () {
-            close();
-            if (invitationToken != null) {
-              if (next != null && next.startsWith('/')) {
-                context.go(next);
-              } else {
-                context.go('/inicio');
-              }
-              return;
-            }
-            final onboardingQuery = <String, String>{
-              if (plan != null) 'plano': plan,
-              if (next != null && next.startsWith('/')) 'next': next,
-            };
-            final suffix = onboardingQuery.isEmpty
-                ? ''
-                : '?${Uri(queryParameters: onboardingQuery).query}';
-            context.go('/comecar$suffix');
-          },
         );
       },
     );
   }
 
-  void _createFamily({String? plan}) {
-    if (_loggedIn) {
-      context.go('/inicio');
-      return;
-    }
-    _openAuth(register: true, plan: plan);
-  }
-
   void _openApp() => context.go('/inicio');
-
-  void _enter() {
-    if (_loggedIn) {
-      _openApp();
-    } else {
-      _openAuth(register: false);
-    }
-  }
-
-  void _plan(String name) {
-    if (_loggedIn) {
-      context.go('/plano');
-      return;
-    }
-    _openAuth(register: true, plan: name);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -139,7 +122,7 @@ class _LandingPageState extends State<LandingPage> {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= 900;
-    final sectionGap = wide ? 76.0 : 54.0;
+    final sectionGap = wide ? 66.0 : 46.0;
 
     return Scaffold(
       backgroundColor: palette.bgStart,
@@ -153,18 +136,20 @@ class _LandingPageState extends State<LandingPage> {
                 Column(
                   children: [
                     LandingPageWidth(
-                      horizontal: 20,
                       child: _LandingHeader(
                         loggedIn: _loggedIn,
-                        onEnter: _enter,
+                        onCreate: () => _startCreate(),
+                        onTop: _scrollTop,
+                        onExplanation: () => _scrollTo(_explanationKey),
+                        onFaq: () => _scrollTo(_faqKey),
+                        onPricing: () => _scrollTo(_pricingKey),
                       ),
                     ),
-                    SizedBox(height: wide ? 48 : 32),
+                    SizedBox(height: wide ? 36 : 24),
                     LandingHero(
                       loggedIn: _loggedIn,
-                      onCreate: () => _createFamily(),
+                      onCreate: () => _startCreate(),
                       onOpen: _openApp,
-                      onHowItWorks: _howItWorks,
                     ),
                     SizedBox(height: sectionGap),
                     const LandingRoseDivider(),
@@ -176,19 +161,22 @@ class _LandingPageState extends State<LandingPage> {
                     SizedBox(height: sectionGap),
                     const LandingRoseDivider(),
                     SizedBox(height: sectionGap),
-                    const LandingFaqSection(),
+                    Container(
+                      key: _faqKey,
+                      child: const LandingFaqSection(),
+                    ),
                     SizedBox(height: sectionGap),
                     const LandingRoseDivider(),
                     SizedBox(height: sectionGap),
-                    LandingPricing(onPlan: _plan),
-                    SizedBox(height: sectionGap),
-                    LandingFinalCta(
-                      loggedIn: _loggedIn,
-                      onCreate: () => _createFamily(),
-                      onOpen: _openApp,
+                    Container(
+                      key: _pricingKey,
+                      child: const LandingPricing(),
                     ),
-                    SizedBox(height: wide ? 54 : 40),
+                    SizedBox(height: wide ? 46 : 34),
                     _LandingFooter(
+                      loggedIn: _loggedIn,
+                      onLogin: _openLogin,
+                      onOpen: _openApp,
                       onTerms: () => context.push('/termos'),
                       onPrivacy: () => context.push('/privacidade'),
                     ),
@@ -204,26 +192,46 @@ class _LandingPageState extends State<LandingPage> {
 }
 
 class _LandingHeader extends StatelessWidget {
-  const _LandingHeader({required this.loggedIn, required this.onEnter});
+  const _LandingHeader({
+    required this.loggedIn,
+    required this.onCreate,
+    required this.onTop,
+    required this.onExplanation,
+    required this.onFaq,
+    required this.onPricing,
+  });
 
   final bool loggedIn;
-  final VoidCallback onEnter;
+  final VoidCallback onCreate;
+  final VoidCallback onTop;
+  final VoidCallback onExplanation;
+  final VoidCallback onFaq;
+  final VoidCallback onPricing;
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final text = Theme.of(context).extension<AppTextThemes>()!;
+    final navLinks = [
+      _HeaderLink(label: 'Explicação', onPressed: onExplanation),
+      _HeaderLink(label: 'Perguntas', onPressed: onFaq),
+      _HeaderLink(label: 'Preços', onPressed: onPricing),
+    ];
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.only(top: 14, bottom: 4),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 760;
-          return Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                padding: const EdgeInsets.all(3),
+          final wide = constraints.maxWidth >= 820;
+          final logoSize = wide ? 68.0 : 58.0;
+          final logo = Semantics(
+            button: true,
+            label: 'Sião — voltar ao topo',
+            child: InkWell(
+              onTap: onTop,
+              customBorder: const CircleBorder(),
+              child: Container(
+                width: logoSize,
+                height: logoSize,
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: palette.card,
                   shape: BoxShape.circle,
@@ -239,59 +247,59 @@ class _LandingHeader extends StatelessWidget {
                   ],
                 ),
                 child: ClipOval(
-                  child: Semantics(
-                    label: 'Sião',
-                    image: true,
-                    child: Image.asset(
-                      'assets/brand/family-logo.png',
-                      fit: BoxFit.cover,
-                      filterQuality: FilterQuality.medium,
-                    ),
+                  child: Image.asset(
+                    'assets/brand/family-logo.png',
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Flexible(
-                fit: FlexFit.loose,
-                child: Text(
-                  'Sião',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.display.copyWith(
-                    color: palette.foreground,
-                    fontSize: 25,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.3,
+            ),
+          );
+          final cta = FamilyFilledButton.icon(
+            onPressed: onCreate,
+            icon: Icon(
+              loggedIn
+                  ? FamilyIcons.homeOutlined
+                  : FamilyIcons.personAddAlt1Outlined,
+              size: 18,
+            ),
+            label: Text(
+              loggedIn
+                  ? (wide ? 'Abrir o Sião' : 'Abrir')
+                  : (wide ? 'Criar família' : 'Criar'),
+            ),
+          );
+          if (wide) {
+            return Row(
+              children: [
+                logo,
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: navLinks,
                   ),
                 ),
-              ),
-              if (wide) ...[
-                const SizedBox(width: 16),
-                Container(
-                  width: 1,
-                  height: 20,
-                  color: palette.border.withValues(alpha: .6),
-                ),
-                const SizedBox(width: 16),
-                Flexible(
-                  child: Text(
-                    'Memórias e rotina em um espaço privado',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: palette.muted, fontSize: 12.5),
-                  ),
-                ),
+                const SizedBox(width: 12),
+                cta,
               ],
-              const Spacer(),
-              FamilyOutlinedButton.icon(
-                onPressed: onEnter,
-                icon: Icon(
-                  loggedIn ? FamilyIcons.homeOutlined : FamilyIcons.login,
-                  size: 18,
-                ),
-                label: Text(
-                  loggedIn ? (wide ? 'Abrir o Sião' : 'Abrir') : 'Entrar',
-                ),
+            );
+          }
+          return Column(
+            children: [
+              Row(
+                children: [
+                  logo,
+                  const Spacer(),
+                  cta,
+                ],
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 2,
+                children: navLinks,
               ),
             ],
           );
@@ -301,128 +309,105 @@ class _LandingHeader extends StatelessWidget {
   }
 }
 
-class _LandingFooter extends StatelessWidget {
-  const _LandingFooter({required this.onTerms, required this.onPrivacy});
+class _HeaderLink extends StatelessWidget {
+  const _HeaderLink({required this.label, required this.onPressed});
 
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: palette.foreground,
+        minimumSize: Size.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+      ),
+      child: Text(label),
+    );
+  }
+}
+
+class _LandingFooter extends StatelessWidget {
+  const _LandingFooter({
+    required this.loggedIn,
+    required this.onLogin,
+    required this.onOpen,
+    required this.onTerms,
+    required this.onPrivacy,
+  });
+
+  final bool loggedIn;
+  final VoidCallback onLogin;
+  final VoidCallback onOpen;
   final VoidCallback onTerms;
   final VoidCallback onPrivacy;
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final text = Theme.of(context).extension<AppTextThemes>()!;
-    final width = MediaQuery.sizeOf(context).width;
-    final wide = width >= 760;
-    final links = Column(
-      crossAxisAlignment:
-          wide ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 2,
-          children: [
-            _FooterLink(label: 'Termos', onPressed: onTerms),
-            _FooterLink(label: 'Privacidade', onPressed: onPrivacy),
-            _FooterLink(
-              label: 'Android',
-              onPressed: () => openExternal(androidDownloadUrl),
-            ),
-            _FooterLink(
-              label: 'Versões',
-              onPressed: () => openExternal(releasesUrl),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          footerCopyright,
-          style: TextStyle(color: palette.muted, fontSize: 12),
-        ),
-      ],
-    );
-
     return LandingPageWidth(
       child: Column(
         children: [
           Divider(color: palette.border.withValues(alpha: .6), height: 1),
-          const SizedBox(height: 24),
-          wide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: _FooterBrand(palette: palette, text: text),
-                    ),
-                    const SizedBox(width: 24),
-                    Flexible(flex: 4, child: links),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _FooterBrand(palette: palette, text: text),
-                    const SizedBox(height: 18),
-                    links,
-                  ],
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 2,
+            runSpacing: 2,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ExcludeSemantics(
+                  child: Image.asset(
+                    'assets/brand/family-logo.png',
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                  ),
                 ),
-          const SizedBox(height: 18),
+              ),
+              _FooterLink(
+                label: loggedIn ? 'Abrir o Sião' : 'Entrar',
+                onPressed: loggedIn ? onOpen : onLogin,
+              ),
+              _FooterLink(label: 'Termos', onPressed: onTerms),
+              _FooterLink(label: 'Privacidade', onPressed: onPrivacy),
+              _FooterLink(
+                label: 'Android',
+                onPressed: () => openExternal(androidDownloadUrl),
+              ),
+              _FooterLink(
+                label: 'Versões',
+                onPressed: () => openExternal(releasesUrl),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            footerCopyright,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: palette.muted, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
           Text(
             disclaimer,
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: palette.muted,
               fontSize: 11.5,
               height: 1.5,
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
         ],
       ),
-    );
-  }
-}
-
-class _FooterBrand extends StatelessWidget {
-  const _FooterBrand({required this.palette, required this.text});
-
-  final AppPalette palette;
-  final AppTextThemes text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        ExcludeSemantics(
-          child: Image.asset(
-            'assets/brand/family-logo.png',
-            width: 58,
-            height: 58,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Sião',
-                style: text.display.copyWith(
-                  color: palette.foreground,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                footerTagline,
-                style: TextStyle(color: palette.muted, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

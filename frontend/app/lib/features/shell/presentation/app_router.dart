@@ -40,8 +40,12 @@ GoRouter buildRouter(
     refreshListenable: auth,
     redirect: (context, state) {
       final path = state.uri.path;
+      if (path == '/comecar') return '/criar-familia';
       if (auth.user == null) {
-        if (path == '/' || path == '/termos' || path == '/privacidade') {
+        if (path == '/' ||
+            path == '/criar-familia' ||
+            path == '/termos' ||
+            path == '/privacidade') {
           return null;
         }
         final isInvite = path.startsWith('/f/');
@@ -62,9 +66,7 @@ GoRouter buildRouter(
       }
       if (path == '/login' || path == '/boas-vindas') return '/inicio';
       if (path == '/') return null;
-      if (path == '/comecar') {
-        return auth.user?.isAdmin == true ? null : '/inicio';
-      }
+      if (path == '/criar-familia') return '/inicio';
       final accessKey = _accessForPath(path);
       if (path == '/admin' && auth.user?.isAdmin != true) return '/inicio';
       if (accessKey != null && auth.user?.canAccess(accessKey) != true) {
@@ -80,12 +82,13 @@ GoRouter buildRouter(
         ),
       ),
       GoRoute(
-        path: '/comecar',
+        path: '/criar-familia',
         pageBuilder: (context, state) => _page(
           FamilyOnboardingPage(
             auth: auth,
             repository: repository,
             toast: toast,
+            theme: theme,
           ),
         ),
       ),

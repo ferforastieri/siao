@@ -182,8 +182,7 @@ class LandingVineBackdrop extends StatelessWidget {
             : 170.0;
     if (sideSpace < 92) return const SizedBox.shrink();
     final offset = math.max(sideSpace - vineWidth - 12, -vineWidth * .55);
-    final step = vineWidth * 1.43;
-    final opacity = sideSpace >= 240 ? .52 : .34;
+    final step = vineWidth * 1.34;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -198,15 +197,12 @@ class LandingVineBackdrop extends StatelessWidget {
                     top: i * step - 46,
                     left: offset,
                     width: vineWidth,
-                    child: Opacity(
-                      opacity: opacity,
-                      child: Transform.flip(
-                        flipY: i.isOdd,
-                        child: Image.asset(
-                          'assets/brand/landing/branch-left.png',
-                          fit: BoxFit.contain,
-                          filterQuality: FilterQuality.medium,
-                        ),
+                    child: Transform.flip(
+                      flipY: i.isOdd,
+                      child: Image.asset(
+                        'assets/brand/landing/branch-left.png',
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
                       ),
                     ),
                   ),
@@ -214,15 +210,12 @@ class LandingVineBackdrop extends StatelessWidget {
                     top: i * step - 46 + step * .52,
                     right: offset,
                     width: vineWidth,
-                    child: Opacity(
-                      opacity: opacity,
-                      child: Transform.flip(
-                        flipY: i.isOdd,
-                        child: Image.asset(
-                          'assets/brand/landing/branch-right.png',
-                          fit: BoxFit.contain,
-                          filterQuality: FilterQuality.medium,
-                        ),
+                    child: Transform.flip(
+                      flipY: i.isOdd,
+                      child: Image.asset(
+                        'assets/brand/landing/branch-right.png',
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
                       ),
                     ),
                   ),

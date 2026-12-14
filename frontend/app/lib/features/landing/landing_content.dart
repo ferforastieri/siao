@@ -10,7 +10,7 @@ const landingTitle = 'Sião — memórias, história e fé da sua família';
 const landingDescription =
     'App independente inspirado nos valores SUD para guardar memórias, '
     'história familiar e rotina em um espaço privado. Acolhe todas as '
-    'famílias que cuidam do que é sagrado.';
+    'famílias.';
 
 const landingKeywords =
     'Sião, app SUD, Santos dos Últimos Dias, app de família, história familiar, '
@@ -23,29 +23,16 @@ const heroKicker = 'Inspirado nos valores SUD. Aberto a todas as famílias.';
 const heroTitle = 'Sua família não cabe em um grupo de mensagens.';
 
 const heroLede =
-    'O Sião reúne memórias, cartas, história familiar e a rotina de casa em um '
-    'espaço privado. Nasceu dos valores de família, convênio e templo — e '
-    'acolhe qualquer família que queira guardar o que é sagrado no cotidiano.';
+    'Memórias, cartas, história familiar e rotina em um espaço privado. '
+    'Nasceu dos valores SUD e acolhe todas as famílias.';
 
 const heroPrimaryCta = 'Criar minha família';
-const heroSecondaryCta = 'Ver como funciona';
-
-const heroChips = [
-  'Privado por família',
-  'Sem anúncios',
-  'Web e Android',
-];
-
-const heroNote =
-    'Projeto independente, sem vínculo ou endosso oficial da Igreja de Jesus '
-    'Cristo dos Santos dos Últimos Dias.';
 
 const explanationKicker = 'O que é o Sião';
-const explanationTitle = 'Uma casa digital para o que a família guarda e vive.';
+const explanationTitle = 'Tudo o que importa, em um só lugar.';
 const explanationLede =
-    'Menos ruído, mais presença. O Sião é um app independente para famílias '
-    'que querem guardar memórias, organizar a rotina e conversar em um espaço '
-    'só delas.';
+    'Memórias, história familiar e rotina em um espaço privado, sem feed e '
+    'sem ruído.';
 
 class LandingValue {
   const LandingValue(this.title, this.body);
@@ -57,40 +44,33 @@ class LandingValue {
 const landingValues = [
   LandingValue(
     'Família',
-    'A rotina, as conversas e os pequenos rituais que fortalecem o lar.',
+    'Rotina, conversas e pequenos rituais do lar.',
   ),
   LandingValue(
     'História familiar',
-    'Fotos, cartas e nomes organizados para a próxima geração encontrar o '
-        'caminho de volta.',
+    'Fotos, cartas e nomes para as próximas gerações.',
   ),
   LandingValue(
     'Convênio e templo',
-    'Um lugar para guardar as memórias e os propósitos que acompanham a vida '
-        'de convênio.',
+    'Memórias e propósitos que acompanham a vida de convênio.',
   ),
   LandingValue(
     'Acolhimento',
-    'Feito com o coração no público SUD e aberto a qualquer família que se '
-        'identifique com esses valores.',
+    'Feito para famílias SUD, aberto a todas as famílias.',
   ),
 ];
 
 const privacyTitle = 'Privado por família. Não é um feed.';
 const privacyBody =
-    'Cada família tem seu próprio espaço, acessível por convite. Fotos e '
-    'vídeos ficam em armazenamento privado, com links temporários. A '
-    'intimidade de vocês não vira conteúdo público.';
+    'Cada família tem seu espaço, acessível por convite. Fotos e vídeos ficam '
+    'em armazenamento privado, com acesso temporário.';
 const privacyPoints = [
   'Um espaço isolado para cada família',
   'Entrada por convite e permissões por pessoa',
-  'Mídia com acesso temporário e assinado',
   'Sem feed público e sem exposição da rotina',
 ];
 
-const inclusiveNote =
-    'Um app SUD, mas não só para SUD: se os valores de família, história e '
-    'cuidado com o sagrado falam com você, o Sião é para a sua família.';
+const inclusiveNote = 'Um app SUD, aberto a todas as famílias.';
 
 const disclaimer =
     'O Sião é um projeto independente, sem vínculo ou endosso oficial da '
@@ -99,8 +79,7 @@ const disclaimer =
 const faqKicker = 'Perguntas frequentes';
 const faqTitle = 'O que costumam perguntar.';
 const faqLede =
-    'Se a sua dúvida não estiver aqui, crie o espaço da sua família e conheça '
-    'o Sião por dentro.';
+    'Se a sua dúvida não estiver aqui, é só criar o espaço da sua família.';
 
 class LandingFaq {
   const LandingFaq(this.question, this.answer);
@@ -145,9 +124,9 @@ const landingFaq = [
   ),
   LandingFaq(
     'Como começo?',
-    'Crie sua conta, dê um nome à família, diga quantas pessoas fazem parte e '
-        'convide quem quiser. O onboarding leva menos de um minuto; depois você '
-        'ajusta tudo no espaço da família.',
+    'Responda ao questionário de criação da família: seu nome, o nome da '
+        'família, os membros e a configuração da tela inicial. Leva menos de '
+        'dois minutos.',
   ),
   LandingFaq(
     'Quanto custa?',
@@ -159,8 +138,7 @@ const landingFaq = [
 const pricingKicker = 'Planos';
 const pricingTitle = 'Comece grátis. Amplie quando fizer sentido.';
 const pricingLede =
-    'O plano Free cobre o essencial. Os planos mensal e anual liberam todas as '
-    'funções e as fotos sem limite.';
+    'Comece no Free. Libere todas as funções quando fizer sentido.';
 
 class LandingPlan {
   const LandingPlan({
@@ -169,7 +147,6 @@ class LandingPlan {
     required this.cadence,
     required this.description,
     required this.features,
-    required this.cta,
     this.highlighted = false,
   });
 
@@ -178,7 +155,6 @@ class LandingPlan {
   final String cadence;
   final String description;
   final List<String> features;
-  final String cta;
   final bool highlighted;
 }
 
@@ -193,7 +169,6 @@ const landingPlans = [
       'Até 10 fotos',
       'Localização em tempo real',
     ],
-    cta: 'Começar grátis',
   ),
   LandingPlan(
     name: 'Mensal',
@@ -205,7 +180,6 @@ const landingPlans = [
       'Fotos sem limite',
       'Cancele quando quiser',
     ],
-    cta: 'Criar conta e assinar',
     highlighted: true,
   ),
   LandingPlan(
@@ -218,20 +192,11 @@ const landingPlans = [
       'Fotos sem limite',
       'Melhor custo-benefício',
     ],
-    cta: 'Criar conta e assinar',
   ),
 ];
 
-const pricingNote = 'Planos e valores atuais do app. Cancele quando quiser.';
+const pricingNote = 'Valores atuais do app. Cancele quando quiser.';
 
-const finalKicker = 'Comece pela sua família';
-const finalTitle = 'O lugar de vocês já tem nome.';
-const finalLede =
-    'Crie o espaço da sua família ou abra o Sião para continuar de onde parou.';
-const finalNote =
-    'Um app independente, feito para famílias que guardam memórias e fé.';
-
-const footerTagline = 'Memórias, história e fé em um espaço privado.';
 const footerCopyright = '© 2026 Sião. Projeto independente.';
 
 const androidDownloadUrl =

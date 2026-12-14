@@ -1,17 +1,25 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:family_ui/family_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_controller.dart';
 import '../../../core/toast/toast_controller.dart';
+import '../../../core/widgets/app_sheet.dart';
+import '../../../core/widgets/home_scene.dart';
 import '../../../core/widgets/love_background.dart';
 import '../../../data/family_repository.dart';
+import '../../auth/presentation/auth_sheet.dart';
 import 'landing_widgets.dart';
+
+enum _SetupStep { account, familyName, membersCount, members, home, review }
 
 class FamilyOnboardingPage extends StatefulWidget {
   const FamilyOnboardingPage({
@@ -19,34 +27,95 @@ class FamilyOnboardingPage extends StatefulWidget {
     required this.auth,
     required this.repository,
     required this.toast,
+    required this.theme,
   });
 
   final AuthController auth;
   final FamilyRepository repository;
   final ToastController toast;
+  final ThemeController theme;
 
   @override
   State<FamilyOnboardingPage> createState() => _FamilyOnboardingPageState();
 }
 
-class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
-  static const _totalSteps = 4;
-
+class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
+    with TickerProviderStateMixin {
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
   final _familyName = TextEditingController();
   final _members = <_MemberDraft>[];
-  int _step = 0;
+
+  List<_SetupStep> _steps = const [
+    _SetupStep.account,
+    _SetupStep.familyName,
+    _SetupStep.membersCount,
+    _SetupStep.members,
+    _SetupStep.home,
+    _SetupStep.review,
+  ];
+  int _index = 0;
   int _memberCount = 2;
+  bool _acceptedTerms = false;
+  bool _obscurePassword = true;
   bool _saving = false;
+  bool _initialized = false;
   String? _error;
+  String? _tenantSlug;
+  String? _invitationToken;
+  String? _plan;
+  String? _nextPath;
+  int _colorIndex = 0;
+  AppFontChoice _font = AppFontChoice.moderna;
+  HomeScene _scene = HomeScene.flowers;
+  late final AnimationController _ambient;
+  late final AnimationController _stepAnim;
 
   @override
   void initState() {
     super.initState();
+    _ambient = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 18),
+    );
+    _stepAnim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+      value: 0,
+    );
     _syncMembers();
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    final query = GoRouterState.of(context).uri.queryParameters;
+    _tenantSlug = query['tenantSlug'];
+    _invitationToken = query['invitation'];
+    _plan = query['plano'];
+    _nextPath = query['next'];
+    if (_isInvite) {
+      _steps = const [_SetupStep.account];
+    }
+    if (_animations) {
+      _ambient.repeat();
+      _stepAnim.forward(from: 0);
+    } else {
+      _ambient.value = .35;
+      _stepAnim.value = 1;
+    }
+  }
+
+  @override
   void dispose() {
+    _ambient.dispose();
+    _stepAnim.dispose();
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
     _familyName.dispose();
     for (final member in _members) {
       member.dispose();
@@ -54,7 +123,14 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
     super.dispose();
   }
 
-  bool get _animations => !MediaQuery.of(context).disableAnimations;
+  bool get _isInvite => _invitationToken?.isNotEmpty == true;
+
+  bool get _animations =>
+      !(MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+
+  ThemePrimaryOption get _colorOption => themePrimaryOptions[_colorIndex];
+
+  _SetupStep get _current => _steps[_index];
 
   void _syncMembers() {
     final desired = (_memberCount - 1).clamp(0, 19);
@@ -74,45 +150,84 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
     });
   }
 
-  void _goTo(int step) {
+  void _goTo(int index) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      _step = step;
+      _index = index.clamp(0, _steps.length - 1);
       _error = null;
     });
-  }
-
-  void _next() {
-    if (_step == 0) {
-      if (_familyName.text.trim().length < 2) {
-        setState(() => _error = 'Dê um nome para a família continuar.');
-        return;
-      }
-      _goTo(1);
-      return;
-    }
-    if (_step == 1) {
-      _goTo(_memberCount == 1 ? 3 : 2);
-      return;
-    }
-    if (_step == 2) {
-      _goTo(3);
+    if (_animations) {
+      _stepAnim.forward(from: 0);
+    } else {
+      _stepAnim.value = 1;
     }
   }
 
   void _back() {
-    if (_step == 0) {
+    if (_index == 0) {
       context.go('/');
       return;
     }
-    _goTo(_step - 1);
+    _goTo(_index - 1);
+  }
+
+  bool _validateAccount() {
+    if (_name.text.trim().length < 2) {
+      setState(() => _error = 'Informe seu nome para continuar.');
+      return false;
+    }
+    final email = _email.text.trim();
+    if (!email.contains('@') || !email.contains('.') || email.contains(' ')) {
+      setState(() => _error = 'Informe um email válido.');
+      return false;
+    }
+    if (_password.text.length < 8) {
+      setState(() => _error = 'A senha deve ter pelo menos 8 caracteres.');
+      return false;
+    }
+    if (!_acceptedTerms) {
+      setState(() => _error = 'Aceite os Termos e a Política de privacidade.');
+      return false;
+    }
+    return true;
+  }
+
+  void _next() {
+    if (_saving) return;
+    final step = _current;
+    if (step == _SetupStep.account) {
+      if (!_validateAccount()) return;
+      if (_isInvite) {
+        _finish();
+        return;
+      }
+      _goTo(_index + 1);
+      return;
+    }
+    if (step == _SetupStep.familyName) {
+      if (_familyName.text.trim().length < 2) {
+        setState(() => _error = 'Dê um nome para a família continuar.');
+        return;
+      }
+      _goTo(_index + 1);
+      return;
+    }
+    if (step == _SetupStep.membersCount ||
+        step == _SetupStep.members ||
+        step == _SetupStep.home) {
+      _goTo(_index + 1);
+      return;
+    }
+    if (step == _SetupStep.review) {
+      _finish();
+    }
   }
 
   Future<void> _finish() async {
     if (_saving) return;
-    final name = _familyName.text.trim();
-    if (name.length < 2) {
-      _goTo(0);
+    if (!_validateAccount()) return;
+    if (!_isInvite && _familyName.text.trim().length < 2) {
+      _goTo(_steps.indexOf(_SetupStep.familyName));
       setState(() => _error = 'Dê um nome para a família continuar.');
       return;
     }
@@ -121,22 +236,47 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
       _error = null;
     });
 
+    final personName = _name.text.trim();
+    final email = _email.text.trim();
+    final familyName = _familyName.text.trim();
     var sent = 0;
+
     try {
-      await widget.repository.updateTenantName(name);
+      if (_isInvite) {
+        await widget.auth.register(
+          personName,
+          email,
+          _password.text,
+          tenantSlug: _tenantSlug,
+          invitationToken: _invitationToken,
+        );
+        widget.toast.backendSuccess(widget.auth.takeMessage());
+        if (!mounted) return;
+        widget.toast.success('Você entrou na família.');
+        _navigateAfterFinish();
+        return;
+      }
+
+      await widget.auth.register(personName, email, _password.text);
+      await widget.repository.updateTenantName(familyName);
+
+      await widget.theme.setPrimary(_colorOption.color);
+      await widget.theme.setFont(_font);
+      await widget.theme.setScene(_scene);
+      await widget.theme.setMode(ThemeMode.light);
 
       for (final member in _members) {
         final memberName = member.name.text.trim();
-        final email = member.email.text.trim();
-        if (memberName.isEmpty || !_validEmail(email)) continue;
+        final memberEmail = member.email.text.trim();
+        if (memberName.isEmpty || !_validEmail(memberEmail)) continue;
         try {
           await widget.repository.inviteTenantMember(
-            email: email,
+            email: memberEmail,
             relationship: member.relationship,
           );
           sent++;
         } catch (_) {
-          // O cadastro da família não deve falhar por um convite específico.
+          // A criação da família não deve falhar por causa de um convite.
         }
       }
 
@@ -146,9 +286,12 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
         await prefs.setString(
           key,
           jsonEncode({
-            'familyName': name,
+            'familyName': familyName,
             'memberCount': _memberCount,
             'invitedCount': sent,
+            'color': _colorOption.hex,
+            'font': _font.name,
+            'scene': _scene.name,
             'members': [
               for (final member in _members)
                 if (member.name.text.trim().isNotEmpty)
@@ -161,13 +304,13 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
           }),
         );
       } catch (_) {
-        // O rascunho local é opcional; o nome e os convites já foram salvos.
+        // O rascunho local é opcional.
       }
 
       try {
         await widget.auth.refreshMe();
       } catch (_) {
-        // O nome já foi salvo; a sessão pode ser atualizada depois.
+        // A sessão pode ser atualizada depois.
       }
 
       if (!mounted) return;
@@ -176,16 +319,7 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
             ? 'Espaço criado. $sent convite(s) enviados.'
             : 'Espaço da família criado.',
       );
-      final query = GoRouterState.of(context).uri.queryParameters;
-      final plan = query['plano'];
-      final next = query['next'];
-      if (plan == 'Mensal' || plan == 'Anual') {
-        context.go('/plano');
-      } else if (next != null && next.startsWith('/')) {
-        context.go(next);
-      } else {
-        context.go('/inicio');
-      }
+      _navigateAfterFinish();
     } catch (error) {
       if (!mounted) return;
       final message = authErrorMessage(error);
@@ -197,73 +331,137 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
     }
   }
 
+  void _navigateAfterFinish() {
+    if (_plan == 'Mensal' || _plan == 'Anual') {
+      context.go('/plano');
+    } else if (_nextPath != null && _nextPath!.startsWith('/')) {
+      context.go(_nextPath!);
+    } else {
+      context.go('/inicio');
+    }
+  }
+
+  void _openLogin() {
+    showAppSheet<void>(
+      context: context,
+      builder: (sheetContext) => AuthSheet(
+        auth: widget.auth,
+        toast: widget.toast,
+        allowRegister: false,
+        tenantSlug: _tenantSlug,
+        invitationToken: _invitationToken,
+        onAuthenticated: () {
+          if (Navigator.of(sheetContext).canPop()) {
+            Navigator.of(sheetContext).pop();
+          }
+          if (_nextPath != null && _nextPath!.startsWith('/')) {
+            context.go(_nextPath!);
+          } else {
+            context.go('/inicio');
+          }
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final width = MediaQuery.sizeOf(context).width;
-    final contentWidth = width >= 760 ? 660.0 : width - 40;
+    final current = _index + 1;
 
     return Scaffold(
       backgroundColor: palette.bgStart,
       body: LoveBackground(
         child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: ListView(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: _SetupDecor(
+                      ambient: _ambient,
+                      stepAnim: _stepAnim,
+                      animations: _animations,
+                    ),
+                  ),
+                ),
+              ),
+              ListView(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 36),
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
-                  _OnboardingHeader(
-                    step: _step,
-                    total: _totalSteps,
-                    onBack: _back,
-                  ),
-                  const SizedBox(height: 28),
-                  SizedBox(
-                    width: contentWidth,
-                    child: AnimatedSwitcher(
-                      duration: _animations
-                          ? const Duration(milliseconds: 360)
-                          : Duration.zero,
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) {
-                        if (!_animations) return child;
-                        final slide = Tween<Offset>(
-                          begin: const Offset(.035, 0),
-                          end: Offset.zero,
-                        ).animate(animation);
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: slide,
-                            child: child,
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 680),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _SetupHeader(
+                            first: current == 1,
+                            onBack: _back,
+                            onClose: _back,
+                            stepAnim: _stepAnim,
+                            animations: _animations,
                           ),
-                        );
-                      },
-                      child: KeyedSubtree(
-                        key: ValueKey(_step),
-                        child: _buildStep(),
+                          const SizedBox(height: 24),
+                          AnimatedSwitcher(
+                            duration: _animations
+                                ? const Duration(milliseconds: 360)
+                                : Duration.zero,
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animation) {
+                              if (!_animations) return child;
+                              final slide = Tween<Offset>(
+                                begin: const Offset(.05, .03),
+                                end: Offset.zero,
+                              ).animate(CurvedAnimation(
+                                parent: animation,
+                                curve: Curves.easeOutCubic,
+                              ));
+                              final scale = Tween<double>(
+                                begin: .96,
+                                end: 1,
+                              ).animate(CurvedAnimation(
+                                parent: animation,
+                                curve: Curves.easeOutCubic,
+                              ));
+                              return FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: slide,
+                                  child: ScaleTransition(
+                                    scale: scale,
+                                    child: child,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: KeyedSubtree(
+                              key: ValueKey(_current),
+                              child: _buildStep(),
+                            ),
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              _error!,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                                fontSize: 13,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontSize: 13,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
                 ],
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -271,27 +469,33 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
   }
 
   Widget _buildStep() {
-    return switch (_step) {
-      0 => _buildNameStep(),
-      1 => _buildSizeStep(),
-      2 => _buildPeopleStep(),
-      _ => _buildReviewStep(),
+    return switch (_current) {
+      _SetupStep.account => _buildAccountStep(),
+      _SetupStep.familyName => _buildFamilyNameStep(),
+      _SetupStep.membersCount => _buildCountStep(),
+      _SetupStep.members => _buildMembersStep(),
+      _SetupStep.home => _buildHomeStep(),
+      _SetupStep.review => _buildReviewStep(),
     };
   }
 
-  Widget _buildNameStep() {
+  Widget _stepHeading({
+    required String kicker,
+    required String title,
+    required String subtitle,
+  }) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final text = Theme.of(context).extension<AppTextThemes>()!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const LandingKicker('Sua família'),
+        LandingKicker(kicker),
         const SizedBox(height: 12),
         Text(
-          'Como sua família vai se chamar?',
+          title,
           style: text.display.copyWith(
             color: palette.foreground,
-            fontSize: 32,
+            fontSize: 30,
             height: 1.1,
             fontWeight: FontWeight.w700,
             letterSpacing: -.6,
@@ -299,73 +503,201 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
         ),
         const SizedBox(height: 10),
         Text(
-          'Esse nome aparece no espaço de vocês. Pode ser o sobrenome, o apelido '
-          'da casa, o que fizer sentido.',
-          style: TextStyle(color: palette.muted, fontSize: 14.5, height: 1.55),
-        ),
-        const SizedBox(height: 22),
-        FamilyTextField(
-          controller: _familyName,
-          autofocus: true,
-          textInputAction: TextInputAction.next,
-          textCapitalization: TextCapitalization.words,
-          maxLength: 60,
-          inputFormatters: [LengthLimitingTextInputFormatter(60)],
-          decoration: const InputDecoration(
-            labelText: 'Nome da família',
-            hintText: 'Ex.: Família Forastieri',
-            counterText: '',
-          ),
-          onChanged: (_) => setState(() => _error = null),
-          onSubmitted: (_) => _next(),
-        ),
-        const SizedBox(height: 16),
-        _FamilyNamePreview(controller: _familyName),
-        const SizedBox(height: 26),
-        SizedBox(
-          width: double.infinity,
-          child: FamilyFilledButton.icon(
-            onPressed: _next,
-            icon: const Icon(FamilyIcons.chevronRight, size: 19),
-            label: const Text('Continuar'),
-          ),
-        ),
-        const SizedBox(height: 4),
-        Center(
-          child: FamilyTextButton(
-            onPressed: () => context.go('/inicio'),
-            child: const Text('Agora não'),
-          ),
+          subtitle,
+          style: TextStyle(color: palette.muted, fontSize: 14.5, height: 1.5),
         ),
       ],
     );
   }
 
-  Widget _buildSizeStep() {
+  Widget _buildAccountStep() {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _stepHeading(
+          kicker: _isInvite ? 'Entrar na família' : 'Vamos começar',
+          title:
+              _isInvite ? 'Crie seu acesso para entrar.' : 'Qual é o seu nome?',
+          subtitle: _isInvite
+              ? 'Você foi convidado para uma família no Sião. Crie sua conta para aceitar.'
+              : 'Conte um pouco sobre você. O resto a gente monta juntos, com calma.',
+        ),
+        const SizedBox(height: 20),
+        FamilyTextField(
+          controller: _name,
+          autofocus: true,
+          textInputAction: TextInputAction.next,
+          textCapitalization: TextCapitalization.words,
+          maxLength: 80,
+          inputFormatters: [LengthLimitingTextInputFormatter(80)],
+          onChanged: (_) => setState(() => _error = null),
+          decoration: const InputDecoration(
+            labelText: 'Seu nome',
+            hintText: 'Como podemos te chamar?',
+            counterText: '',
+          ),
+        ),
+        const SizedBox(height: 12),
+        FamilyTextField(
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          textInputAction: TextInputAction.next,
+          onChanged: (_) => setState(() => _error = null),
+          decoration: const InputDecoration(
+            labelText: 'Email',
+            hintText: 'voce@exemplo.com',
+          ),
+        ),
+        const SizedBox(height: 12),
+        FamilyTextField(
+          controller: _password,
+          obscureText: _obscurePassword,
+          autofillHints: const [AutofillHints.newPassword],
+          textInputAction: TextInputAction.done,
+          onChanged: (_) => setState(() => _error = null),
+          onSubmitted: (_) => _next(),
+          decoration: InputDecoration(
+            labelText: 'Senha',
+            helperText: 'Mínimo de 8 caracteres',
+            suffixIcon: IconButton(
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+              icon: Icon(
+                _obscurePassword
+                    ? FamilyIcons.visibilityOutlined
+                    : FamilyIcons.visibilityOffOutlined,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 30,
+              height: 30,
+              child: Checkbox(
+                value: _acceptedTerms,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() {
+                          _acceptedTerms = value ?? false;
+                          _error = null;
+                        }),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Li e aceito os ', style: TextStyle(fontSize: 13)),
+                  _InlineLink(
+                    label: 'Termos',
+                    onTap: () => context.push('/termos'),
+                  ),
+                  const Text(' e a ', style: TextStyle(fontSize: 13)),
+                  _InlineLink(
+                    label: 'Política de privacidade',
+                    onTap: () => context.push('/privacidade'),
+                  ),
+                  const Text('.', style: TextStyle(fontSize: 13)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Icon(FamilyIcons.lockOutline, size: 16, color: palette.muted),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Seus dados ficam privados e protegidos.',
+                style: TextStyle(color: palette.muted, fontSize: 12.5),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        SizedBox(
+          width: double.infinity,
+          child: FamilyFilledButton.icon(
+            onPressed: _saving ? null : _next,
+            icon: Icon(
+              _isInvite ? FamilyIcons.login : FamilyIcons.chevronRight,
+              size: 19,
+            ),
+            label: Text(_isInvite ? 'Entrar na família' : 'Continuar'),
+          ),
+        ),
+        if (!_isInvite)
+          Center(
+            child: FamilyTextButton(
+              onPressed: _saving ? null : _openLogin,
+              child: const Text('Já tenho conta'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildFamilyNameStep() {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _stepHeading(
+          kicker: 'Sua família',
+          title: 'Como sua família vai se chamar?',
+          subtitle:
+              'Pode ser o sobrenome, o apelido da casa ou o nome que só vocês usam.',
+        ),
+        const SizedBox(height: 20),
+        FamilyTextField(
+          controller: _familyName,
+          textInputAction: TextInputAction.next,
+          textCapitalization: TextCapitalization.words,
+          maxLength: 60,
+          inputFormatters: [LengthLimitingTextInputFormatter(60)],
+          onChanged: (_) => setState(() => _error = null),
+          onSubmitted: (_) => _next(),
+          decoration: const InputDecoration(
+            labelText: 'Nome da família',
+            hintText: 'Ex.: Família Forastieri',
+            counterText: '',
+          ),
+        ),
+        const SizedBox(height: 14),
+        _FamilyNamePreview(controller: _familyName),
+        const SizedBox(height: 18),
+        Text(
+          'Esse nome aparece no topo do espaço de vocês.',
+          style: TextStyle(color: palette.muted, fontSize: 12.5),
+        ),
+        const SizedBox(height: 22),
+        _StepActions(onBack: _back, onNext: _next),
+      ],
+    );
+  }
+
+  Widget _buildCountStep() {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final text = Theme.of(context).extension<AppTextThemes>()!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const LandingKicker('A família'),
-        const SizedBox(height: 12),
-        Text(
-          'Quantas pessoas fazem parte da sua família?',
-          style: text.display.copyWith(
-            color: palette.foreground,
-            fontSize: 30,
-            height: 1.12,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -.5,
-          ),
+        _stepHeading(
+          kicker: 'A família',
+          title: 'Quantas pessoas fazem parte?',
+          subtitle:
+              'Inclua você. Depois você pode convidar ou ajustar as pessoas no espaço da família.',
         ),
-        const SizedBox(height: 10),
-        Text(
-          'Conte você também. Depois você pode convidar ou ajustar as pessoas '
-          'no espaço da família.',
-          style: TextStyle(color: palette.muted, fontSize: 14.5, height: 1.55),
-        ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
         FamilyCard(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
           color: palette.card,
@@ -432,55 +764,47 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
             ],
           ),
         ),
-        const SizedBox(height: 26),
-        Row(
-          children: [
-            Expanded(
-              child: FamilyOutlinedButton(
-                onPressed: _back,
-                child: const Text('Voltar'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: FamilyFilledButton.icon(
-                onPressed: _next,
-                icon: const Icon(FamilyIcons.chevronRight, size: 19),
-                label: const Text('Continuar'),
-              ),
-            ),
-          ],
-        ),
+        const SizedBox(height: 22),
+        _StepActions(onBack: _back, onNext: _next),
       ],
     );
   }
 
-  Widget _buildPeopleStep() {
+  Widget _buildMembersStep() {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final text = Theme.of(context).extension<AppTextThemes>()!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const LandingKicker('Quem são eles'),
-        const SizedBox(height: 12),
-        Text(
-          'Quem faz parte da sua família?',
-          style: text.display.copyWith(
-            color: palette.foreground,
-            fontSize: 30,
-            height: 1.12,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -.5,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          'Além de você. O nome é obrigatório; o e-mail é opcional e serve para '
-          'enviar o convite agora. Quem não tiver e-mail pode entrar depois.',
-          style: TextStyle(color: palette.muted, fontSize: 14.5, height: 1.55),
+        _stepHeading(
+          kicker: 'Quem são eles',
+          title: 'Quem faz parte da sua família?',
+          subtitle:
+              'Além de você. O nome é obrigatório; o e-mail é opcional e serve para enviar o convite agora.',
         ),
         const SizedBox(height: 20),
+        if (_members.isEmpty)
+          FamilyCard(
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              children: [
+                const LandingIconBubble(
+                  icon: FamilyIcons.favoriteOutline,
+                  size: 40,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Só você por enquanto. Você pode convidar mais pessoas depois, dentro do app.',
+                    style: TextStyle(
+                      color: palette.muted,
+                      fontSize: 13.5,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         for (var i = 0; i < _members.length; i++) ...[
           _MemberEditor(
             index: i,
@@ -511,26 +835,119 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
               label: const Text('Adicionar pessoa'),
             ),
           ),
+        const SizedBox(height: 10),
+        _StepActions(onBack: _back, onNext: _next),
+      ],
+    );
+  }
+
+  Widget _buildHomeStep() {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _stepHeading(
+          kicker: 'Sua tela inicial',
+          title: 'Como você quer o espaço de vocês?',
+          subtitle:
+              'Escolha a cor, a fonte e o cenário de fundo. Dá para mudar depois no perfil.',
+        ),
         const SizedBox(height: 18),
-        Row(
+        _HomeConfigPreview(
+          color: _colorOption,
+          font: _font,
+          scene: _scene,
+          palette: palette,
+        ),
+        const SizedBox(height: 20),
+        Text(
+          'Cor principal',
+          style: TextStyle(
+            color: palette.foreground,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Expanded(
-              child: FamilyOutlinedButton(
-                onPressed: _back,
-                child: const Text('Voltar'),
+            for (var i = 0; i < themePrimaryOptions.length; i++)
+              _ColorChoice(
+                option: themePrimaryOptions[i],
+                selected: i == _colorIndex,
+                onTap: () => setState(() => _colorIndex = i),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: FamilyFilledButton.icon(
-                onPressed: _next,
-                icon: const Icon(FamilyIcons.chevronRight, size: 19),
-                label: const Text('Continuar'),
-              ),
-            ),
           ],
         ),
+        const SizedBox(height: 18),
+        Text(
+          'Fonte',
+          style: TextStyle(
+            color: palette.foreground,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 10),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _FontChoice(
+                  title: 'Moderna',
+                  sample: 'Nunito Sans',
+                  selected: _font == AppFontChoice.moderna,
+                  onTap: () => setState(() => _font = AppFontChoice.moderna),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _FontChoice(
+                  title: 'Clássica',
+                  sample: 'Cormorant',
+                  selected: _font == AppFontChoice.logo,
+                  onTap: () => setState(() => _font = AppFontChoice.logo),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Cenário de fundo',
+          style: TextStyle(
+            color: palette.foreground,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 10.0;
+            final width = (constraints.maxWidth - gap) / 2;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final scene in HomeScene.values)
+                  SizedBox(
+                    width: width,
+                    child: _SceneChoice(
+                      scene: scene,
+                      selected: _scene == scene,
+                      onTap: () => setState(() => _scene = scene),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 22),
+        _StepActions(onBack: _back, onNext: _next),
       ],
     );
   }
@@ -549,109 +966,73 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
           child: ExcludeSemantics(
             child: Image.asset(
               'assets/brand/landing/rose-cluster.png',
-              width: 156,
+              width: 148,
               fit: BoxFit.contain,
-              filterQuality: FilterQuality.medium,
+              filterQuality: FilterQuality.high,
             ),
           ),
         ),
         const SizedBox(height: 2),
         Center(child: const LandingKicker('Tudo pronto')),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Center(
           child: Text(
             'O espaço da ${_familyName.text.trim()} está pronto.',
             textAlign: TextAlign.center,
             style: text.display.copyWith(
               color: palette.foreground,
-              fontSize: 28,
+              fontSize: 27,
               height: 1.12,
               fontWeight: FontWeight.w700,
               letterSpacing: -.5,
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Center(
           child: Text(
-            'Você pode ajustar tudo depois. Agora é só entrar e começar a '
-            'guardar o que importa.',
+            'Revise com carinho. Você pode ajustar tudo depois.',
             textAlign: TextAlign.center,
-            style:
-                TextStyle(color: palette.muted, fontSize: 14.5, height: 1.55),
+            style: TextStyle(color: palette.muted, fontSize: 14, height: 1.5),
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 18),
         FamilyCard(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  const LandingIconBubble(
-                    icon: FamilyIcons.peopleOutline,
-                    size: 40,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      '$_memberCount pessoa(s) na família',
-                      style: TextStyle(
-                        color: palette.foreground,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-                ],
+              _ReviewRow(
+                label: 'Conta',
+                value: '${_name.text.trim()} · ${_email.text.trim()}',
               ),
-              if (named.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                for (final member in named)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 7),
-                    child: Row(
-                      children: [
-                        Icon(
-                          FamilyIcons.personOutline,
-                          size: 16,
-                          color: palette.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            member.name.text.trim(),
-                            style: TextStyle(
-                              color: palette.foreground,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        ),
-                        if (_validEmail(member.email.text.trim()))
-                          Text(
-                            'convite',
-                            style: TextStyle(
-                              color: palette.primary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
-              if (withEmail > 0) ...[
-                const SizedBox(height: 8),
-                Text(
-                  '$withEmail convite(s) serão enviados por e-mail agora.',
-                  style: TextStyle(color: palette.muted, fontSize: 12.5),
+              _ReviewRow(
+                label: 'Família',
+                value: '${_familyName.text.trim()} · $_memberCount pessoa(s)',
+              ),
+              if (named.isNotEmpty)
+                _ReviewRow(
+                  label: 'Membros',
+                  value:
+                      named.map((member) => member.name.text.trim()).join(', '),
                 ),
-              ],
+              _ReviewRow(
+                label: 'Tela inicial',
+                value:
+                    '${_colorOption.label} · ${_font == AppFontChoice.logo ? 'Clássica' : 'Moderna'} · ${_scene.label}',
+              ),
+              if (withEmail > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    '$withEmail convite(s) serão enviados por e-mail agora.',
+                    style: TextStyle(color: palette.muted, fontSize: 12.5),
+                  ),
+                ),
             ],
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 18),
         SizedBox(
           width: double.infinity,
           child: FamilyButton(
@@ -659,13 +1040,12 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
             loading: _saving,
             expand: true,
             icon: FamilyIcons.checkCircle,
-            label: _saving ? 'Preparando...' : 'Entrar no Sião',
+            label: _saving ? 'Criando o espaço...' : 'Criar nossa família',
           ),
         ),
-        const SizedBox(height: 6),
         Center(
           child: FamilyTextButton(
-            onPressed: _saving ? null : () => _goTo(2),
+            onPressed: _saving ? null : () => _goTo(_index - 1),
             child: const Text('Voltar e ajustar'),
           ),
         ),
@@ -674,82 +1054,437 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage> {
   }
 }
 
-class _OnboardingHeader extends StatelessWidget {
-  const _OnboardingHeader({
-    required this.step,
-    required this.total,
-    required this.onBack,
-  });
+class _StepActions extends StatelessWidget {
+  const _StepActions({required this.onBack, required this.onNext});
 
-  final int step;
-  final int total;
   final VoidCallback onBack;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: FamilyOutlinedButton(
+            onPressed: onBack,
+            child: const Text('Voltar'),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 2,
+          child: FamilyFilledButton.icon(
+            onPressed: onNext,
+            icon: const Icon(FamilyIcons.chevronRight, size: 19),
+            label: const Text('Continuar'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _InlineLink extends StatelessWidget {
+  const _InlineLink({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final text = Theme.of(context).extension<AppTextThemes>()!;
-    return Column(
+    return InkWell(
+      onTap: onTap,
+      child: Text(
+        label,
+        style: TextStyle(
+          color: palette.primary,
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
+          decoration: TextDecoration.underline,
+        ),
+      ),
+    );
+  }
+}
+
+class _SetupDecor extends StatelessWidget {
+  const _SetupDecor({
+    required this.ambient,
+    required this.stepAnim,
+    required this.animations,
+  });
+
+  final Animation<double> ambient;
+  final Animation<double> stepAnim;
+  final bool animations;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final wide = width >= 900;
+        final branchWidth = wide ? 360.0 : 236.0;
+        final contentStart = width >= 760 ? (width - 680) / 2 : 20.0;
+        final edge = wide
+            ? math.max(contentStart - branchWidth + 34, -branchWidth * .25)
+            : -branchWidth * .46;
+        return RepaintBoundary(
+          child: AnimatedBuilder(
+            animation: Listenable.merge([ambient, stepAnim]),
+            builder: (context, _) {
+              final t = ambient.value;
+              final wave = math.sin(t * math.pi * 2);
+              final waveB = math.sin((t + .32) * math.pi * 2);
+              final progress = stepAnim.value;
+
+              double reveal(
+                double start,
+                double end, [
+                Curve curve = Curves.easeOutCubic,
+              ]) {
+                if (!animations) return 1;
+                final local = ((progress - start) / (end - start)).clamp(
+                  0.0,
+                  1.0,
+                );
+                return curve.transform(local);
+              }
+
+              final leftReveal = reveal(0, .78);
+              final rightReveal = reveal(.12, .92);
+              final topBloom = reveal(.2, .88, Curves.easeOutBack);
+              final bottomBloom = reveal(.32, 1, Curves.easeOutBack);
+              final sprigReveal = reveal(.42, 1);
+
+              final leftBranch = Transform.rotate(
+                angle:
+                    (wide ? -.04 : .05) + wave * .022 - (1 - leftReveal) * .16,
+                alignment: wide ? Alignment.bottomLeft : Alignment.bottomCenter,
+                child: Transform.translate(
+                  offset: wide
+                      ? Offset(-(1 - leftReveal) * branchWidth * .35, 0)
+                      : Offset(0, (1 - leftReveal) * 70),
+                  child: Transform.scale(
+                    scale: .8 + leftReveal * .2,
+                    alignment:
+                        wide ? Alignment.bottomLeft : Alignment.bottomCenter,
+                    child: Image.asset(
+                      'assets/brand/landing/branch-left.png',
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
+                  ),
+                ),
+              );
+              final rightBranch = Transform.rotate(
+                angle: (wide ? .04 : -.05) -
+                    waveB * .022 +
+                    (1 - rightReveal) * .16,
+                alignment: wide ? Alignment.topRight : Alignment.bottomCenter,
+                child: Transform.translate(
+                  offset: wide
+                      ? Offset((1 - rightReveal) * branchWidth * .35, 0)
+                      : Offset(0, (1 - rightReveal) * 70),
+                  child: Transform.scale(
+                    scale: .8 + rightReveal * .2,
+                    alignment:
+                        wide ? Alignment.topRight : Alignment.bottomCenter,
+                    child: Image.asset(
+                      'assets/brand/landing/branch-right.png',
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
+                  ),
+                ),
+              );
+              final topRose = Transform.rotate(
+                angle:
+                    (wide ? .06 : -.04) + waveB * .07 + (1 - topBloom) * -.35,
+                alignment: Alignment.center,
+                child: Transform.scale(
+                  scale: topBloom * (.94 + wave * .05),
+                  child: Image.asset(
+                    'assets/brand/landing/rose-cluster.png',
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                  ),
+                ),
+              );
+              final bottomRose = Transform.rotate(
+                angle:
+                    (wide ? -.06 : .04) - wave * .07 + (1 - bottomBloom) * .35,
+                alignment: Alignment.center,
+                child: Transform.scale(
+                  scale: bottomBloom * (.94 + waveB * .05),
+                  child: Image.asset(
+                    'assets/brand/landing/rose-cluster.png',
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                  ),
+                ),
+              );
+
+              return Stack(
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _PetalPainter(
+                        t: animations ? t : .3,
+                        color: palette.primary,
+                        deepColor: palette.primaryDark,
+                        scale: (width / 390).clamp(.85, 1.55),
+                      ),
+                    ),
+                  ),
+                  if (wide) ...[
+                    Positioned(
+                      left: edge,
+                      top: 22,
+                      width: branchWidth,
+                      child: leftBranch,
+                    ),
+                    Positioned(
+                      right: edge,
+                      bottom: 14,
+                      width: branchWidth,
+                      child: rightBranch,
+                    ),
+                    Positioned(
+                      right: 26,
+                      top: 18,
+                      width: 200,
+                      child: topRose,
+                    ),
+                    Positioned(
+                      left: 26,
+                      bottom: 16,
+                      width: 215,
+                      child: bottomRose,
+                    ),
+                    Positioned(
+                      left: edge + branchWidth * .6,
+                      top: 270,
+                      width: 92,
+                      child: Transform.rotate(
+                        angle: .18 + wave * .09 + (1 - sprigReveal) * .5,
+                        child: Transform.scale(
+                          scale: sprigReveal * (.9 + waveB * .06),
+                          child: Image.asset(
+                            'assets/brand/landing/rose-cluster.png',
+                            fit: BoxFit.contain,
+                            filterQuality: FilterQuality.high,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: edge + branchWidth * .55,
+                      bottom: 250,
+                      width: 104,
+                      child: Transform.rotate(
+                        angle: -.16 - waveB * .09 - (1 - sprigReveal) * .4,
+                        child: Transform.scale(
+                          scale: sprigReveal * (.9 + wave * .06),
+                          child: Image.asset(
+                            'assets/brand/landing/rose-cluster.png',
+                            fit: BoxFit.contain,
+                            filterQuality: FilterQuality.high,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    Positioned(
+                      left: edge,
+                      bottom: 2,
+                      width: branchWidth,
+                      child: leftBranch,
+                    ),
+                    Positioned(
+                      right: edge,
+                      bottom: 2,
+                      width: branchWidth,
+                      child: rightBranch,
+                    ),
+                    Positioned(
+                      left: -16,
+                      top: 42,
+                      width: 112,
+                      child: topRose,
+                    ),
+                    Positioned(
+                      right: -14,
+                      top: 42,
+                      width: 112,
+                      child: topRose,
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PetalPainter extends CustomPainter {
+  const _PetalPainter({
+    required this.t,
+    required this.color,
+    required this.deepColor,
+    required this.scale,
+  });
+
+  final double t;
+  final Color color;
+  final Color deepColor;
+  final double scale;
+
+  static const _petals = <({
+    double x,
+    double start,
+    double phase,
+    double size,
+    double sway,
+    double spin
+  })>[
+    (x: .08, start: .14, phase: .02, size: 8.0, sway: 22, spin: -.5),
+    (x: .19, start: .63, phase: .27, size: 5.5, sway: 16, spin: .35),
+    (x: .31, start: .38, phase: .61, size: 6.5, sway: 18, spin: -.25),
+    (x: .46, start: .85, phase: .14, size: 5.0, sway: 14, spin: .4),
+    (x: .57, start: .22, phase: .49, size: 7.0, sway: 20, spin: -.35),
+    (x: .69, start: .71, phase: .82, size: 5.0, sway: 15, spin: .3),
+    (x: .81, start: .47, phase: .33, size: 8.0, sway: 21, spin: -.45),
+    (x: .92, start: .05, phase: .7, size: 6.0, sway: 17, spin: .25),
+    (x: .13, start: .53, phase: .9, size: 5.0, sway: 16, spin: .5),
+    (x: .74, start: .93, phase: .56, size: 5.5, sway: 18, spin: -.3),
+    (x: .39, start: .29, phase: .18, size: 4.5, sway: 13, spin: .45),
+    (x: .63, start: .58, phase: .44, size: 4.5, sway: 14, spin: -.55),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (var i = 0; i < _petals.length; i++) {
+      final petal = _petals[i];
+      final progress = (t + petal.phase) % 1.0;
+      final y = size.height * 1.09 - progress * size.height * 1.22;
+      if (y < -size.height * .08) continue;
+      final drift =
+          math.sin((progress * 2 + petal.start) * math.pi * 2) * petal.sway;
+      final x = size.width * petal.x + drift;
+      final angle =
+          petal.spin + math.sin((progress + petal.start) * math.pi * 2) * .55;
+      final base = i.isEven ? color : deepColor;
+      final paint = Paint()
+        ..color = base.withValues(alpha: i.isEven ? .24 : .17);
+      final s = petal.size * scale;
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(angle);
+      final path = Path()
+        ..moveTo(0, -s)
+        ..quadraticBezierTo(s * .95, -s * .25, 0, s)
+        ..quadraticBezierTo(-s * .95, -s * .25, 0, -s)
+        ..close();
+      canvas.drawPath(path, paint);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PetalPainter oldDelegate) {
+    return oldDelegate.t != t ||
+        oldDelegate.color != color ||
+        oldDelegate.deepColor != deepColor ||
+        oldDelegate.scale != scale;
+  }
+}
+
+class _SetupHeader extends StatelessWidget {
+  const _SetupHeader({
+    required this.first,
+    required this.onBack,
+    required this.onClose,
+    required this.stepAnim,
+    required this.animations,
+  });
+
+  final bool first;
+  final VoidCallback onBack;
+  final VoidCallback onClose;
+  final Animation<double> stepAnim;
+  final bool animations;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Row(
       children: [
-        Row(
-          children: [
-            IconButton(
-              onPressed: onBack,
-              tooltip: step == 0 ? 'Voltar ao início' : 'Voltar',
-              style: IconButton.styleFrom(
-                backgroundColor: palette.card,
-                side: BorderSide(color: palette.border.withValues(alpha: .6)),
-              ),
-              icon: Icon(
-                step == 0 ? FamilyIcons.close : FamilyIcons.chevronLeft,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Image.asset(
-              'assets/brand/family-logo.png',
-              width: 40,
-              height: 40,
-              fit: BoxFit.contain,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Sião',
-                style: text.display.copyWith(
-                  color: palette.foreground,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
+        IconButton(
+          onPressed: first ? onClose : onBack,
+          tooltip: first ? 'Voltar ao início' : 'Voltar',
+          style: IconButton.styleFrom(
+            backgroundColor: palette.card,
+            side: BorderSide(color: palette.border.withValues(alpha: .6)),
+          ),
+          icon: Icon(
+            first ? FamilyIcons.close : FamilyIcons.chevronLeft,
+            size: 20,
+          ),
+        ),
+        Expanded(
+          child: Center(
+            child: AnimatedBuilder(
+              animation: stepAnim,
+              builder: (context, child) {
+                final pulse = animations
+                    ? math.sin(stepAnim.value * math.pi) * .045
+                    : 0.0;
+                return Transform.scale(
+                  scale: 1 + pulse,
+                  child: child,
+                );
+              },
+              child: Semantics(
+                image: true,
+                label: 'Sião',
+                child: Container(
+                  width: 78,
+                  height: 78,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: palette.card,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: palette.primary.withValues(alpha: .22),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: palette.primary.withValues(alpha: .14),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: ClipOval(
+                    child: Image.asset(
+                      'assets/brand/family-logo.png',
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.high,
+                    ),
+                  ),
                 ),
               ),
             ),
-            Text(
-              'Passo ${step + 1} de $total',
-              style: TextStyle(
-                color: palette.muted,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: step / total, end: (step + 1) / total),
-            duration: MediaQuery.of(context).disableAnimations
-                ? Duration.zero
-                : const Duration(milliseconds: 320),
-            curve: Curves.easeOutCubic,
-            builder: (context, value, _) => LinearProgressIndicator(
-              value: value,
-              minHeight: 5,
-              backgroundColor: palette.primary.withValues(alpha: .12),
-              valueColor: AlwaysStoppedAnimation(palette.primary),
-            ),
           ),
         ),
+        const SizedBox(width: 48),
       ],
     );
   }
@@ -766,14 +1501,15 @@ class _FamilyNamePreview extends StatelessWidget {
     final text = Theme.of(context).extension<AppTextThemes>()!;
     return FamilyCard(
       padding: const EdgeInsets.all(16),
-      color: palette.card.withValues(alpha: .86),
+      color: palette.card.withValues(alpha: .88),
       child: Row(
         children: [
           ExcludeSemantics(
             child: Image.asset(
               'assets/brand/landing/rose-cluster.png',
-              width: 64,
+              width: 62,
               fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
             ),
           ),
           const SizedBox(width: 14),
@@ -959,6 +1695,417 @@ class _RoundIconButton extends StatelessWidget {
         shape: const CircleBorder(),
       ),
       icon: Icon(icon, size: 22),
+    );
+  }
+}
+
+class _HomeConfigPreview extends StatelessWidget {
+  const _HomeConfigPreview({
+    required this.color,
+    required this.font,
+    required this.scene,
+    required this.palette,
+  });
+
+  final ThemePrimaryOption color;
+  final AppFontChoice font;
+  final HomeScene scene;
+  final AppPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final display = font == AppFontChoice.logo
+        ? GoogleFonts.cormorantGaramond
+        : GoogleFonts.nunitoSans;
+    final body = GoogleFonts.nunitoSans;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: SizedBox(
+        height: 178,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              child: Image.asset(
+                scene.asset,
+                key: ValueKey(scene),
+                fit: BoxFit.cover,
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    palette.bgStart.withValues(alpha: .86),
+                    palette.bgStart.withValues(alpha: .38),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Image.asset(
+                        'assets/brand/family-logo.png',
+                        width: 30,
+                        height: 30,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Sião',
+                        style: display(
+                          color: color.color,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.card.withValues(alpha: .9),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: color.color.withValues(alpha: .35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: color.color.withValues(alpha: .15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            FamilyIcons.favoriteOutline,
+                            color: color.color,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Nossa família',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: display(
+                                  color: palette.foreground,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                '8 anos de histórias',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: body(
+                                  color: palette.muted,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ColorChoice extends StatelessWidget {
+  const _ColorChoice({
+    required this.option,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ThemePrimaryOption option;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: option.label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                width: 42,
+                height: 42,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected ? palette.foreground : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: option.color,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                option.label,
+                style: TextStyle(
+                  color: selected ? palette.foreground : palette.muted,
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FontChoice extends StatelessWidget {
+  const _FontChoice({
+    required this.title,
+    required this.sample,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String sample;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: title,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: selected
+                ? palette.primary.withValues(alpha: .08)
+                : palette.card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: selected
+                  ? palette.primary
+                  : palette.border.withValues(alpha: .7),
+              width: selected ? 1.6 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                sample,
+                style: selected
+                    ? (title == 'Clássica'
+                        ? GoogleFonts.cormorantGaramond(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: palette.foreground,
+                          )
+                        : GoogleFonts.nunitoSans(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: palette.foreground,
+                          ))
+                    : (title == 'Clássica'
+                        ? GoogleFonts.cormorantGaramond(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: palette.muted,
+                          )
+                        : GoogleFonts.nunitoSans(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: palette.muted,
+                          )),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                title,
+                style: TextStyle(
+                  color: selected ? palette.primary : palette.muted,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SceneChoice extends StatelessWidget {
+  const _SceneChoice({
+    required this.scene,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final HomeScene scene;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: scene.label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          height: 96,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: selected
+                  ? palette.primary
+                  : palette.border.withValues(alpha: .7),
+              width: selected ? 2.2 : 1,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(scene.asset, fit: BoxFit.cover),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: .55),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 10,
+                right: 10,
+                bottom: 8,
+                child: Row(
+                  children: [
+                    Icon(scene.icon, color: Colors.white, size: 16),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        scene.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (selected)
+                      const Icon(
+                        FamilyIcons.checkCircle,
+                        color: Colors.white,
+                        size: 16,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReviewRow extends StatelessWidget {
+  const _ReviewRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 82,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: palette.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                color: palette.foreground,
+                fontSize: 13,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

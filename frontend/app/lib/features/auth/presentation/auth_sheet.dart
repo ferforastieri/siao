@@ -13,6 +13,7 @@ class AuthSheet extends StatefulWidget {
     required this.toast,
     this.onAuthenticated,
     this.onRegistered,
+    this.allowRegister = true,
     this.initialRegisterMode = false,
     this.tenantSlug,
     this.invitationToken,
@@ -22,6 +23,7 @@ class AuthSheet extends StatefulWidget {
   final ToastController toast;
   final VoidCallback? onAuthenticated;
   final VoidCallback? onRegistered;
+  final bool allowRegister;
   final bool initialRegisterMode;
   final String? tenantSlug;
   final String? invitationToken;
@@ -43,7 +45,7 @@ class _AuthSheetState extends State<AuthSheet> {
   @override
   void initState() {
     super.initState();
-    registerMode = widget.initialRegisterMode;
+    registerMode = widget.allowRegister && widget.initialRegisterMode;
   }
 
   @override
@@ -177,17 +179,18 @@ class _AuthSheetState extends State<AuthSheet> {
             icon: registerMode ? FamilyIcons.personAddAlt : FamilyIcons.login,
             label: registerMode ? 'Criar conta' : 'Entrar',
           ),
-          FamilyTextButton(
-            onPressed: loading
-                ? null
-                : () => setState(() {
-                      registerMode = !registerMode;
-                      error = null;
-                    }),
-            child: Text(
-              registerMode ? 'Já tenho conta' : 'Criar uma conta',
+          if (widget.allowRegister)
+            FamilyTextButton(
+              onPressed: loading
+                  ? null
+                  : () => setState(() {
+                        registerMode = !registerMode;
+                        error = null;
+                      }),
+              child: Text(
+                registerMode ? 'Já tenho conta' : 'Criar uma conta',
+              ),
             ),
-          ),
         ],
       ),
     );

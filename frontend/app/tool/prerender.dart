@@ -122,7 +122,6 @@ String _shell(String siteUrl) {
             <p class="seo-plan-price">${_text(plan.price)} <small>${_text(plan.cadence)}</small></p>
             <p>${_text(plan.description)}</p>
             <ul>${plan.features.map((feature) => '<li>${_text(feature)}</li>').join()}</ul>
-            <a class="seo-btn" href="#inicio">${_text(plan.cta)}</a>
           </article>''',
       )
       .join();
@@ -130,12 +129,15 @@ String _shell(String siteUrl) {
   return '''
       <div class="seo-wrap">
         <header class="seo-header">
-          <img src="assets/assets/brand/family-logo.png" alt="Emblema do Sião com ramos de rosas">
-          <div>
-            <div class="seo-brand">Sião</div>
-            <div class="seo-tagline">Memórias e rotina em um espaço privado</div>
-          </div>
-          <a class="seo-entry" href="#inicio">Entrar</a>
+          <a href="#inicio" aria-label="Sião — início">
+            <img src="assets/assets/brand/family-logo.png" alt="Emblema do Sião com ramos de rosas">
+          </a>
+          <nav class="seo-nav" aria-label="Seções">
+            <a href="#explicacao">Explicação</a>
+            <a href="#perguntas">Perguntas</a>
+            <a href="#precos">Preços</a>
+          </nav>
+          <a class="seo-entry" href="#inicio">Criar família</a>
         </header>
         <main>
           <section class="seo-hero" id="inicio">
@@ -143,10 +145,8 @@ String _shell(String siteUrl) {
             <h1>${_text(content.heroTitle)}</h1>
             <p class="seo-lede">${_text(content.heroLede)}</p>
             <div class="seo-actions">
-              <a class="seo-btn" href="#explicacao">Ver como funciona</a>
-              <a class="seo-btn secondary" href="#precos">Conhecer os planos</a>
+              <a class="seo-btn" href="#inicio">${_text(content.heroPrimaryCta)}</a>
             </div>
-            <p class="seo-note">${_text(content.heroNote)}</p>
           </section>
 
           <section class="seo-section" id="explicacao">
@@ -160,7 +160,6 @@ String _shell(String siteUrl) {
               <ul>$privacyPoints</ul>
             </div>
             <p class="seo-note">${_text(content.inclusiveNote)}</p>
-            <p class="seo-note">${_text(content.disclaimer)}</p>
           </section>
 
           <section class="seo-section" id="perguntas">
@@ -177,19 +176,9 @@ String _shell(String siteUrl) {
             <div class="seo-plans">$plans</div>
             <p class="seo-note">${_text(content.pricingNote)}</p>
           </section>
-
-          <section class="seo-final">
-            <p class="seo-kicker">${_text(content.finalKicker)}</p>
-            <h2>${_text(content.finalTitle)}</h2>
-            <p>${_text(content.finalLede)}</p>
-            <div class="seo-actions">
-              <a class="seo-btn" href="#inicio">Criar minha família</a>
-              <a class="seo-btn secondary" href="${_attr(content.androidDownloadUrl)}">Baixar para Android</a>
-            </div>
-            <p class="seo-note">${_text(content.finalNote)}</p>
-          </section>
         </main>
         <footer class="seo-footer">
+          <a href="#inicio">Entrar</a>
           <a href="$siteUrl/termos">Termos</a>
           <a href="$siteUrl/privacidade">Privacidade</a>
           <a href="${_attr(content.androidDownloadUrl)}">Android</a>

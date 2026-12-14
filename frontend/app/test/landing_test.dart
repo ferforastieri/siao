@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:siao/core/auth/auth_controller.dart';
 import 'package:siao/core/socket/socket_client.dart';
 import 'package:siao/core/theme/app_theme.dart';
+import 'package:siao/core/theme/theme_controller.dart';
 import 'package:siao/core/toast/toast_controller.dart';
 import 'package:siao/data/family_repository.dart';
 import 'package:siao/data/models.dart';
@@ -32,8 +33,8 @@ void main() {
           builder: (_, __) => const Scaffold(body: Text('App')),
         ),
         GoRoute(
-          path: '/comecar',
-          builder: (_, __) => const Scaffold(body: Text('Onboarding')),
+          path: '/criar-familia',
+          builder: (_, __) => const Scaffold(body: Text('Setup')),
         ),
         GoRoute(
           path: '/termos',
@@ -80,8 +81,8 @@ void main() {
           builder: (_, __) => const Scaffold(body: Text('App')),
         ),
         GoRoute(
-          path: '/comecar',
-          builder: (_, __) => const Scaffold(body: Text('Onboarding')),
+          path: '/criar-familia',
+          builder: (_, __) => const Scaffold(body: Text('Setup')),
         ),
         GoRoute(
           path: '/termos',
@@ -130,8 +131,8 @@ void main() {
           builder: (_, __) => const Scaffold(body: Text('App')),
         ),
         GoRoute(
-          path: '/comecar',
-          builder: (_, __) => const Scaffold(body: Text('Onboarding')),
+          path: '/criar-familia',
+          builder: (_, __) => const Scaffold(body: Text('Setup')),
         ),
         GoRoute(
           path: '/termos',
@@ -156,7 +157,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('header entry opens the login sheet', (tester) async {
+  testWidgets('top create button opens the new family setup', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -174,8 +175,8 @@ void main() {
           builder: (_, __) => const Scaffold(body: Text('App')),
         ),
         GoRoute(
-          path: '/comecar',
-          builder: (_, __) => const Scaffold(body: Text('Onboarding')),
+          path: '/criar-familia',
+          builder: (_, __) => const Scaffold(body: Text('Setup')),
         ),
         GoRoute(
           path: '/termos',
@@ -196,52 +197,151 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Criar família'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Setup'), findsOneWidget);
+  });
+
+  testWidgets('footer entry opens the login sheet', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final auth = AuthController(SocketClient());
+    final toast = ToastController();
+    final router = GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, __) => LandingPage(auth: auth, toast: toast),
+        ),
+        GoRoute(
+          path: '/inicio',
+          builder: (_, __) => const Scaffold(body: Text('App')),
+        ),
+        GoRoute(
+          path: '/criar-familia',
+          builder: (_, __) => const Scaffold(body: Text('Setup')),
+        ),
+        GoRoute(
+          path: '/termos',
+          builder: (_, __) => const Scaffold(body: Text('Termos')),
+        ),
+        GoRoute(
+          path: '/privacidade',
+          builder: (_, __) => const Scaffold(body: Text('Privacidade')),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: buildAppTheme(),
+        routerConfig: router,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Entrar'), 700);
     await tester.tap(find.text('Entrar'));
     await tester.pumpAndSettle();
 
     expect(find.text('Acesse com seu email e senha.'), findsOneWidget);
+    expect(find.text('Criar uma conta'), findsNothing);
   });
 
-  testWidgets('family onboarding walks from name to review', (tester) async {
+  testWidgets('family setup walks from account to review', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final auth = AuthController(SocketClient());
     final repository = FamilyRepository(SocketClient());
     final toast = ToastController();
+    final router = GoRouter(
+      initialLocation: '/criar-familia',
+      routes: [
+        GoRoute(
+          path: '/criar-familia',
+          builder: (_, __) => FamilyOnboardingPage(
+            auth: auth,
+            repository: repository,
+            toast: toast,
+            theme: ThemeController(),
+          ),
+        ),
+        GoRoute(
+          path: '/',
+          builder: (_, __) => const Scaffold(body: Text('Landing')),
+        ),
+        GoRoute(
+          path: '/inicio',
+          builder: (_, __) => const Scaffold(body: Text('App')),
+        ),
+        GoRoute(
+          path: '/termos',
+          builder: (_, __) => const Scaffold(body: Text('Termos')),
+        ),
+        GoRoute(
+          path: '/privacidade',
+          builder: (_, __) => const Scaffold(body: Text('Privacidade')),
+        ),
+      ],
+    );
 
     await tester.pumpWidget(
-      MaterialApp(
+      MaterialApp.router(
         theme: buildAppTheme(),
-        home: FamilyOnboardingPage(
-          auth: auth,
-          repository: repository,
-          toast: toast,
-        ),
+        routerConfig: router,
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpFlow(tester);
+
+    expect(find.text('Qual é o seu nome?'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(0), 'Fernando');
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'fernando@example.com',
+    );
+    await tester.enterText(find.byType(TextFormField).at(2), 'senha12345');
+    final terms = find.byType(Checkbox);
+    await tester.ensureVisible(terms);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(terms);
+    await tester.pump(const Duration(milliseconds: 100));
+    await _tapContinue(tester);
 
     expect(find.text('Como sua família vai se chamar?'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, 'Forastieri');
-    await tester.tap(find.text('Continuar'));
-    await tester.pumpAndSettle();
+    await _tapContinue(tester);
 
-    expect(
-      find.text('Quantas pessoas fazem parte da sua família?'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Continuar'));
-    await tester.pumpAndSettle();
+    expect(find.text('Quantas pessoas fazem parte?'), findsOneWidget);
+    await _tapContinue(tester);
 
     expect(find.text('Quem faz parte da sua família?'), findsOneWidget);
-    await tester.tap(find.text('Continuar'));
-    await tester.pumpAndSettle();
+    await _tapContinue(tester);
+
+    expect(find.text('Como você quer o espaço de vocês?'), findsOneWidget);
+    await _tapContinue(tester);
 
     expect(
       find.text('O espaço da Forastieri está pronto.'),
       findsOneWidget,
     );
+    expect(find.text('Criar nossa família'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+}
+
+Future<void> _pumpFlow(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 800));
+}
+
+Future<void> _tapContinue(WidgetTester tester) async {
+  final button = find.text('Continuar').last;
+  await tester.ensureVisible(button);
+  await tester.pump(const Duration(milliseconds: 100));
+  await tester.tap(button);
+  await _pumpFlow(tester);
 }

@@ -98,16 +98,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('create CTA opens the existing registration sheet',
-      (tester) async {
+  testWidgets('hero CTA opens the new family setup flow', (tester) async {
     await _pumpLanding(tester, const Size(390, 844));
 
     await tester.tap(find.text('Criar minha família').first);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
 
-    expect(find.text('Criar conta'), findsWidgets);
+    expect(find.text('Qual é o seu nome?'), findsOneWidget);
     expect(find.text('Seu nome'), findsOneWidget);
     expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Já tenho conta'), findsOneWidget);
   });
 
   testWidgets('landing has no overflow at 360 with large text', (tester) async {
