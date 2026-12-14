@@ -118,7 +118,7 @@ class HomePage extends StatelessComponent {
   Component
   _sudSection() => section(classes: 'section', id: 'para-familias-sud', [
     div(classes: 'ds-card sud-card', [
-      div(classes: 'card-head', [
+      div(classes: 'section-head', [
         p(classes: 'kicker', [.text('Público e propósito')]),
         h2([.text('Feito para famílias SUD, com a família no centro.')]),
         p(classes: 'section-lede', [
@@ -159,125 +159,119 @@ class HomePage extends StatelessComponent {
   ]);
 
   Component _featuresSection() => section(classes: 'section', id: 'recursos', [
-    div(classes: 'ds-card section-card', [
-      div(classes: 'card-head', [
-        p(classes: 'kicker', [.text('O que cabe no Sião')]),
-        h2([.text('Uma casa digital para a vida real da família.')]),
-        p(classes: 'section-lede', [
-          .text(
-            'Menos ruído, mais presença. O Sião reúne o que a família guarda, organiza e vive junta, sem transformar a intimidade de vocês em conteúdo público.',
-          ),
-        ]),
-      ]),
-      div(classes: 'feature-grid', [
-        _feature(
-          'photo',
-          'Memórias em fotos e vídeos',
-          'Álbuns privados para os momentos que vocês não querem perder.',
-        ),
-        _feature(
-          'mail',
-          'Cartas e história da família',
-          'Notas, cartas e capítulos para guardar a voz de cada geração.',
-        ),
-        _feature(
-          'checklist',
-          'Listas e rotina compartilhada',
-          'O que precisa ser feito, sem virar mais um grupo perdido no celular.',
-        ),
-        _feature(
-          'chat',
-          'Chat e presença',
-          'Conversa, respostas e leitura em um só lugar, com a família certa.',
+    div(classes: 'section-head', [
+      p(classes: 'kicker', [.text('O que cabe no Sião')]),
+      h2([.text('Uma casa digital para a vida real da família.')]),
+      p(classes: 'section-lede', [
+        .text(
+          'Menos ruído, mais presença. O Sião reúne o que a família guarda, organiza e vive junta, sem transformar a intimidade de vocês em conteúdo público.',
         ),
       ]),
+    ]),
+    div(classes: 'feature-grid', [
+      _feature(
+        'photo',
+        'Memórias em fotos e vídeos',
+        'Álbuns privados para os momentos que vocês não querem perder.',
+      ),
+      _feature(
+        'mail',
+        'Cartas e história da família',
+        'Notas, cartas e capítulos para guardar a voz de cada geração.',
+      ),
+      _feature(
+        'checklist',
+        'Listas e rotina compartilhada',
+        'O que precisa ser feito, sem virar mais um grupo perdido no celular.',
+      ),
+      _feature(
+        'chat',
+        'Chat e presença',
+        'Conversa, respostas e leitura em um só lugar, com a família certa.',
+      ),
     ]),
   ]);
 
   Component _plansSection() => section(classes: 'section', id: 'planos', [
-    div(classes: 'ds-card section-card', [
-      div(classes: 'card-head', [
-        p(classes: 'kicker', [.text('Planos')]),
-        h2([.text('Comece grátis. Amplie quando fizer sentido.')]),
-        p(classes: 'section-lede', [
-          .text(
-            'O plano Free cobre o essencial. Os planos mensal e anual liberam todas as funções e as fotos sem limite.',
-          ),
-        ]),
-      ]),
-      div(classes: 'plans', [
-        _plan('Free', 'R\$ 0', 'para sempre', 'Comece sem pagar nada.', const [
-          'Funções essenciais',
-          'Até 10 fotos',
-          'Localização em tempo real',
-        ], 'Começar grátis'),
-        _plan(
-          'Mensal',
-          'R\$ 30,00',
-          'por mês',
-          'Para viver o Sião sem limites.',
-          const [
-            'Todas as funções liberadas',
-            'Fotos sem limite',
-            'Cancele quando quiser',
-          ],
-          'Criar conta e assinar',
-          featured: true,
-        ),
-        _plan(
-          'Anual',
-          'R\$ 300,00',
-          'por ano',
-          'A melhor escolha para a família.',
-          const [
-            'Todas as funções liberadas',
-            'Fotos sem limite',
-            'Melhor custo-benefício',
-          ],
-          'Criar conta e assinar',
+    div(classes: 'section-head', [
+      p(classes: 'kicker', [.text('Planos')]),
+      h2([.text('Comece grátis. Amplie quando fizer sentido.')]),
+      p(classes: 'section-lede', [
+        .text(
+          'O plano Free cobre o essencial. Os planos mensal e anual liberam todas as funções e as fotos sem limite.',
         ),
       ]),
-      p(classes: 'plan-note', [.text('Planos e valores atuais do app.')]),
     ]),
+    div(classes: 'plans', [
+      _plan('Free', 'R\$ 0', 'para sempre', 'Comece sem pagar nada.', const [
+        'Funções essenciais',
+        'Até 10 fotos',
+        'Localização em tempo real',
+      ], 'Começar grátis'),
+      _plan(
+        'Mensal',
+        'R\$ 30,00',
+        'por mês',
+        'Para viver o Sião sem limites.',
+        const [
+          'Todas as funções liberadas',
+          'Fotos sem limite',
+          'Cancele quando quiser',
+        ],
+        'Criar conta e assinar',
+        featured: true,
+      ),
+      _plan(
+        'Anual',
+        'R\$ 300,00',
+        'por ano',
+        'A melhor escolha para a família.',
+        const [
+          'Todas as funções liberadas',
+          'Fotos sem limite',
+          'Melhor custo-benefício',
+        ],
+        'Criar conta e assinar',
+      ),
+    ]),
+    p(classes: 'plan-note', [.text('Planos e valores atuais do app.')]),
   ]);
 
   Component _faqSection() => section(classes: 'section', id: 'faq', [
-    div(classes: 'ds-card section-card', [
-      div(classes: 'card-head', [
-        p(classes: 'kicker', [.text('Dúvidas')]),
-        h2([.text('O que costumam perguntar.')]),
-        p(classes: 'section-lede', [
-          .text(
-            'Se a sua dúvida não estiver aqui, entre ou crie o espaço da sua família para conhecer o app.',
-          ),
-        ]),
-      ]),
-      div(classes: 'faq-grid', [
-        _faq(
-          'O que é o Sião?',
-          'É um app para a família guardar memórias, organizar a rotina e conversar em um espaço privado. Fotos, cartas, listas, chat, localização, músicas e jogos ficam no mesmo lugar.',
-        ),
-        _faq(
-          'O Sião é oficial da Igreja?',
-          'Não. O Sião é um projeto independente, sem vínculo ou endosso oficial da Igreja de Jesus Cristo dos Santos dos Últimos Dias.',
-        ),
-        _faq(
-          'É só para famílias SUD?',
-          'O foco é o público SUD, com valores de família, história familiar, convênio e templo. Qualquer família que se identifique com esses valores pode usar.',
-        ),
-        _faq(
-          'Onde ficam as fotos e as memórias?',
-          'Em armazenamento privado. Cada família vê apenas o próprio espaço, e o acesso à mídia usa links temporários. Não existe feed público.',
-        ),
-        _faq(
-          'Preciso instalar algo?',
-          'Não. O Sião funciona no navegador e também tem aplicativo para Android. Os dois usam a mesma conta e o mesmo espaço da família.',
-        ),
-        _faq(
-          'Quanto custa?',
-          'Há um plano Free e planos mensal e anual. Os valores atuais estão na seção de planos e dentro do app.',
+    div(classes: 'section-head', [
+      p(classes: 'kicker', [.text('Dúvidas')]),
+      h2([.text('O que costumam perguntar.')]),
+      p(classes: 'section-lede', [
+        .text(
+          'Se a sua dúvida não estiver aqui, entre ou crie o espaço da sua família para conhecer o app.',
         ),
       ]),
+    ]),
+    div(classes: 'faq-grid', [
+      _faq(
+        'O que é o Sião?',
+        'É um app para a família guardar memórias, organizar a rotina e conversar em um espaço privado. Fotos, cartas, listas, chat, localização, músicas e jogos ficam no mesmo lugar.',
+      ),
+      _faq(
+        'O Sião é oficial da Igreja?',
+        'Não. O Sião é um projeto independente, sem vínculo ou endosso oficial da Igreja de Jesus Cristo dos Santos dos Últimos Dias.',
+      ),
+      _faq(
+        'É só para famílias SUD?',
+        'O foco é o público SUD, com valores de família, história familiar, convênio e templo. Qualquer família que se identifique com esses valores pode usar.',
+      ),
+      _faq(
+        'Onde ficam as fotos e as memórias?',
+        'Em armazenamento privado. Cada família vê apenas o próprio espaço, e o acesso à mídia usa links temporários. Não existe feed público.',
+      ),
+      _faq(
+        'Preciso instalar algo?',
+        'Não. O Sião funciona no navegador e também tem aplicativo para Android. Os dois usam a mesma conta e o mesmo espaço da família.',
+      ),
+      _faq(
+        'Quanto custa?',
+        'Há um plano Free e planos mensal e anual. Os valores atuais estão na seção de planos e dentro do app.',
+      ),
     ]),
   ]);
 

@@ -50,45 +50,35 @@ class ComponentsPage extends StatelessComponent {
             ],
           ),
           _block(
-            'Card de seção',
-            'FamilyCard que agrupa a seção inteira: padding 20 (28 em wide), heading dentro e conteúdo no mesmo card. É a composição de SUD, recursos, planos e FAQ.',
+            'Seção aberta',
+            'Recursos, planos e FAQ têm o heading fora do card, como no app. Cada item é um FamilyCard separado; a moldura abaixo é só da galeria.',
             [
-              div(classes: 'ds-card section-card', [
-                div(classes: 'card-head', [
-                  p(classes: 'kicker', [.text('Público e propósito')]),
-                  h2([
-                    .text('Feito para famílias SUD, com a família no centro.'),
-                  ]),
-                  p(classes: 'section-lede', [
+              div(classes: 'section-head', [
+                p(classes: 'kicker', [.text('O que cabe no Sião')]),
+                h2([.text('Uma casa digital para a vida real da família.')]),
+                p(classes: 'section-lede', [
+                  .text(
+                    'O heading fica direto na seção; os cards de recurso vêm abaixo.',
+                  ),
+                ]),
+              ]),
+              div(classes: 'feature-grid', [
+                article(classes: 'ds-card feature-card', [
+                  span(classes: 'feature-icon', [appIcon('photo', size: 23)]),
+                  h3([.text('Memórias em fotos e vídeos')]),
+                  p([
                     .text(
-                      'O heading fica dentro do card, com a descrição e os valores abaixo.',
+                      'Álbuns privados para os momentos que vocês não querem perder.',
                     ),
                   ]),
                 ]),
-                div(classes: 'value-grid', [
-                  div(classes: 'value', [
-                    span(classes: 'value-icon', [
-                      appIcon('favorite', size: 21),
-                    ]),
-                    div([
-                      h3([.text('Família')]),
-                      p([
-                        .text(
-                          'A rotina, as conversas e os pequenos rituais que fortalecem o lar.',
-                        ),
-                      ]),
-                    ]),
-                  ]),
-                  div(classes: 'value', [
-                    span(classes: 'value-icon', [appIcon('shield', size: 21)]),
-                    div([
-                      h3([.text('Valores que edificam')]),
-                      p([
-                        .text(
-                          'Conteúdo privado, sem feed público, para cultivar o que aproxima a família.',
-                        ),
-                      ]),
-                    ]),
+                article(classes: 'ds-card feature-card', [
+                  span(classes: 'feature-icon', [appIcon('mail', size: 23)]),
+                  h3([.text('Cartas e história da família')]),
+                  p([
+                    .text(
+                      'Notas, cartas e capítulos para guardar a voz de cada geração.',
+                    ),
                   ]),
                 ]),
               ]),

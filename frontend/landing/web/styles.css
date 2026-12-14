@@ -329,35 +329,33 @@ svg {
   padding: 54px 0 0;
 }
 
-.section-card,
 .sud-card {
   padding: 20px;
 }
 
 @media (min-width: 900px) {
-  .section-card,
   .sud-card {
     padding: 28px;
   }
 }
 
-.card-head {
+.section-head {
   margin-bottom: 20px;
 }
 
-.sud-card .card-head {
+.sud-card .section-head {
   margin-bottom: 22px;
 }
 
-.card-head .kicker {
+.section-head .kicker {
   margin-bottom: 10px;
 }
 
-.card-head h2 {
+.section-head h2 {
   max-width: 100%;
 }
 
-.card-head .section-lede {
+.section-head .section-lede {
   margin-top: 10px;
 }
 
@@ -473,7 +471,7 @@ svg {
 
 .plans {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 16px;
   margin-top: 0;
 }
@@ -553,7 +551,7 @@ svg {
 }
 
 .plan-note {
-  margin: 14px 0 0;
+  margin: 12px 0 0;
   color: var(--muted);
   font-size: 13px;
 }
@@ -828,11 +826,23 @@ summary:focus-visible {
   line-height: 1.45;
 }
 
-@media (min-width: 856px) {
-  .value-grid,
+@media (min-width: 816px) {
   .feature-grid,
   .faq-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 856px) {
+  .value-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Plans need 900 of content; the page loses 56, so the viewport is 956. */
+@media (min-width: 956px) {
+  .plans {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -897,21 +907,11 @@ summary:focus-visible {
   .site-footer {
     margin-top: 28px;
   }
-
-  .plans {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 759px) {
   .nav {
     gap: 12px;
-  }
-
-  .value-grid,
-  .feature-grid,
-  .faq-grid {
-    grid-template-columns: 1fr;
   }
 
   .final-sprig {
