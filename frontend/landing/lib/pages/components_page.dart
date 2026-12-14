@@ -206,7 +206,7 @@ class ComponentsPage extends StatelessComponent {
           ),
           _block(
             'FAQ',
-            'Perguntas e respostas do app, sempre visíveis, em cards FamilyCard 18 e grid de 2 colunas a partir de 760.',
+            'Perguntas e respostas do app, sempre visíveis, em cards FamilyCard 18 e grid de 2 colunas quando a área interna passa de 760.',
             [
               div(classes: 'faq-grid', [
                 article(classes: 'ds-card faq-item', [
@@ -230,10 +230,10 @@ class ComponentsPage extends StatelessComponent {
           ),
           _block(
             'Footer',
-            'Footer do app: divisor primary 22%, © 2026 Sião 12 e links Termos e Privacidade 13 w700 primary. O exemplo real está no fim desta página.',
+            'Footer do app: divisor primary 16,5%, © 2026 Sião 12 e links Termos e Privacidade 13 w700 primary. O exemplo real está no fim desta página.',
             [
               div(classes: 'component-row', [
-                span(classes: 'ds-chip', [.text('divisor 1px / 22%')]),
+                span(classes: 'ds-chip', [.text('divisor 1px / 16,5%')]),
                 span(classes: 'ds-chip', [.text('© 2026 Sião / 12')]),
                 span(classes: 'ds-chip', [
                   .text('Termos e Privacidade / 13 / 700'),
