@@ -155,5 +155,6 @@ Future<void> _pumpLanding(WidgetTester tester, Size size) async {
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 850));
 }

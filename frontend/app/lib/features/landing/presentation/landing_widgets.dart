@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -22,7 +20,7 @@ class LandingKicker extends StatelessWidget {
       children: [
         ExcludeSemantics(
           child: Image.asset(
-            'assets/brand/landing/rose-cluster.png',
+            'assets/brand/landing/rose-cluster-v2.png',
             width: 30,
             height: 21,
             fit: BoxFit.contain,
@@ -143,7 +141,7 @@ class LandingRoseDivider extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: ExcludeSemantics(
                 child: Image.asset(
-                  'assets/brand/landing/rose-cluster.png',
+                  'assets/brand/landing/rose-cluster-v2.png',
                   width: width,
                   fit: BoxFit.contain,
                   filterQuality: FilterQuality.medium,
@@ -159,72 +157,6 @@ class LandingRoseDivider extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Real crops of the logo vines, tiled down the whole page.
-///
-/// The images are decorative and never intercept pointers. On smaller screens
-/// the side columns are hidden; the sections keep the same roses in their
-/// dividers and cards.
-class LandingVineBackdrop extends StatelessWidget {
-  const LandingVineBackdrop({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final sideSpace = (width - landingMaxWidth) / 2;
-    final vineWidth = sideSpace >= 240
-        ? 300.0
-        : sideSpace >= 170
-            ? 220.0
-            : 170.0;
-    if (sideSpace < 92) return const SizedBox.shrink();
-    final offset = math.max(sideSpace - vineWidth - 12, -vineWidth * .55);
-    final step = vineWidth * 1.34;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final count = (constraints.maxHeight / step).ceil() + 1;
-        return IgnorePointer(
-          child: ExcludeSemantics(
-            child: Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                for (var i = 0; i < count; i++) ...[
-                  Positioned(
-                    top: i * step - 46,
-                    left: offset,
-                    width: vineWidth,
-                    child: Transform.flip(
-                      flipY: i.isOdd,
-                      child: Image.asset(
-                        'assets/brand/landing/branch-left.png',
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.high,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: i * step - 46 + step * .52,
-                    right: offset,
-                    width: vineWidth,
-                    child: Transform.flip(
-                      flipY: i.isOdd,
-                      child: Image.asset(
-                        'assets/brand/landing/branch-right.png',
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.high,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

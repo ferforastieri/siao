@@ -53,7 +53,7 @@ void main() {
         routerConfig: router,
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text(heroTitle), findsOneWidget);
     expect(find.text(explanationTitle), findsOneWidget);
@@ -101,7 +101,7 @@ void main() {
         routerConfig: router,
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text(heroTitle), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -151,7 +151,7 @@ void main() {
         routerConfig: router,
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('Abrir'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -195,10 +195,10 @@ void main() {
         routerConfig: router,
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     await tester.tap(find.text('Criar família'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('Setup'), findsOneWidget);
   });
@@ -241,11 +241,11 @@ void main() {
         routerConfig: router,
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     await tester.scrollUntilVisible(find.text('Entrar'), 700);
     await tester.tap(find.text('Entrar'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('Acesse com seu email e senha.'), findsOneWidget);
     expect(find.text('Criar uma conta'), findsNothing);
@@ -331,6 +331,11 @@ void main() {
     expect(find.text('Criar nossa família'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+}
+
+Future<void> _pumpFrames(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 850));
 }
 
 Future<void> _pumpFlow(WidgetTester tester) async {

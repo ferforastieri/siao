@@ -145,7 +145,7 @@ class _PhonePreview extends StatelessWidget {
               width: width * .5,
               child: ExcludeSemantics(
                 child: Image.asset(
-                  'assets/brand/landing/rose-cluster.png',
+                  'assets/brand/landing/rose-cluster-v2.png',
                   fit: BoxFit.contain,
                   filterQuality: FilterQuality.high,
                 ),
@@ -157,7 +157,7 @@ class _PhonePreview extends StatelessWidget {
               width: width * .5,
               child: ExcludeSemantics(
                 child: Image.asset(
-                  'assets/brand/landing/branch-right.png',
+                  'assets/brand/landing/branch-right-v2.png',
                   fit: BoxFit.contain,
                   filterQuality: FilterQuality.high,
                 ),

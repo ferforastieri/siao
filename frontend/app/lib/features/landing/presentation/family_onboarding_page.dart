@@ -17,6 +17,7 @@ import '../../../core/widgets/home_scene.dart';
 import '../../../core/widgets/love_background.dart';
 import '../../../data/family_repository.dart';
 import '../../auth/presentation/auth_sheet.dart';
+import 'floral_backdrop.dart';
 import 'landing_widgets.dart';
 
 enum _SetupStep { account, familyName, membersCount, members, home, review }
@@ -376,14 +377,11 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
           child: Stack(
             children: [
               Positioned.fill(
-                child: IgnorePointer(
-                  child: ExcludeSemantics(
-                    child: _SetupDecor(
-                      ambient: _ambient,
-                      stepAnim: _stepAnim,
-                      animations: _animations,
-                    ),
-                  ),
+                child: FloralBackdrop(
+                  ambient: _ambient,
+                  bloom: _stepAnim,
+                  animations: _animations,
+                  variant: FloralBackdropVariant.flow,
                 ),
               ),
               ListView(
@@ -965,7 +963,7 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
         Center(
           child: ExcludeSemantics(
             child: Image.asset(
-              'assets/brand/landing/rose-cluster.png',
+              'assets/brand/landing/rose-cluster-v2.png',
               width: 148,
               fit: BoxFit.contain,
               filterQuality: FilterQuality.high,
@@ -1108,304 +1106,6 @@ class _InlineLink extends StatelessWidget {
   }
 }
 
-class _SetupDecor extends StatelessWidget {
-  const _SetupDecor({
-    required this.ambient,
-    required this.stepAnim,
-    required this.animations,
-  });
-
-  final Animation<double> ambient;
-  final Animation<double> stepAnim;
-  final bool animations;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final wide = width >= 900;
-        final branchWidth = wide ? 360.0 : 236.0;
-        final contentStart = width >= 760 ? (width - 680) / 2 : 20.0;
-        final edge = wide
-            ? math.max(contentStart - branchWidth + 34, -branchWidth * .25)
-            : -branchWidth * .46;
-        return RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: Listenable.merge([ambient, stepAnim]),
-            builder: (context, _) {
-              final t = ambient.value;
-              final wave = math.sin(t * math.pi * 2);
-              final waveB = math.sin((t + .32) * math.pi * 2);
-              final progress = stepAnim.value;
-
-              double reveal(
-                double start,
-                double end, [
-                Curve curve = Curves.easeOutCubic,
-              ]) {
-                if (!animations) return 1;
-                final local = ((progress - start) / (end - start)).clamp(
-                  0.0,
-                  1.0,
-                );
-                return curve.transform(local);
-              }
-
-              final leftReveal = reveal(0, .78);
-              final rightReveal = reveal(.12, .92);
-              final topBloom = reveal(.2, .88, Curves.easeOutBack);
-              final bottomBloom = reveal(.32, 1, Curves.easeOutBack);
-              final sprigReveal = reveal(.42, 1);
-
-              final leftBranch = Transform.rotate(
-                angle:
-                    (wide ? -.04 : .05) + wave * .022 - (1 - leftReveal) * .16,
-                alignment: wide ? Alignment.bottomLeft : Alignment.bottomCenter,
-                child: Transform.translate(
-                  offset: wide
-                      ? Offset(-(1 - leftReveal) * branchWidth * .35, 0)
-                      : Offset(0, (1 - leftReveal) * 70),
-                  child: Transform.scale(
-                    scale: .8 + leftReveal * .2,
-                    alignment:
-                        wide ? Alignment.bottomLeft : Alignment.bottomCenter,
-                    child: Image.asset(
-                      'assets/brand/landing/branch-left.png',
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                    ),
-                  ),
-                ),
-              );
-              final rightBranch = Transform.rotate(
-                angle: (wide ? .04 : -.05) -
-                    waveB * .022 +
-                    (1 - rightReveal) * .16,
-                alignment: wide ? Alignment.topRight : Alignment.bottomCenter,
-                child: Transform.translate(
-                  offset: wide
-                      ? Offset((1 - rightReveal) * branchWidth * .35, 0)
-                      : Offset(0, (1 - rightReveal) * 70),
-                  child: Transform.scale(
-                    scale: .8 + rightReveal * .2,
-                    alignment:
-                        wide ? Alignment.topRight : Alignment.bottomCenter,
-                    child: Image.asset(
-                      'assets/brand/landing/branch-right.png',
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                    ),
-                  ),
-                ),
-              );
-              final topRose = Transform.rotate(
-                angle:
-                    (wide ? .06 : -.04) + waveB * .07 + (1 - topBloom) * -.35,
-                alignment: Alignment.center,
-                child: Transform.scale(
-                  scale: topBloom * (.94 + wave * .05),
-                  child: Image.asset(
-                    'assets/brand/landing/rose-cluster.png',
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.high,
-                  ),
-                ),
-              );
-              final bottomRose = Transform.rotate(
-                angle:
-                    (wide ? -.06 : .04) - wave * .07 + (1 - bottomBloom) * .35,
-                alignment: Alignment.center,
-                child: Transform.scale(
-                  scale: bottomBloom * (.94 + waveB * .05),
-                  child: Image.asset(
-                    'assets/brand/landing/rose-cluster.png',
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.high,
-                  ),
-                ),
-              );
-
-              return Stack(
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _PetalPainter(
-                        t: animations ? t : .3,
-                        color: palette.primary,
-                        deepColor: palette.primaryDark,
-                        scale: (width / 390).clamp(.85, 1.55),
-                      ),
-                    ),
-                  ),
-                  if (wide) ...[
-                    Positioned(
-                      left: edge,
-                      top: 22,
-                      width: branchWidth,
-                      child: leftBranch,
-                    ),
-                    Positioned(
-                      right: edge,
-                      bottom: 14,
-                      width: branchWidth,
-                      child: rightBranch,
-                    ),
-                    Positioned(
-                      right: 26,
-                      top: 18,
-                      width: 200,
-                      child: topRose,
-                    ),
-                    Positioned(
-                      left: 26,
-                      bottom: 16,
-                      width: 215,
-                      child: bottomRose,
-                    ),
-                    Positioned(
-                      left: edge + branchWidth * .6,
-                      top: 270,
-                      width: 92,
-                      child: Transform.rotate(
-                        angle: .18 + wave * .09 + (1 - sprigReveal) * .5,
-                        child: Transform.scale(
-                          scale: sprigReveal * (.9 + waveB * .06),
-                          child: Image.asset(
-                            'assets/brand/landing/rose-cluster.png',
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.high,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: edge + branchWidth * .55,
-                      bottom: 250,
-                      width: 104,
-                      child: Transform.rotate(
-                        angle: -.16 - waveB * .09 - (1 - sprigReveal) * .4,
-                        child: Transform.scale(
-                          scale: sprigReveal * (.9 + wave * .06),
-                          child: Image.asset(
-                            'assets/brand/landing/rose-cluster.png',
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.high,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ] else ...[
-                    Positioned(
-                      left: edge,
-                      bottom: 2,
-                      width: branchWidth,
-                      child: leftBranch,
-                    ),
-                    Positioned(
-                      right: edge,
-                      bottom: 2,
-                      width: branchWidth,
-                      child: rightBranch,
-                    ),
-                    Positioned(
-                      left: -16,
-                      top: 42,
-                      width: 112,
-                      child: topRose,
-                    ),
-                    Positioned(
-                      right: -14,
-                      top: 42,
-                      width: 112,
-                      child: topRose,
-                    ),
-                  ],
-                ],
-              );
-            },
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _PetalPainter extends CustomPainter {
-  const _PetalPainter({
-    required this.t,
-    required this.color,
-    required this.deepColor,
-    required this.scale,
-  });
-
-  final double t;
-  final Color color;
-  final Color deepColor;
-  final double scale;
-
-  static const _petals = <({
-    double x,
-    double start,
-    double phase,
-    double size,
-    double sway,
-    double spin
-  })>[
-    (x: .08, start: .14, phase: .02, size: 8.0, sway: 22, spin: -.5),
-    (x: .19, start: .63, phase: .27, size: 5.5, sway: 16, spin: .35),
-    (x: .31, start: .38, phase: .61, size: 6.5, sway: 18, spin: -.25),
-    (x: .46, start: .85, phase: .14, size: 5.0, sway: 14, spin: .4),
-    (x: .57, start: .22, phase: .49, size: 7.0, sway: 20, spin: -.35),
-    (x: .69, start: .71, phase: .82, size: 5.0, sway: 15, spin: .3),
-    (x: .81, start: .47, phase: .33, size: 8.0, sway: 21, spin: -.45),
-    (x: .92, start: .05, phase: .7, size: 6.0, sway: 17, spin: .25),
-    (x: .13, start: .53, phase: .9, size: 5.0, sway: 16, spin: .5),
-    (x: .74, start: .93, phase: .56, size: 5.5, sway: 18, spin: -.3),
-    (x: .39, start: .29, phase: .18, size: 4.5, sway: 13, spin: .45),
-    (x: .63, start: .58, phase: .44, size: 4.5, sway: 14, spin: -.55),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (var i = 0; i < _petals.length; i++) {
-      final petal = _petals[i];
-      final progress = (t + petal.phase) % 1.0;
-      final y = size.height * 1.09 - progress * size.height * 1.22;
-      if (y < -size.height * .08) continue;
-      final drift =
-          math.sin((progress * 2 + petal.start) * math.pi * 2) * petal.sway;
-      final x = size.width * petal.x + drift;
-      final angle =
-          petal.spin + math.sin((progress + petal.start) * math.pi * 2) * .55;
-      final base = i.isEven ? color : deepColor;
-      final paint = Paint()
-        ..color = base.withValues(alpha: i.isEven ? .24 : .17);
-      final s = petal.size * scale;
-      canvas.save();
-      canvas.translate(x, y);
-      canvas.rotate(angle);
-      final path = Path()
-        ..moveTo(0, -s)
-        ..quadraticBezierTo(s * .95, -s * .25, 0, s)
-        ..quadraticBezierTo(-s * .95, -s * .25, 0, -s)
-        ..close();
-      canvas.drawPath(path, paint);
-      canvas.restore();
-    }
-  }
-
-  @override
-  bool shouldRepaint(_PetalPainter oldDelegate) {
-    return oldDelegate.t != t ||
-        oldDelegate.color != color ||
-        oldDelegate.deepColor != deepColor ||
-        oldDelegate.scale != scale;
-  }
-}
-
 class _SetupHeader extends StatelessWidget {
   const _SetupHeader({
     required this.first,
@@ -1506,7 +1206,7 @@ class _FamilyNamePreview extends StatelessWidget {
         children: [
           ExcludeSemantics(
             child: Image.asset(
-              'assets/brand/landing/rose-cluster.png',
+              'assets/brand/landing/rose-cluster-v2.png',
               width: 62,
               fit: BoxFit.contain,
               filterQuality: FilterQuality.high,

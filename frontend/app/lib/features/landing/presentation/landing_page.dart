@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:family_ui/family_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +11,7 @@ import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/love_background.dart';
 import '../../auth/presentation/auth_sheet.dart';
 import '../landing_content.dart';
+import 'floral_backdrop.dart';
 import 'landing_sections.dart';
 import 'landing_widgets.dart';
 
@@ -26,21 +29,62 @@ class LandingPage extends StatefulWidget {
   State<LandingPage> createState() => _LandingPageState();
 }
 
-class _LandingPageState extends State<LandingPage> {
+class _LandingPageState extends State<LandingPage>
+    with TickerProviderStateMixin {
   final _scroll = ScrollController();
   final _explanationKey = GlobalKey();
   final _faqKey = GlobalKey();
   final _pricingKey = GlobalKey();
+  late final AnimationController _ambient;
+  late final AnimationController _bloom;
+  bool _initialized = false;
+  bool _animations = true;
 
   bool get _loggedIn => widget.auth.user != null;
 
   @override
+  void initState() {
+    super.initState();
+    _ambient = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 18),
+    );
+    _bloom = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+      value: 0,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    _animations = !(MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    if (_animations) {
+      _ambient.repeat();
+      _bloom.forward(from: 0);
+    } else {
+      _ambient.value = .35;
+      _bloom.value = 1;
+    }
+  }
+
+  @override
   void dispose() {
+    _ambient.dispose();
+    _bloom.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
+  void _replayBloom() {
+    if (_animations) _bloom.forward(from: 0);
+  }
+
   void _scrollTop() {
+    _replayBloom();
     _scroll.animateTo(
       0,
       duration: const Duration(milliseconds: 520),
@@ -51,6 +95,7 @@ class _LandingPageState extends State<LandingPage> {
   void _scrollTo(GlobalKey key) {
     final target = key.currentContext;
     if (target == null) return;
+    _replayBloom();
     Scrollable.ensureVisible(
       target,
       duration: const Duration(milliseconds: 520),
@@ -127,64 +172,71 @@ class _LandingPageState extends State<LandingPage> {
     return Scaffold(
       backgroundColor: palette.bgStart,
       body: LoveBackground(
-        child: SingleChildScrollView(
-          controller: _scroll,
-          child: ClipRect(
-            child: Stack(
-              children: [
-                const Positioned.fill(child: LandingVineBackdrop()),
-                Column(
-                  children: [
-                    LandingPageWidth(
-                      child: _LandingHeader(
-                        loggedIn: _loggedIn,
-                        onCreate: () => _startCreate(),
-                        onTop: _scrollTop,
-                        onExplanation: () => _scrollTo(_explanationKey),
-                        onFaq: () => _scrollTo(_faqKey),
-                        onPricing: () => _scrollTo(_pricingKey),
-                      ),
-                    ),
-                    SizedBox(height: wide ? 36 : 24),
-                    LandingHero(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: FloralBackdrop(
+                ambient: _ambient,
+                bloom: _bloom,
+                animations: _animations,
+                variant: FloralBackdropVariant.landing,
+              ),
+            ),
+            SingleChildScrollView(
+              controller: _scroll,
+              child: Column(
+                children: [
+                  LandingPageWidth(
+                    child: _LandingHeader(
                       loggedIn: _loggedIn,
                       onCreate: () => _startCreate(),
-                      onOpen: _openApp,
+                      onTop: _scrollTop,
+                      onExplanation: () => _scrollTo(_explanationKey),
+                      onFaq: () => _scrollTo(_faqKey),
+                      onPricing: () => _scrollTo(_pricingKey),
+                      bloom: _bloom,
+                      animations: _animations,
                     ),
-                    SizedBox(height: sectionGap),
-                    const LandingRoseDivider(),
-                    SizedBox(height: sectionGap),
-                    Container(
-                      key: _explanationKey,
-                      child: const LandingExplanation(),
-                    ),
-                    SizedBox(height: sectionGap),
-                    const LandingRoseDivider(),
-                    SizedBox(height: sectionGap),
-                    Container(
-                      key: _faqKey,
-                      child: const LandingFaqSection(),
-                    ),
-                    SizedBox(height: sectionGap),
-                    const LandingRoseDivider(),
-                    SizedBox(height: sectionGap),
-                    Container(
-                      key: _pricingKey,
-                      child: const LandingPricing(),
-                    ),
-                    SizedBox(height: wide ? 46 : 34),
-                    _LandingFooter(
-                      loggedIn: _loggedIn,
-                      onLogin: _openLogin,
-                      onOpen: _openApp,
-                      onTerms: () => context.push('/termos'),
-                      onPrivacy: () => context.push('/privacidade'),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                  SizedBox(height: wide ? 36 : 24),
+                  LandingHero(
+                    loggedIn: _loggedIn,
+                    onCreate: () => _startCreate(),
+                    onOpen: _openApp,
+                  ),
+                  SizedBox(height: sectionGap),
+                  const LandingRoseDivider(),
+                  SizedBox(height: sectionGap),
+                  Container(
+                    key: _explanationKey,
+                    child: const LandingExplanation(),
+                  ),
+                  SizedBox(height: sectionGap),
+                  const LandingRoseDivider(),
+                  SizedBox(height: sectionGap),
+                  Container(
+                    key: _faqKey,
+                    child: const LandingFaqSection(),
+                  ),
+                  SizedBox(height: sectionGap),
+                  const LandingRoseDivider(),
+                  SizedBox(height: sectionGap),
+                  Container(
+                    key: _pricingKey,
+                    child: const LandingPricing(),
+                  ),
+                  SizedBox(height: wide ? 46 : 34),
+                  _LandingFooter(
+                    loggedIn: _loggedIn,
+                    onLogin: _openLogin,
+                    onOpen: _openApp,
+                    onTerms: () => context.push('/termos'),
+                    onPrivacy: () => context.push('/privacidade'),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -199,6 +251,8 @@ class _LandingHeader extends StatelessWidget {
     required this.onExplanation,
     required this.onFaq,
     required this.onPricing,
+    required this.bloom,
+    required this.animations,
   });
 
   final bool loggedIn;
@@ -207,6 +261,8 @@ class _LandingHeader extends StatelessWidget {
   final VoidCallback onExplanation;
   final VoidCallback onFaq;
   final VoidCallback onPricing;
+  final Animation<double> bloom;
+  final bool animations;
 
   @override
   Widget build(BuildContext context) {
@@ -222,35 +278,43 @@ class _LandingHeader extends StatelessWidget {
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 820;
           final logoSize = wide ? 68.0 : 58.0;
-          final logo = Semantics(
-            button: true,
-            label: 'Sião — voltar ao topo',
-            child: InkWell(
-              onTap: onTop,
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: logoSize,
-                height: logoSize,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: palette.card,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: palette.primary.withValues(alpha: .22),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: palette.primary.withValues(alpha: .12),
-                      blurRadius: 14,
-                      offset: const Offset(0, 6),
+          final logo = AnimatedBuilder(
+            animation: bloom,
+            builder: (context, child) {
+              final pulse =
+                  animations ? math.sin(bloom.value * math.pi) * .045 : 0.0;
+              return Transform.scale(scale: 1 + pulse, child: child);
+            },
+            child: Semantics(
+              button: true,
+              label: 'Sião — voltar ao topo',
+              child: InkWell(
+                onTap: onTop,
+                customBorder: const CircleBorder(),
+                child: Container(
+                  width: logoSize,
+                  height: logoSize,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: palette.card,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: palette.primary.withValues(alpha: .22),
                     ),
-                  ],
-                ),
-                child: ClipOval(
-                  child: Image.asset(
-                    'assets/brand/family-logo.png',
-                    fit: BoxFit.cover,
-                    filterQuality: FilterQuality.high,
+                    boxShadow: [
+                      BoxShadow(
+                        color: palette.primary.withValues(alpha: .12),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: ClipOval(
+                    child: Image.asset(
+                      'assets/brand/family-logo.png',
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.high,
+                    ),
                   ),
                 ),
               ),
