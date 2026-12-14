@@ -35,6 +35,11 @@ fi
 cp "$LANDING/build/jaspr/sitemap.xml" "$SITE/sitemap.xml"
 cp "$LANDING/build/jaspr/robots.txt" "$SITE/robots.txt"
 
+# Static secondary routes from the landing (the internal component gallery).
+if [ -d "$LANDING/build/jaspr/componentes" ]; then
+  cp -R "$LANDING/build/jaspr/componentes" "$SITE/componentes"
+fi
+
 # Unregisters the Flutter web service worker that used to control the root
 # before the app moved to /app/. Browsers with the old app cached pick this
 # file up on their next update check, clear the caches and reload.

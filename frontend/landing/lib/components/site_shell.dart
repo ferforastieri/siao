@@ -2,9 +2,7 @@ import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
 import '../site_config.dart';
-
-const _androidDownloadUrl =
-    'https://github.com/ferforastieri/siao/releases/latest/download/app-release.apk';
+import 'app_icons.dart';
 
 class SiteShell extends StatelessComponent {
   const SiteShell({required this.child, this.showHeader = true, super.key});
@@ -48,12 +46,20 @@ class SiteShell extends StatelessComponent {
             a(href: '/', classes: 'brand', [
               img(
                 src: '/assets/family-logo.png',
-                width: 54,
-                height: 54,
+                width: 44,
+                height: 44,
                 alt: '',
                 classes: 'brand-mark',
               ),
-              span([.text('Sião')]),
+              span(classes: 'brand-title', [.text('Sião')]),
+              span(
+                classes: 'brand-divider',
+                attributes: const {'aria-hidden': 'true'},
+                [],
+              ),
+              span(classes: 'brand-tagline', [
+                .text('Memórias e rotina em um espaço privado'),
+              ]),
             ]),
             div(classes: 'nav-links', [
               a(href: '/#para-familias-sud', [.text('Para famílias SUD')]),
@@ -62,8 +68,9 @@ class SiteShell extends StatelessComponent {
               a(href: '/#faq', [.text('Dúvidas')]),
             ]),
             div(classes: 'nav-actions', [
-              a(href: appHome, classes: 'ds-button ds-button-primary', [
-                .text('Abrir o Sião'),
+              a(href: appHome, classes: 'ds-button ds-button-secondary', [
+                appIcon('login'),
+                .text('Entrar'),
               ]),
             ]),
           ],
@@ -71,50 +78,17 @@ class SiteShell extends StatelessComponent {
       ]),
     main_(id: 'conteudo', [child]),
     footer(classes: 'site-footer', [
-      div(classes: 'footer-grid', [
-        div(classes: 'footer-brand', [
-          img(src: '/assets/family-logo.png', width: 74, height: 74, alt: ''),
-          h2([.text('Sião')]),
-          p([
-            .text(
-              'Um espaço privado para a família guardar memórias, história e fé.',
-            ),
-          ]),
-        ]),
-        _footerColumn('Comece', [
-          ('Criar nosso espaço', appHome),
-          ('Abrir aplicativo', appHome),
-          ('Baixar para Android', _androidDownloadUrl),
-        ]),
-        _footerColumn('O Sião', [
-          ('Para famílias SUD', '/#para-familias-sud'),
-          ('Recursos', '/#recursos'),
-          ('Planos', '/#planos'),
-          ('Dúvidas', '/#faq'),
-        ]),
-        _footerColumn('Confiança', [
-          ('Política de privacidade', '/app/#/privacidade'),
-          ('Termos de uso', '/app/#/termos'),
-        ]),
-      ]),
-      div(classes: 'footer-bottom', [
-        p(classes: 'copyright', [.text('© 2026 Sião. Projeto independente.')]),
-        p(classes: 'footer-disclaimer', [
-          .text(
-            'Sem vínculo ou endosso oficial da Igreja de Jesus Cristo dos Santos dos Últimos Dias.',
-          ),
-        ]),
+      div(classes: 'footer-inner', [
+        p(classes: 'copyright', [.text('© 2026 Sião')]),
+        nav(
+          classes: 'footer-links',
+          attributes: const {'aria-label': 'Legal'},
+          [
+            a(href: '$appHome#/termos', [.text('Termos')]),
+            a(href: '$appHome#/privacidade', [.text('Privacidade')]),
+          ],
+        ),
       ]),
     ]),
-  ]);
-
-  Component _footerColumn(String title, List<(String, String)> links) => div([
-    h3([.text(title)]),
-    nav(
-      attributes: {'aria-label': title},
-      [
-        for (final item in links) a(href: item.$2, [.text(item.$1)]),
-      ],
-    ),
   ]);
 }

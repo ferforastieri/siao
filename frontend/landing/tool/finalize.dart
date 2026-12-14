@@ -27,11 +27,27 @@ Future<void> main(List<String> arguments) async {
   await File('${output.path}/robots.txt').writeAsString('''User-agent: *
 Allow: /
 Disallow: /cadastro
+Disallow: /componentes
 Disallow: /demo
 Disallow: /app
 Disallow: /seo
 Sitemap: ${site.resolve('/sitemap.xml')}
 ''');
+
+  // /componentes is an internal, noindex gallery. Keep it out of the sitemap
+  // even though Jaspr generates an entry for every static route.
+  final sitemapFile = File('${output.path}/sitemap.xml');
+  if (sitemapFile.existsSync()) {
+    final sitemap = await sitemapFile.readAsString();
+    final cleaned = sitemap.replaceAll(
+      RegExp(
+        r'\s*<url>(?:(?!</url>).)*?/componentes/?(?:(?!</url>).)*?</url>',
+        dotAll: true,
+      ),
+      '',
+    );
+    await sitemapFile.writeAsString(cleaned);
+  }
 
   await File('${output.path}/_headers').writeAsString('''/*
   X-Content-Type-Options: nosniff

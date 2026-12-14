@@ -1,24 +1,25 @@
-/* Sião design system — compartilhado por landing, app e painel. */
+/* Sião design system — tokens alinhados ao AppTheme/family_ui do app. */
 :root {
   --ds-wine: #9f4d4d;
-  --ds-wine-dark: #763538;
+  --ds-wine-dark: #864141;
   --ds-paper: #fefbf3;
   --ds-paper-deep: #fbebdc;
   --ds-ink: #542a30;
-  --ds-line: #d8aca0;
+  --ds-muted: #7b3c3f;
+  --ds-line: rgb(159 77 77 / 22%);
+  --ds-line-strong: rgb(159 77 77 / 55%);
   --ds-white: #fffdf8;
   --ds-radius-control: 14px;
   --ds-radius-card: 18px;
   --ds-control-height: 48px;
   --ds-font-body: "Nunito Sans", "Segoe UI", system-ui, sans-serif;
-  --ds-font-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
-  --ds-shadow: 0 22px 60px rgb(84 42 48 / 12%);
+  --ds-shadow: 0 8px 18px rgb(159 77 77 / 7%);
   --ds-skeleton-base: #efe0da;
   --ds-skeleton-highlight: #fbf0eb;
 }
 
 .ds-card {
-  padding: 1.5rem;
+  padding: 20px;
   border: 1px solid var(--ds-line);
   border-radius: var(--ds-radius-card);
   background: var(--ds-white);
@@ -29,14 +30,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: .5rem;
+  gap: 8px;
   min-height: var(--ds-control-height);
-  padding: .75rem 1.3rem;
-  border: 1px solid var(--ds-wine);
+  padding: 0 18px;
+  border: 1px solid transparent;
   border-radius: var(--ds-radius-control);
-  color: var(--ds-wine-dark);
+  color: var(--ds-wine);
   background: transparent;
   font: inherit;
+  font-size: 14px;
   font-weight: 800;
   line-height: 1.1;
   text-align: center;
@@ -44,42 +46,92 @@
   cursor: pointer;
   transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
 }
-.ds-button-primary { background: var(--ds-wine); color: white; }
-.ds-button-primary:hover { background: var(--ds-wine-dark); border-color: var(--ds-wine-dark); }
-.ds-button-ghost { border-color: var(--ds-line); color: var(--ds-ink); }
-.ds-button-ghost:hover { border-color: var(--ds-wine); background: var(--ds-white); }
-.ds-button:disabled { cursor: wait; opacity: .72; }
+.ds-button-primary {
+  border-color: transparent;
+  background: var(--ds-wine);
+  color: white;
+}
+.ds-button-primary:hover {
+  background: var(--ds-wine-dark);
+  border-color: transparent;
+}
+.ds-button-secondary,
+.ds-button-ghost {
+  border-color: var(--ds-wine);
+  background: transparent;
+  color: var(--ds-wine);
+}
+.ds-button-secondary:hover,
+.ds-button-ghost:hover {
+  background: rgb(159 77 77 / 6%);
+  border-color: var(--ds-wine-dark);
+  color: var(--ds-wine-dark);
+}
+.ds-button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
 .ds-button:focus-visible {
   outline: 3px solid var(--ds-wine);
   outline-offset: 4px;
 }
 
-.ds-field { display: grid; gap: .4rem; font-weight: 800; }
-.ds-input, .ds-select, .ds-textarea, .ds-date {
+.ds-field {
+  display: grid;
+  gap: 6px;
+  color: var(--ds-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ds-input,
+.ds-select,
+.ds-textarea,
+.ds-date {
   width: 100%;
   min-height: var(--ds-control-height);
-  padding: .7rem .85rem;
+  padding: 12px 14px;
   border: 1px solid var(--ds-line);
   border-radius: var(--ds-radius-control);
-  background: var(--ds-paper);
+  background: rgb(255 253 248 / 78%);
   color: var(--ds-ink);
   font: inherit;
+  font-size: 15px;
 }
-.ds-input:focus, .ds-select:focus, .ds-textarea:focus, .ds-date:focus {
-  outline: 2px solid var(--ds-wine);
-  outline-offset: 2px;
+.ds-textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+.ds-input::placeholder,
+.ds-textarea::placeholder {
+  color: var(--ds-muted);
+  opacity: .75;
+}
+.ds-input:focus,
+.ds-select:focus,
+.ds-textarea:focus,
+.ds-date:focus {
+  border-color: var(--ds-wine);
+  box-shadow: 0 0 0 1.4px var(--ds-wine);
+  outline: none;
 }
 
 .ds-chip {
   display: inline-flex;
   align-items: center;
-  gap: .45rem;
-  padding: .5rem .8rem;
+  gap: 7px;
+  padding: 8px 12px;
   border: 1px solid var(--ds-line);
   border-radius: 999px;
-  background: var(--ds-white);
-  font-size: .85rem;
+  background: rgb(255 253 248 / 78%);
+  color: var(--ds-ink);
+  font-size: 12px;
   font-weight: 800;
+  line-height: 1.2;
+}
+.ds-chip.is-selected {
+  border-color: var(--ds-wine);
+  background: rgb(159 77 77 / 12%);
+  color: var(--ds-wine);
 }
 
 .ds-skeleton {
