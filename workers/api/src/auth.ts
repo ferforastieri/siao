@@ -156,6 +156,12 @@ export function rotateCsrf(c: Parameters<typeof setCookie>[0], env: Env): string
   return token;
 }
 
+export function ensureCsrf(c: Parameters<typeof setCookie>[0], env: Env): string {
+  const existing = getCookie(c, CSRF_COOKIE);
+  if (existing && existing.length >= 32) return existing;
+  return rotateCsrf(c, env);
+}
+
 export function setSessionCookies(
   c: Parameters<typeof setCookie>[0],
   env: Env,
@@ -176,7 +182,7 @@ export function setSessionCookies(
     path: '/',
     maxAge: 90 * 24 * 60 * 60,
   });
-  return rotateCsrf(c, env);
+  return ensureCsrf(c, env);
 }
 
 export function clearSessionCookies(

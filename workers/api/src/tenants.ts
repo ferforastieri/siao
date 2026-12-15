@@ -557,17 +557,16 @@ export async function createSession(
   );
 }
 
-export async function consumeSession(
+export async function findActiveSession(
   env: Env,
   tokenHash: string,
 ): Promise<{ user_id: string; tenant_id: string | null } | null> {
   return queryOne<{ user_id: string; tenant_id: string | null }>(
     env.DB,
-    `UPDATE auth_sessions
-        SET revoked_at = ?
-      WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?
-      RETURNING user_id, tenant_id`,
-    [now(), tokenHash, now()],
+    `SELECT user_id, tenant_id
+       FROM auth_sessions
+      WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?`,
+    [tokenHash, now()],
   );
 }
 
@@ -600,6 +599,7 @@ export async function tokenResponse(
   },
   tenantId?: string,
   userAgent?: string,
+  existingRefreshToken?: string,
 ): Promise<SessionResult> {
   const memberships = await listMembershipsForUser(env, user.id);
   const selectedTenantId =
@@ -608,14 +608,27 @@ export async function tokenResponse(
     ? await loadPrincipal(env, user.id, selectedTenantId)
     : null;
   const accessToken = await signAccessToken(env, user.id, selectedTenantId);
-  const refreshToken = randomToken(48);
-  await createSession(env, {
-    userId: user.id,
-    tokenHash: await hashToken(refreshToken),
-    tenantId: selectedTenantId,
-    userAgent,
-    expiresAt: Date.now() + 90 * 24 * 60 * 60 * 1000,
-  });
+  const refreshToken = existingRefreshToken ?? randomToken(48);
+  const expiresAt = Date.now() + 90 * 24 * 60 * 60 * 1000;
+  if (existingRefreshToken) {
+    // Reaproveita a mesma sessão em vez de rotacionar o refresh token. Assim
+    // fechar o app durante a renovação ou abrir duas abas não revoga a sessão.
+    await execute(
+      env.DB,
+      `UPDATE auth_sessions
+          SET expires_at = ?, tenant_id = COALESCE(tenant_id, ?)
+        WHERE token_hash = ? AND revoked_at IS NULL`,
+      [expiresAt, selectedTenantId ?? null, await hashToken(existingRefreshToken)],
+    );
+  } else {
+    await createSession(env, {
+      userId: user.id,
+      tokenHash: await hashToken(refreshToken),
+      tenantId: selectedTenantId,
+      userAgent,
+      expiresAt,
+    });
+  }
   return {
     accessToken,
     refreshToken,

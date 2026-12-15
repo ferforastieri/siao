@@ -34,6 +34,8 @@ class AuthController extends ChangeNotifier {
   bool offline = false;
   String? csrfToken;
   Completer<bool>? _refreshCompleter;
+  bool _refreshRejected = false;
+  Object? _refreshFailure;
 
   String? takeMessage() => socket.takeLastMessage();
 
@@ -72,7 +74,6 @@ class AuthController extends ChangeNotifier {
         delays: _bootRetryDelays,
         shouldRetry: _isRetryableNetworkError,
       );
-      await _reconnectSocket();
       await retryWithBackoff(
         () => _loadCurrentUser(retry: true),
         delays: _bootRetryDelays,
@@ -177,12 +178,16 @@ class AuthController extends ChangeNotifier {
       await refreshAuthenticatedMediaHeaders();
       await _reconnectSocket(force: true);
     } on DioException catch (error) {
-      if (retry &&
-          error.response?.statusCode == 401 &&
-          await _refreshSession()) {
-        return _loadCurrentUser(retry: false);
+      final status = error.response?.statusCode;
+      if (retry && status == 401) {
+        if (await _refreshSession()) {
+          return _loadCurrentUser(retry: false);
+        }
+        if (_refreshRejected) return;
+        final refreshFailure = _refreshFailure;
+        if (refreshFailure != null) throw refreshFailure;
       }
-      if (error.response?.statusCode == 401) {
+      if (status == 401) {
         await _clearCachedSession();
         return;
       }
@@ -201,14 +206,30 @@ class AuthController extends ChangeNotifier {
     if (active != null) return active.future;
     final completer = Completer<bool>();
     _refreshCompleter = completer;
+    _refreshRejected = false;
+    _refreshFailure = null;
     try {
       if (csrfToken == null) await _loadCsrf();
-      final response = await _post('/auth/refresh', const {}, retry: false);
+      Map<String, dynamic> response;
+      try {
+        response = await _post('/auth/refresh', const {}, retry: false);
+      } on DioException catch (error) {
+        if (error.response?.statusCode == 403) {
+          // CSRF pode ter sido renovado em outra aba/instância do app.
+          await _loadCsrf();
+          response = await _post('/auth/refresh', const {}, retry: false);
+        } else {
+          rethrow;
+        }
+      }
       await _acceptSession(response);
       completer.complete(true);
       return true;
     } catch (error) {
-      if (_isSessionRejected(error)) {
+      _refreshFailure = error;
+      final status = error is DioException ? error.response?.statusCode : null;
+      if (_isSessionRejected(error) || status == 400) {
+        _refreshRejected = true;
         await _clearCachedSession();
       }
       completer.complete(false);
@@ -278,7 +299,7 @@ class AuthController extends ChangeNotifier {
   bool _isSessionRejected(Object error) {
     if (error is! DioException) return false;
     final status = error.response?.statusCode;
-    return status == 401 || status == 403;
+    return status == 401;
   }
 
   bool _isRetryableNetworkError(Object error) {

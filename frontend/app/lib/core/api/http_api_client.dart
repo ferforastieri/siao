@@ -68,7 +68,7 @@ class HttpApiClient {
     } on DioException catch (error) {
       final status = error.response?.statusCode;
       if (retryAuth &&
-          (status == 401 || status == 403) &&
+          status == 401 &&
           session.onAuthError != null &&
           await session.onAuthError!()) {
         return _request<T>(

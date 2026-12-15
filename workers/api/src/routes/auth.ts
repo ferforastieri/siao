@@ -5,8 +5,8 @@ import { getCookie } from 'hono/cookie';
 import {
   authMiddleware,
   demoRestricted,
+  ensureCsrf,
   REFRESH_COOKIE,
-  rotateCsrf,
   setSessionCookies,
   clearSessionCookies,
 } from '../auth';
@@ -92,7 +92,7 @@ authRoutes.post('/login', async (c) => {
 
 authRoutes.get('/csrf', (c) => {
   c.header('Cache-Control', 'no-store');
-  return envelope(c, { csrfToken: rotateCsrf(c, c.env) });
+  return envelope(c, { csrfToken: ensureCsrf(c, c.env) });
 });
 
 authRoutes.post('/refresh', async (c) => {

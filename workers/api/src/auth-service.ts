@@ -11,7 +11,7 @@ import { hashPassword, verifyPassword } from './password';
 import { normalizeEmail } from './email';
 import {
   acceptInvitation,
-  consumeSession,
+  findActiveSession,
   createFamily,
   findTenantById,
   listMembershipsForUser,
@@ -210,11 +210,17 @@ export async function login(
 
 export async function refresh(env: Env, token: string, userAgent?: string) {
   if (!token) throw badRequest('Refresh token é obrigatório');
-  const session = await consumeSession(env, await hashToken(token));
+  const session = await findActiveSession(env, await hashToken(token));
   if (!session) throw unauthorized('Sessão expirada. Entre novamente.');
   const user = await findUserById(env, session.user_id);
   if (!user) throw unauthorized('Sessão expirada. Entre novamente.');
-  return tokenResponse(env, user, session.tenant_id ?? undefined, userAgent);
+  return tokenResponse(
+    env,
+    user,
+    session.tenant_id ?? undefined,
+    userAgent,
+    token,
+  );
 }
 
 export async function logout(env: Env, refreshToken: string): Promise<void> {
