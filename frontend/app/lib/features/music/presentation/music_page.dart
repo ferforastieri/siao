@@ -732,7 +732,7 @@ class _MusicPageState extends State<MusicPage> {
         ],
         FamilyTextField(
           controller: _librarySearch,
-          hint: 'Buscar playlists e hinos',
+          hint: 'Buscar playlists e coleções',
           prefixIcon: const Icon(Icons.search_rounded),
           suffixIcon: _libraryQuery.isEmpty
               ? null
@@ -767,7 +767,7 @@ class _MusicPageState extends State<MusicPage> {
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  'Nenhuma playlist ou hino encontrado.',
+                  'Nenhuma playlist ou coleção encontrada.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),

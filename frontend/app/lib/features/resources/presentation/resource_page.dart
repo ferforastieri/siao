@@ -609,17 +609,19 @@ class _ResourcePageState extends State<ResourcePage> {
                   loading: _filesLoadingMore || _filesLoading,
                   onLoadMore: _loadMoreFiles,
                 ),
-              const SizedBox(height: 14),
-              Text(
-                'Materiais oficiais publicados pela Igreja em '
-                'churchofjesuschrist.org são exibidos dentro do app, '
-                'e o Sião não é afiliado à Igreja.',
-                style: TextStyle(
-                  color: palette.muted,
-                  fontSize: 11.5,
-                  height: 1.4,
+              if (!_hideChurchContent) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'Materiais oficiais publicados pela Igreja em '
+                  'churchofjesuschrist.org são exibidos dentro do app, '
+                  'e o Sião não é afiliado à Igreja.',
+                  style: TextStyle(
+                    color: palette.muted,
+                    fontSize: 11.5,
+                    height: 1.4,
+                  ),
                 ),
-              ),
+              ],
             ],
           ],
         ),
