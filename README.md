@@ -165,6 +165,16 @@ Flutter, `sitemap.xml`, `robots.txt` e os headers de segurança.
 - **Aplicativo Android** é gerado pelo GitHub Actions e publicado na página de
   releases. O título da release recebe a versão do `pubspec.yaml`, que o app usa
   para avisar quando há uma versão mais nova.
+- **Migrações do D1:** o deploy do Worker não aplica migrações automaticamente.
+  Ao adicionar um arquivo em `workers/api/migrations`, aplique-o no banco de
+  produção antes do push para `main` (as migrações são aditivas e compatíveis
+  com o código anterior):
+
+```bash
+cd frontend/app
+npx wrangler d1 migrations apply siao --remote
+# ou: cd workers/api && npm run db:migrate
+```
 - Configurações e credenciais ficam nos painéis da Cloudflare e do GitHub; nada
   sensível é versionado.
 

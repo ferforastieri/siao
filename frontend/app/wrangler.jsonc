@@ -28,7 +28,8 @@
     {
       "binding": "DB",
       "database_name": "siao",
-      "database_id": "243f4825-85f2-4102-9222-4a8277f87fc8"
+      "database_id": "243f4825-85f2-4102-9222-4a8277f87fc8",
+      "migrations_dir": "../../workers/api/migrations"
     }
   ],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "siao-media" }],

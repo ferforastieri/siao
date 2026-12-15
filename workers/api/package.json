@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "db:migrate": "wrangler d1 migrations apply siao --remote",
-    "db:migrate:local": "wrangler d1 migrations apply siao --local"
+    "db:migrate": "wrangler d1 migrations apply siao --remote --config ../../frontend/app/wrangler.jsonc",
+    "db:migrate:local": "wrangler d1 migrations apply siao --local --config ../../frontend/app/wrangler.jsonc"
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "^2.0.0",
