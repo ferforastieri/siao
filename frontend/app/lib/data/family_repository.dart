@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/api/http_api_client.dart';
 import '../core/church/church_models.dart';
+import '../core/church/scripture_models.dart';
 import '../core/socket/socket_client.dart';
 import 'models.dart';
 
@@ -763,6 +764,29 @@ class FamilyRepository {
       query: {'collection': collection},
     );
     return HymnDetail.fromJson(Map<String, dynamic>.from(data));
+  }
+
+  Future<ScriptureCatalog> getScriptureCatalog() async {
+    final data = await api.get<Map<String, dynamic>>(
+      '/church/scriptures/catalog',
+    );
+    return ScriptureCatalog.fromJson(Map<String, dynamic>.from(data));
+  }
+
+  Future<ScriptureChapter> getScriptureChapter({
+    required String volume,
+    required String book,
+    required int chapter,
+  }) async {
+    final data = await api.get<Map<String, dynamic>>(
+      '/church/scriptures/chapter',
+      query: {
+        'volume': volume.trim(),
+        'book': book.trim(),
+        'chapter': chapter,
+      },
+    );
+    return ScriptureChapter.fromJson(Map<String, dynamic>.from(data));
   }
 
   Future<ChurchFilesCatalog> listChurchFiles({

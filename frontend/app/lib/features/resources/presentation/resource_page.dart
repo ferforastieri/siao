@@ -22,6 +22,7 @@ import '../../../core/widgets/skeleton.dart';
 import '../../../data/family_repository.dart';
 import '../../../data/models.dart';
 import 'church_file_viewer_page.dart';
+import '../../scriptures/presentation/scripture_reader_page.dart';
 
 class ResourcePage extends StatefulWidget {
   const ResourcePage({
@@ -175,10 +176,22 @@ class _ResourcePageState extends State<ResourcePage> {
   }
 
   Future<void> _openChurchFile(ChurchFileItem file) async {
+    final reader = file.reader?.trim() ?? '';
+    final Widget page;
+    if (reader == 'scripture:library') {
+      page = ScriptureLibraryPage(repository: widget.repository);
+    } else if (reader.startsWith('scripture:')) {
+      final volumeId = reader.substring('scripture:'.length).trim();
+      page = ScriptureReaderPage(
+        repository: widget.repository,
+        volumeId: volumeId,
+        initialTitle: file.title,
+      );
+    } else {
+      page = ChurchFileViewerPage.forFile(file);
+    }
     await Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ChurchFileViewerPage.forFile(file),
-      ),
+      MaterialPageRoute<void>(builder: (_) => page),
     );
   }
 

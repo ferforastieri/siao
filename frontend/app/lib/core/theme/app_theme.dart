@@ -65,6 +65,7 @@ ThemeData buildAppTheme({
       style: FilledButton.styleFrom(
         backgroundColor: palette.primary,
         foregroundColor: Colors.white,
+        minimumSize: const Size(0, familyFieldHeight),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
@@ -83,10 +84,11 @@ ThemeData buildAppTheme({
       style: OutlinedButton.styleFrom(
         foregroundColor: palette.primary,
         side: BorderSide(color: palette.primary.withValues(alpha: .55)),
+        minimumSize: const Size(0, familyFieldHeight),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       ),
     ),
     dropdownMenuTheme: DropdownMenuThemeData(

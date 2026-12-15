@@ -65,7 +65,7 @@ ThemeData familyTheme({
       style: FilledButton.styleFrom(
         backgroundColor: primary,
         foregroundColor: Colors.white,
-        minimumSize: const Size(0, 48),
+        minimumSize: const Size(0, familyFieldHeight),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
@@ -79,7 +79,7 @@ ThemeData familyTheme({
       style: OutlinedButton.styleFrom(
         foregroundColor: primary,
         side: BorderSide(color: primary.withValues(alpha: .55)),
-        minimumSize: const Size(0, 48),
+        minimumSize: const Size(0, familyFieldHeight),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),

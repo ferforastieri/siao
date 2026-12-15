@@ -3,12 +3,12 @@ import 'family_icons.dart';
 import 'package:flutter/services.dart';
 
 /// Altura padrão de campos de texto, selects e seletores de data.
-const double familyFieldHeight = 48;
+const double familyFieldHeight = 46;
 
 /// Espaçamento interno padrão dos campos para manter todos com a mesma altura.
 const EdgeInsets familyFieldContentPadding = EdgeInsets.symmetric(
   horizontal: 14,
-  vertical: 12,
+  vertical: 11,
 );
 
 class FamilySelectOption<T> {

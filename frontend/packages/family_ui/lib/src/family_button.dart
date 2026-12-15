@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'family_fields.dart';
 import 'family_skeleton.dart';
 
 enum FamilyButtonVariant { primary, secondary, ghost, danger }
@@ -13,7 +14,7 @@ class FamilyButton extends StatelessWidget {
     this.loading = false,
     this.variant = FamilyButtonVariant.primary,
     this.expand = false,
-    this.height = 48,
+    this.height = familyFieldHeight,
   });
 
   final String label;

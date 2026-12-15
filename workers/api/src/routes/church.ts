@@ -3,6 +3,11 @@ import type { AppEnv } from '../env';
 import { authMiddleware } from '../auth';
 import { badRequest, envelope, queryInt, unavailable } from '../http';
 import { queryAll } from '../db';
+import {
+  isScriptureVolume,
+  loadScriptureCatalog,
+  loadScriptureChapter,
+} from '../scriptures';
 
 const MUSIC_API = 'https://www.churchofjesuschrist.org/media/music/api';
 const MUSIC_WEB = 'https://www.churchofjesuschrist.org/media/music/songs';
@@ -726,9 +731,10 @@ churchRoutes.get('/files', async (c) => {
       type: 'pdf' | 'link';
       url: string;
       size_label: string | null;
+      reader: string | null;
     }>(
       c.env.DB,
-      `SELECT id, title, description, album_id, type, url, size_label
+      `SELECT id, title, description, album_id, type, url, size_label, reader
        FROM church_files
        WHERE active = 1
        ORDER BY sort_order ASC, title ASC`,
@@ -746,6 +752,7 @@ churchRoutes.get('/files', async (c) => {
     type: row.type,
     url: row.url,
     ...(row.size_label ? { sizeLabel: row.size_label } : {}),
+    ...(row.reader ? { reader: row.reader } : {}),
   }));
   const categoryLabels = new Map(
     categories.map((item) => [item.id, item.label]),
@@ -775,6 +782,46 @@ churchRoutes.get('/files', async (c) => {
     sourceName: 'Igreja de Jesus Cristo dos Santos dos Últimos Dias',
     sourceUrl: 'https://www.churchofjesuschrist.org',
   });
+});
+
+churchRoutes.get('/scriptures/catalog', async (c) => {
+  try {
+    const volumes = await getCachedJson(
+      c,
+      'scriptures-catalog-v1-por',
+      24 * 60 * 60,
+      loadScriptureCatalog,
+    );
+    return envelope(c, { volumes });
+  } catch {
+    throw unavailable('Não foi possível carregar as escrituras agora.');
+  }
+});
+
+churchRoutes.get('/scriptures/chapter', async (c) => {
+  const volume = (c.req.query('volume') ?? '').trim();
+  const book = (c.req.query('book') ?? '').trim();
+  const chapter = Number(c.req.query('chapter'));
+  if (!isScriptureVolume(volume)) {
+    throw badRequest('Volume inválido.');
+  }
+  if (!/^[a-z0-9-]{1,40}$/.test(book)) {
+    throw badRequest('Livro inválido.');
+  }
+  if (!Number.isInteger(chapter) || chapter < 1 || chapter > 200) {
+    throw badRequest('Capítulo inválido.');
+  }
+  try {
+    const data = await getCachedJson(
+      c,
+      `scriptures-chapter-v1-por-${volume}-${book}-${chapter}`,
+      12 * 60 * 60,
+      () => loadScriptureChapter(volume, book, chapter),
+    );
+    return envelope(c, data);
+  } catch {
+    throw unavailable('Não foi possível carregar o capítulo agora.');
+  }
 });
 
 churchRoutes.get('/pdf', async (c) => {

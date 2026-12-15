@@ -245,6 +245,7 @@ class ChurchFileItem {
     required this.type,
     required this.url,
     required this.sizeLabel,
+    this.reader,
   });
 
   final String id;
@@ -254,6 +255,7 @@ class ChurchFileItem {
   final String type;
   final String url;
   final String? sizeLabel;
+  final String? reader;
 
   bool get isPdf => type == 'pdf';
 
@@ -266,6 +268,7 @@ class ChurchFileItem {
       type: (json['type'] ?? 'link').toString(),
       url: (json['url'] ?? '').toString(),
       sizeLabel: _nullableString(json['sizeLabel']),
+      reader: _nullableString(json['reader']),
     );
   }
 }
