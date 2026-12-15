@@ -110,103 +110,113 @@ class MusicMiniPlayer extends StatelessWidget {
               shadowColor: palette.primary.withValues(alpha: .28),
               borderRadius: BorderRadius.circular(16),
               clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => context.openAppRoute('/playlist'),
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: palette.primary.withValues(alpha: .20),
-                    ),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: palette.primary.withValues(alpha: .20),
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _MiniProgress(music: music),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 7, 4, 7),
-                        child: Row(
-                          children: [
-                            ClipRRect(
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _MiniProgress(music: music),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 7, 4, 7),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => context.openAppRoute('/playlist'),
                               borderRadius: BorderRadius.circular(10),
-                              child: SizedBox(
-                                width: 42,
-                                height: 42,
-                                child: thumbnail.isNotEmpty
-                                    ? Image.network(
-                                        thumbnail,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) =>
-                                            _FallbackArt(palette: palette),
-                                      )
-                                    : _FallbackArt(palette: palette),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              child: Row(
                                 children: [
-                                  Text(
-                                    room.title ?? 'Música',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 13.5,
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: SizedBox(
+                                      width: 42,
+                                      height: 42,
+                                      child: thumbnail.isNotEmpty
+                                          ? Image.network(
+                                              thumbnail,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, __, ___) =>
+                                                  _FallbackArt(
+                                                palette: palette,
+                                              ),
+                                            )
+                                          : _FallbackArt(palette: palette),
                                     ),
                                   ),
-                                  Text(
-                                    room.playing
-                                        ? '${room.artist ?? 'YouTube'} • ouvindo com a família'
-                                        : (room.ended
-                                            ? 'Playlist concluída'
-                                            : '${room.artist ?? 'YouTube'} • pausado'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: palette.muted,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          room.title ?? 'Música',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 13.5,
+                                          ),
+                                        ),
+                                        Text(
+                                          room.playing
+                                              ? '${room.artist ?? 'YouTube'} • ouvindo com a família'
+                                              : (room.ended
+                                                  ? 'Playlist concluída'
+                                                  : '${room.artist ?? 'YouTube'} • pausado'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: palette.muted,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            IconButton(
-                              onPressed: music.busy
-                                  ? null
-                                  : () => music.togglePlayback(),
-                              tooltip: room.playing ? 'Pausar' : 'Tocar',
-                              icon: Icon(
-                                room.playing
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                                size: 28,
-                              ),
+                          ),
+                          IconButton(
+                            onPressed: music.busy
+                                ? null
+                                : () => music.togglePlayback(),
+                            tooltip: room.playing ? 'Pausar' : 'Tocar',
+                            icon: Icon(
+                              room.playing
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              size: 28,
                             ),
-                            IconButton(
-                              onPressed: music.busy ? null : music.next,
-                              tooltip: 'Próxima',
-                              icon: const Icon(Icons.skip_next_rounded),
+                          ),
+                          IconButton(
+                            onPressed: music.busy ? null : music.next,
+                            tooltip: 'Próxima',
+                            icon: const Icon(Icons.skip_next_rounded),
+                          ),
+                          IconButton(
+                            onPressed: music.dismissMiniPlayer,
+                            tooltip: 'Fechar player',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 34,
                             ),
-                            IconButton(
-                              onPressed: music.dismissMiniPlayer,
-                              tooltip: 'Fechar player',
-                              visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints(
-                                minWidth: 34,
-                                minHeight: 34,
-                              ),
-                              padding: const EdgeInsets.all(4),
-                              icon: const Icon(Icons.close_rounded, size: 20),
-                            ),
-                          ],
-                        ),
+                            padding: const EdgeInsets.all(4),
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
