@@ -92,23 +92,15 @@ class AppPageHeader extends StatelessWidget {
                     palette: palette,
                     desktop: desktop,
                   )
-                : const _AppHeaderLogo();
+                : _AppHeaderLogoButton(
+                    onPressed: mobileActions?.onNotifications,
+                    count: mobileActions?.notificationCount ?? 0,
+                  );
         final titleRow = Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             leading,
             const SizedBox(width: 12),
-            if (!desktop && mobileActions != null) ...[
-              AppHeaderIconButton(
-                onPressed: mobileActions.onNotifications,
-                icon: _HeaderBadge(
-                  count: mobileActions.notificationCount,
-                  child: const Icon(FamilyIcons.notificationsOutlined),
-                ),
-                tooltip: 'Notificações',
-              ),
-              const SizedBox(width: 10),
-            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,28 +180,68 @@ class AppPageHeader extends StatelessWidget {
   }
 }
 
-class _AppHeaderLogo extends StatelessWidget {
-  const _AppHeaderLogo();
+class _AppHeaderLogoButton extends StatelessWidget {
+  const _AppHeaderLogoButton({required this.onPressed, required this.count});
+
+  final VoidCallback? onPressed;
+  final int count;
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    return Semantics(
-      image: true,
-      label: 'Sião',
-      child: Container(
-        width: 44,
-        height: 44,
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: palette.card.withValues(alpha: .92),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: palette.primary.withValues(alpha: .22),
+    final label = count > 0 ? 'Notificações, $count não lidas' : 'Notificações';
+    return Tooltip(
+      message: 'Notificações',
+      child: Semantics(
+        button: true,
+        label: label,
+        child: InkResponse(
+          onTap: onPressed,
+          radius: 28,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: palette.card.withValues(alpha: .92),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: palette.primary.withValues(alpha: .22),
+                  ),
+                ),
+                child: const ClipOval(
+                  child: AppBrandLogo(fit: BoxFit.cover),
+                ),
+              ),
+              if (count > 0)
+                Positioned(
+                  right: -6,
+                  top: -6,
+                  child: _BadgeLabel(count: count),
+                ),
+              Positioned(
+                right: -3,
+                bottom: -2,
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: palette.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: palette.card, width: 1.5),
+                  ),
+                  child: const Icon(
+                    FamilyIcons.notificationsOutlined,
+                    size: 12,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ),
-        child: const ClipOval(
-          child: AppBrandLogo(fit: BoxFit.cover),
         ),
       ),
     );
@@ -246,29 +278,6 @@ class _PageIconBubble extends StatelessWidget {
         border: Border.all(color: palette.primary.withValues(alpha: .18)),
       ),
       child: Icon(icon, color: palette.primary, size: desktop ? 23 : 22),
-    );
-  }
-}
-
-class _HeaderBadge extends StatelessWidget {
-  const _HeaderBadge({required this.count, required this.child});
-
-  final int count;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (count <= 0) return child;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        child,
-        Positioned(
-          right: -8,
-          top: -8,
-          child: _BadgeLabel(count: count),
-        ),
-      ],
     );
   }
 }
