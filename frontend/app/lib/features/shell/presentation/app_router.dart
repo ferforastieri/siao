@@ -20,6 +20,7 @@ import '../../landing/presentation/landing_page.dart';
 import '../../legal/presentation/legal_page.dart';
 import '../../lists/presentation/lists_page.dart';
 import '../../location/presentation/location_page.dart';
+import '../../music/presentation/music_page.dart';
 import '../../profile/presentation/profile_page.dart';
 import '../../billing/presentation/plan_page.dart';
 import '../../resources/presentation/resource_page.dart';
@@ -68,7 +69,11 @@ GoRouter buildRouter(
       if (path == '/') return null;
       if (path == '/criar-familia') return '/inicio';
       final accessKey = _accessForPath(path);
-      if (path == '/admin' && auth.user?.isAdmin != true) return '/inicio';
+      if (path == '/admin' &&
+          auth.user?.isAdmin != true &&
+          auth.user?.isPlatformAdmin != true) {
+        return '/inicio';
+      }
       if (accessKey != null && auth.user?.canAccess(accessKey) != true) {
         return '/inicio';
       }
@@ -243,11 +248,13 @@ GoRouter buildRouter(
           ),
           GoRoute(
             path: '/playlist',
-            pageBuilder: (context, state) => _page(ResourcePage(
-                title: 'Nossa Playlist',
-                resource: 'musicas',
-                repository: repository,
-                toast: toast)),
+            pageBuilder: (context, state) => _page(MusicPage(
+              auth: auth,
+              repository: repository,
+              chat: chat,
+              toast: toast,
+              initialTrackId: state.uri.queryParameters['track'],
+            )),
           ),
           GoRoute(
             path: '/galeria',

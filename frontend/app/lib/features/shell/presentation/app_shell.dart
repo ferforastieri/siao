@@ -52,7 +52,6 @@ class AppShell extends StatelessWidget {
               builder: (shellContext) => AppHeaderActionsScope(
                 onNotifications: () => _openNotificationsSheet(shellContext),
                 onTheme: () => _openThemeSheet(shellContext),
-                onNavigation: () => _openNavigationSheet(shellContext),
                 notificationCount: notifications.badgeCount,
                 child: child,
               ),
@@ -121,17 +120,6 @@ class AppShell extends StatelessWidget {
     );
   }
 
-  void _openNavigationSheet(BuildContext context) {
-    showAppSheet<void>(
-      context: context,
-      builder: (_) => _NavigationSheet(
-        auth: auth,
-        currentLocation: currentLocation,
-        onLogin: () => _openLogin(context),
-      ),
-    );
-  }
-
   void _openLogin(BuildContext context) {
     showAppSheet<void>(
       context: context,
@@ -151,166 +139,6 @@ class AppShell extends StatelessWidget {
     showAppSheet<void>(
       context: context,
       builder: (_) => NotificationsSheet(notifications: notifications),
-    );
-  }
-}
-
-class _NavigationSheet extends StatelessWidget {
-  const _NavigationSheet({
-    required this.auth,
-    required this.currentLocation,
-    required this.onLogin,
-  });
-
-  final AuthController auth;
-  final String currentLocation;
-  final VoidCallback onLogin;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final user = auth.user;
-    final hasMemories = user?.canAccess('memorias') == true ||
-        user?.canAccess('playlist') == true ||
-        user?.canAccess('cartas') == true ||
-        user?.canAccess('nossaHistoria') == true;
-    final hasMore = user?.canAccess('jogos') == true ||
-        user?.canAccess('listas') == true ||
-        user?.canAccess('notas') == true ||
-        user?.canAccess('localizacao') == true;
-
-    void navigate(String path) {
-      Navigator.of(context).pop();
-      context.openAppRoute(path);
-    }
-
-    void requireAccess(bool allowed, String path) {
-      if (user == null) {
-        Navigator.of(context).pop();
-        onLogin();
-      } else if (allowed) {
-        navigate(path);
-      }
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-              Row(
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: palette.card,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: palette.primary.withValues(alpha: .24),
-                      ),
-                    ),
-                    child: ClipOval(
-                      child: const AppBrandLogo(fit: BoxFit.cover),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Sião',
-                      style: TextStyle(
-                        color: palette.foreground,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
-              _NavigationSheetItem(
-                icon: FamilyIcons.homeOutlined,
-                label: 'Início',
-                selected: currentLocation == '/inicio',
-                onTap: () => navigate('/inicio'),
-              ),
-              _NavigationSheetItem(
-                icon: FamilyIcons.photoLibraryOutlined,
-                label: 'Memórias',
-                selected: _isSelected('/atalhos/memorias', currentLocation),
-                enabled: user == null || hasMemories,
-                onTap: () => requireAccess(hasMemories, '/atalhos/memorias'),
-              ),
-              _NavigationSheetItem(
-                icon: FamilyIcons.chatBubbleOutline,
-                label: 'Conversas',
-                selected: _isSelected('/chat', currentLocation),
-                enabled: user == null || user.canAccess('chat'),
-                onTap: () =>
-                    requireAccess(user?.canAccess('chat') == true, '/chat'),
-              ),
-              _NavigationSheetItem(
-                icon: FamilyIcons.appsOutlined,
-                label: 'Mais',
-                selected: _isSelected('/atalhos/mais', currentLocation),
-                enabled: user == null || hasMore,
-                onTap: () => requireAccess(hasMore, '/atalhos/mais'),
-              ),
-              _NavigationSheetItem(
-                icon: FamilyIcons.personOutline,
-                label: 'Perfil',
-                selected: _isSelected('/perfil', currentLocation),
-                onTap: () => requireAccess(user != null, '/perfil'),
-              ),
-              if (user?.isAdmin == true) ...[
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 10),
-                  child: Divider(),
-                ),
-                _NavigationSheetItem(
-                  icon: FamilyIcons.adminPanelSettingsOutlined,
-                  label: 'Administração',
-                  selected: _isSelected('/admin', currentLocation),
-                  onTap: () => navigate('/admin'),
-                ),
-              ],
-            ],
-          ),
-    );
-  }
-}
-
-class _NavigationSheetItem extends StatelessWidget {
-  const _NavigationSheetItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.enabled = true,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final color = selected ? palette.primary : palette.foreground;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: ListTile(
-        enabled: enabled,
-        selected: selected,
-        selectedTileColor: palette.primary.withValues(alpha: .09),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        leading: Icon(icon, color: color),
-        title: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
-        onTap: enabled ? onTap : null,
-      ),
     );
   }
 }
@@ -350,28 +178,28 @@ class _DesktopMainNavigation extends StatelessWidget {
               children: [
                 _DesktopNavPill(
                   icon: FamilyIcons.homeOutlined,
-            selectedIcon: FamilyIcons.home,
-            label: 'Início',
-            selected: currentLocation == '/inicio',
-            onTap: () => context.openAppRoute('/inicio'),
-          ),
-          _DesktopNavPill(
-            icon: FamilyIcons.photoLibraryOutlined,
-            selectedIcon: FamilyIcons.photoLibrary,
-            label: 'Memórias',
-            selected: hasMemories &&
-                (_isSelected('/atalhos/memorias', currentLocation) ||
-                    currentLocation == '/galeria' ||
-                    currentLocation == '/playlist' ||
-                    currentLocation == '/carta-de-amor' ||
-                    currentLocation == '/nossa-historia'),
-            onTap: () {
-              if (user == null) {
-                onLogin();
-              } else if (hasMemories) {
-                context.openAppRoute('/atalhos/memorias');
-              }
-            },
+                  selectedIcon: FamilyIcons.home,
+                  label: 'Início',
+                  selected: currentLocation == '/inicio',
+                  onTap: () => context.openAppRoute('/inicio'),
+                ),
+                _DesktopNavPill(
+                  icon: FamilyIcons.photoLibraryOutlined,
+                  selectedIcon: FamilyIcons.photoLibrary,
+                  label: 'Memórias',
+                  selected: hasMemories &&
+                      (_isSelected('/atalhos/memorias', currentLocation) ||
+                          currentLocation == '/galeria' ||
+                          currentLocation == '/playlist' ||
+                          currentLocation == '/carta-de-amor' ||
+                          currentLocation == '/nossa-historia'),
+                  onTap: () {
+                    if (user == null) {
+                      onLogin();
+                    } else if (hasMemories) {
+                      context.openAppRoute('/atalhos/memorias');
+                    }
+                  },
                 ),
               ],
             ),
@@ -423,34 +251,34 @@ class _DesktopMainNavigation extends StatelessWidget {
                 _DesktopNavPill(
                   icon: FamilyIcons.appsOutlined,
                   selectedIcon: FamilyIcons.apps,
-            label: 'Mais',
-            selected: hasMore &&
-                (_isSelected('/atalhos/mais', currentLocation) ||
-                    currentLocation == '/jogos' ||
-                    currentLocation == '/listas' ||
-                    currentLocation == '/notas' ||
-                    currentLocation == '/localizacao'),
-            onTap: () {
-              if (user == null) {
-                onLogin();
-              } else if (hasMore) {
-                context.openAppRoute('/atalhos/mais');
-              }
-            },
-          ),
-          _DesktopNavPill(
-            icon: FamilyIcons.personOutline,
-            selectedIcon: FamilyIcons.person,
-            label: 'Perfil',
-            selected: _isSelected('/perfil', currentLocation) ||
-                _isSelected('/admin', currentLocation),
-            onTap: () {
-              if (auth.user == null) {
-                onLogin();
-              } else {
-                context.openAppRoute('/perfil');
-              }
-            },
+                  label: 'Mais',
+                  selected: hasMore &&
+                      (_isSelected('/atalhos/mais', currentLocation) ||
+                          currentLocation == '/jogos' ||
+                          currentLocation == '/listas' ||
+                          currentLocation == '/notas' ||
+                          currentLocation == '/localizacao'),
+                  onTap: () {
+                    if (user == null) {
+                      onLogin();
+                    } else if (hasMore) {
+                      context.openAppRoute('/atalhos/mais');
+                    }
+                  },
+                ),
+                _DesktopNavPill(
+                  icon: FamilyIcons.personOutline,
+                  selectedIcon: FamilyIcons.person,
+                  label: 'Perfil',
+                  selected: _isSelected('/perfil', currentLocation) ||
+                      _isSelected('/admin', currentLocation),
+                  onTap: () {
+                    if (auth.user == null) {
+                      onLogin();
+                    } else {
+                      context.openAppRoute('/perfil');
+                    }
+                  },
                 ),
               ],
             ),
@@ -521,141 +349,146 @@ class _ThemeSheet extends StatelessWidget {
             children: [
               Text(
                 'Aparência',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: palette.primary,
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Estas preferências são só suas e acompanham sua conta.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: palette.muted, height: 1.35),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Cor',
-            style: TextStyle(
-              color: palette.foreground,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final option in themePrimaryOptions)
-                InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () {
-                    theme.setPrimary(option.color);
-                    toast.success('Cor ${option.label.toLowerCase()} ativada.');
-                  },
-                  child: Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: option.color,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: theme.primary.toARGB32() == option.color.toARGB32()
-                            ? palette.foreground
-                            : Colors.white,
-                        width: 2,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: palette.primary,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Estas preferências são só suas e acompanham sua conta.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: palette.muted, height: 1.35),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Cor',
+                style: TextStyle(
+                  color: palette.foreground,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final option in themePrimaryOptions)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () {
+                        theme.setPrimary(option.color);
+                        toast.success(
+                            'Cor ${option.label.toLowerCase()} ativada.');
+                      },
+                      child: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: option.color,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: theme.primary.toARGB32() ==
+                                    option.color.toARGB32()
+                                ? palette.foreground
+                                : Colors.white,
+                            width: 2,
+                          ),
+                        ),
+                        child:
+                            theme.primary.toARGB32() == option.color.toARGB32()
+                                ? const Icon(FamilyIcons.check,
+                                    color: Colors.white, size: 18)
+                                : null,
                       ),
                     ),
-                    child: theme.primary.toARGB32() == option.color.toARGB32()
-                        ? const Icon(FamilyIcons.check, color: Colors.white, size: 18)
-                        : null,
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'Cenário da Home',
+                style: TextStyle(
+                  color: palette.foreground,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final option in HomeScene.values)
+                    FamilyChip(
+                      label: option.label,
+                      icon: option.icon,
+                      selected: theme.scene == option,
+                      onTap: () {
+                        theme.setScene(option);
+                        toast.success(
+                            'Cenário ${option.label.toLowerCase()} ativado.');
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'Fonte',
+                style: TextStyle(
+                  color: palette.foreground,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<AppFontChoice>(
+                segments: const [
+                  ButtonSegment(
+                    value: AppFontChoice.moderna,
+                    label: Text('Moderna'),
                   ),
+                  ButtonSegment(
+                    value: AppFontChoice.logo,
+                    label: Text('Clássica'),
+                  ),
+                ],
+                selected: {theme.font},
+                onSelectionChanged: (value) {
+                  theme.setFont(value.first);
+                  toast.success('Fonte atualizada.');
+                },
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'Modo',
+                style: TextStyle(
+                  color: palette.foreground,
+                  fontWeight: FontWeight.w800,
                 ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'Cenário da Home',
-            style: TextStyle(
-              color: palette.foreground,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final option in HomeScene.values)
-                FamilyChip(
-                  label: option.label,
-                  icon: option.icon,
-                  selected: theme.scene == option,
-                  onTap: () {
-                    theme.setScene(option);
-                    toast.success('Cenário ${option.label.toLowerCase()} ativado.');
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'Fonte',
-            style: TextStyle(
-              color: palette.foreground,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          SegmentedButton<AppFontChoice>(
-            segments: const [
-              ButtonSegment(
-                value: AppFontChoice.moderna,
-                label: Text('Moderna'),
               ),
-              ButtonSegment(
-                value: AppFontChoice.logo,
-                label: Text('Clássica'),
-              ),
-            ],
-            selected: {theme.font},
-            onSelectionChanged: (value) {
-              theme.setFont(value.first);
-              toast.success('Fonte atualizada.');
-            },
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'Modo',
-            style: TextStyle(
-              color: palette.foreground,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          SegmentedButton<ThemeMode>(
-            segments: const [
-              ButtonSegment(
-                value: ThemeMode.light,
-                icon: Icon(FamilyIcons.lightModeOutlined),
-                label: Text('Claro'),
-              ),
-              ButtonSegment(
-                value: ThemeMode.dark,
-                icon: Icon(FamilyIcons.darkModeOutlined),
-                label: Text('Escuro'),
-              ),
-            ],
-            selected: {theme.mode},
-            onSelectionChanged: (value) {
-              theme.setMode(value.first);
-              toast.success(
-                value.first == ThemeMode.dark
-                    ? 'Modo escuro ativado.'
-                    : 'Modo claro ativado.',
-              );
-            },
+              const SizedBox(height: 8),
+              SegmentedButton<ThemeMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    icon: Icon(FamilyIcons.lightModeOutlined),
+                    label: Text('Claro'),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    icon: Icon(FamilyIcons.darkModeOutlined),
+                    label: Text('Escuro'),
+                  ),
+                ],
+                selected: {theme.mode},
+                onSelectionChanged: (value) {
+                  theme.setMode(value.first);
+                  toast.success(
+                    value.first == ThemeMode.dark
+                        ? 'Modo escuro ativado.'
+                        : 'Modo claro ativado.',
+                  );
+                },
               ),
             ],
           ),
@@ -699,122 +532,122 @@ class _MobileBottomNavigation extends StatelessWidget {
             color: palette.card,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
             border: Border(top: BorderSide(color: palette.border)),
-          boxShadow: [
-            BoxShadow(
-              color: palette.primary.withValues(alpha: .12),
-              blurRadius: 18,
-              offset: const Offset(0, -6),
-            ),
-          ],
-        ),
-        child: SizedBox(
-          height: 76,
-          child: Row(
-            children: [
-              _MobileNavButton(
-                icon: FamilyIcons.homeOutlined,
-                selectedIcon: FamilyIcons.home,
-                label: 'Início',
-                selected: currentLocation == '/inicio',
-                onTap: () => context.openAppRoute('/inicio'),
+            boxShadow: [
+              BoxShadow(
+                color: palette.primary.withValues(alpha: .12),
+                blurRadius: 18,
+                offset: const Offset(0, -6),
               ),
-              _MobileNavButton(
-                icon: FamilyIcons.photoLibraryOutlined,
-                selectedIcon: FamilyIcons.photoLibrary,
-                label: 'Memórias',
-                selected: hasMemories &&
-                    (_isSelected('/atalhos/memorias', currentLocation) ||
-                        currentLocation == '/galeria' ||
-                        currentLocation == '/playlist' ||
-                        currentLocation == '/carta-de-amor' ||
-                        currentLocation == '/nossa-historia'),
-                onTap: () {
-                  if (user == null) {
-                    onLogin();
-                  } else if (hasMemories) {
-                    context.openAppRoute('/atalhos/memorias');
-                  }
-                },
-              ),
-              Expanded(
-                child: Center(
-                  child: InkWell(
-                    onTap: () {
-                      if (user == null) {
-                        onLogin();
-                      } else if (user.canAccess('chat')) {
-                        context.openAppRoute('/chat');
-                      }
-                    },
-                    customBorder: const CircleBorder(),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      width: 66,
-                      height: 66,
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: palette.card,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _isSelected('/chat', currentLocation)
-                              ? palette.primary
-                              : palette.border,
-                          width: 2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: palette.primary.withValues(alpha: .14),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
+            ],
+          ),
+          child: SizedBox(
+            height: 76,
+            child: Row(
+              children: [
+                _MobileNavButton(
+                  icon: FamilyIcons.homeOutlined,
+                  selectedIcon: FamilyIcons.home,
+                  label: 'Início',
+                  selected: currentLocation == '/inicio',
+                  onTap: () => context.openAppRoute('/inicio'),
+                ),
+                _MobileNavButton(
+                  icon: FamilyIcons.photoLibraryOutlined,
+                  selectedIcon: FamilyIcons.photoLibrary,
+                  label: 'Memórias',
+                  selected: hasMemories &&
+                      (_isSelected('/atalhos/memorias', currentLocation) ||
+                          currentLocation == '/galeria' ||
+                          currentLocation == '/playlist' ||
+                          currentLocation == '/carta-de-amor' ||
+                          currentLocation == '/nossa-historia'),
+                  onTap: () {
+                    if (user == null) {
+                      onLogin();
+                    } else if (hasMemories) {
+                      context.openAppRoute('/atalhos/memorias');
+                    }
+                  },
+                ),
+                Expanded(
+                  child: Center(
+                    child: InkWell(
+                      onTap: () {
+                        if (user == null) {
+                          onLogin();
+                        } else if (user.canAccess('chat')) {
+                          context.openAppRoute('/chat');
+                        }
+                      },
+                      customBorder: const CircleBorder(),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: 66,
+                        height: 66,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: palette.card,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _isSelected('/chat', currentLocation)
+                                ? palette.primary
+                                : palette.border,
+                            width: 2,
                           ),
-                        ],
-                      ),
-                      child: _BadgeIcon(
-                        count: chatUnreadCount,
-                        child: const AppBrandLogo(fit: BoxFit.contain),
+                          boxShadow: [
+                            BoxShadow(
+                              color: palette.primary.withValues(alpha: .14),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: _BadgeIcon(
+                          count: chatUnreadCount,
+                          child: const AppBrandLogo(fit: BoxFit.contain),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              _MobileNavButton(
-                icon: FamilyIcons.appsOutlined,
-                selectedIcon: FamilyIcons.apps,
-                label: 'Mais',
-                selected: hasMore &&
-                    (_isSelected('/atalhos/mais', currentLocation) ||
-                        currentLocation == '/jogos' ||
-                        currentLocation == '/listas' ||
-                        currentLocation == '/notas' ||
-                        currentLocation == '/localizacao'),
-                onTap: () {
-                  if (user == null) {
-                    onLogin();
-                  } else if (hasMore) {
-                    context.openAppRoute('/atalhos/mais');
-                  }
-                },
-              ),
-              _MobileNavButton(
-                icon: FamilyIcons.personOutline,
-                selectedIcon: FamilyIcons.person,
-                label: 'Perfil',
-                selected: _isSelected('/perfil', currentLocation) ||
-                    _isSelected('/admin', currentLocation),
-                onTap: () {
-                  if (auth.user == null) {
-                    onLogin();
-                  } else {
-                    context.openAppRoute('/perfil');
-                  }
-                },
-              ),
-            ],
+                _MobileNavButton(
+                  icon: FamilyIcons.appsOutlined,
+                  selectedIcon: FamilyIcons.apps,
+                  label: 'Mais',
+                  selected: hasMore &&
+                      (_isSelected('/atalhos/mais', currentLocation) ||
+                          currentLocation == '/jogos' ||
+                          currentLocation == '/listas' ||
+                          currentLocation == '/notas' ||
+                          currentLocation == '/localizacao'),
+                  onTap: () {
+                    if (user == null) {
+                      onLogin();
+                    } else if (hasMore) {
+                      context.openAppRoute('/atalhos/mais');
+                    }
+                  },
+                ),
+                _MobileNavButton(
+                  icon: FamilyIcons.personOutline,
+                  selectedIcon: FamilyIcons.person,
+                  label: 'Perfil',
+                  selected: _isSelected('/perfil', currentLocation) ||
+                      _isSelected('/admin', currentLocation),
+                  onTap: () {
+                    if (auth.user == null) {
+                      onLogin();
+                    } else {
+                      context.openAppRoute('/perfil');
+                    }
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
   }
 }
 

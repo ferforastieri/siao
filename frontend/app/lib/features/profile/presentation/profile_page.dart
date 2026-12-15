@@ -91,7 +91,7 @@ class _SignedProfileCard extends StatefulWidget {
   final ToastController toast;
   final VoidCallback onEditProfile;
   final VoidCallback onAdmin;
-  final VoidCallback onSignOut;
+  final Future<void> Function() onSignOut;
 
   @override
   State<_SignedProfileCard> createState() => _SignedProfileCardState();
@@ -99,6 +99,17 @@ class _SignedProfileCard extends StatefulWidget {
 
 class _SignedProfileCardState extends State<_SignedProfileCard> {
   bool uploadingAvatar = false;
+  bool signingOut = false;
+
+  Future<void> _signOut() async {
+    if (signingOut) return;
+    setState(() => signingOut = true);
+    try {
+      await widget.onSignOut();
+    } finally {
+      if (mounted) setState(() => signingOut = false);
+    }
+  }
 
   Future<void> _changeAvatar() async {
     final file = await ImagePicker().pickImage(
@@ -134,39 +145,36 @@ class _SignedProfileCardState extends State<_SignedProfileCard> {
           initial: _initialFor(user.name ?? user.email),
           avatarPath: user.avatarPath,
           uploadingAvatar: uploadingAvatar,
+          signingOut: signingOut,
           onChangeAvatar: _changeAvatar,
+          onEditProfile: widget.onEditProfile,
+          onSignOut: _signOut,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(0, 18, 0, 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Conta',
-                style: TextStyle(
-                  color: palette.foreground,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
+              if (user.isAdmin || user.isPlatformAdmin) ...[
+                Text(
+                  'Administração',
+                  style: TextStyle(
+                    color: palette.foreground,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              _ProfileActionTile(
-                icon: FamilyIcons.personOutline,
-                label: 'Editar perfil',
-                description: 'Atualize seu nome e suas informações.',
-                onTap: widget.onEditProfile,
-              ),
-              if (user.isAdmin) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 _ProfileActionTile(
                   icon: FamilyIcons.adminPanelSettingsOutlined,
                   label: 'Administração',
-                  description:
-                      'Gerencie membros, conteúdo, jogos e plataforma.',
+                  description: user.isPlatformAdmin
+                      ? 'Administre sua família e o site.'
+                      : 'Gerencie membros, conteúdo, jogos e Home.',
                   onTap: widget.onAdmin,
                 ),
+                const SizedBox(height: 18),
               ],
-              const SizedBox(height: 18),
               Text(
                 'Preferências',
                 style: TextStyle(
@@ -204,23 +212,6 @@ class _SignedProfileCardState extends State<_SignedProfileCard> {
                     toast: widget.toast,
                   ),
                 ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                'Sessão',
-                style: TextStyle(
-                  color: palette.foreground,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _ProfileActionTile(
-                icon: FamilyIcons.logout,
-                label: 'Sair',
-                description: 'Encerrar sua sessão neste dispositivo.',
-                destructive: true,
-                onTap: widget.onSignOut,
               ),
             ],
           ),
@@ -308,7 +299,10 @@ class _ProfileHero extends StatelessWidget {
     required this.initial,
     required this.avatarPath,
     required this.uploadingAvatar,
+    required this.signingOut,
     required this.onChangeAvatar,
+    required this.onEditProfile,
+    required this.onSignOut,
   });
 
   final String displayName;
@@ -317,7 +311,10 @@ class _ProfileHero extends StatelessWidget {
   final String initial;
   final String? avatarPath;
   final bool uploadingAvatar;
+  final bool signingOut;
   final VoidCallback onChangeAvatar;
+  final VoidCallback onEditProfile;
+  final VoidCallback onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -335,122 +332,160 @@ class _ProfileHero extends StatelessWidget {
         ),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Stack(
-            clipBehavior: Clip.none,
+          Row(
             children: [
-              Container(
-                width: 62,
-                height: 62,
-                decoration: BoxDecoration(
-                  color: palette.card,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: palette.primary, width: 2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: palette.primary.withValues(alpha: .18),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                clipBehavior: Clip.antiAlias,
-                alignment: Alignment.center,
-                child: avatarPath?.isNotEmpty == true
-                    ? Image.network(
-                        _avatarUrl(avatarPath!),
-                        headers: authenticatedMediaHeaders(),
-                        width: 62,
-                        height: 62,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _InitialAvatar(
-                          initial: initial,
-                          color: palette.primary,
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 62,
+                    height: 62,
+                    decoration: BoxDecoration(
+                      color: palette.card,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: palette.primary, width: 2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: palette.primary.withValues(alpha: .18),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
                         ),
-                      )
-                    : _InitialAvatar(initial: initial, color: palette.primary),
-              ),
-              Positioned(
-                right: -2,
-                bottom: -2,
-                child: Material(
-                  color: palette.primary,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    onTap: uploadingAvatar ? null : onChangeAvatar,
-                    customBorder: const CircleBorder(),
-                    child: SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: uploadingAvatar
-                          ? const Center(
-                              child: SkeletonBox(
-                                width: 16,
-                                height: 16,
-                                borderRadius: 8,
-                              ),
-                            )
-                          : const Icon(
-                              FamilyIcons.photoCameraOutlined,
-                              color: Colors.white,
-                              size: 18,
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    alignment: Alignment.center,
+                    child: avatarPath?.isNotEmpty == true
+                        ? Image.network(
+                            _avatarUrl(avatarPath!),
+                            headers: authenticatedMediaHeaders(),
+                            width: 62,
+                            height: 62,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => _InitialAvatar(
+                              initial: initial,
+                              color: palette.primary,
                             ),
+                          )
+                        : _InitialAvatar(
+                            initial: initial, color: palette.primary),
+                  ),
+                  Positioned(
+                    right: -2,
+                    bottom: -2,
+                    child: Material(
+                      color: palette.primary,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        onTap: uploadingAvatar ? null : onChangeAvatar,
+                        customBorder: const CircleBorder(),
+                        child: SizedBox(
+                          width: 32,
+                          height: 32,
+                          child: uploadingAvatar
+                              ? const Center(
+                                  child: SkeletonBox(
+                                    width: 16,
+                                    height: 16,
+                                    borderRadius: 8,
+                                  ),
+                                )
+                              : const Icon(
+                                  FamilyIcons.photoCameraOutlined,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                        ),
+                      ),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.foreground,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: palette.muted),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: palette.card.withValues(alpha: .74),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: palette.border),
+                          ),
+                          child: Text(
+                            role,
+                            style: TextStyle(
+                              color: palette.primary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: palette.foreground,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: FamilyOutlinedButton.icon(
+                  onPressed: onEditProfile,
+                  icon: const Icon(FamilyIcons.editOutlined, size: 18),
+                  label: const Text('Editar perfil'),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  email,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: palette.muted),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: palette.card.withValues(alpha: .74),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: palette.border),
-                      ),
-                      child: Text(
-                        role,
-                        style: TextStyle(
-                          color: palette.primary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FamilyOutlinedButton.icon(
+                  onPressed: signingOut ? null : onSignOut,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.redAccent,
+                    side: BorderSide(
+                      color: Colors.redAccent.withValues(alpha: .45),
                     ),
-                  ],
+                  ),
+                  icon: signingOut
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(FamilyIcons.logout, size: 18),
+                  label: Text(signingOut ? 'Saindo...' : 'Sair'),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -483,19 +518,17 @@ class _ProfileActionTile extends StatelessWidget {
     required this.label,
     required this.description,
     required this.onTap,
-    this.destructive = false,
   });
 
   final IconData icon;
   final String label;
   final String description;
   final VoidCallback onTap;
-  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final color = destructive ? Colors.redAccent : palette.primary;
+    final color = palette.primary;
     return FamilyActionCard(
       title: label,
       description: description,

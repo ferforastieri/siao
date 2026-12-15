@@ -77,7 +77,10 @@ export async function routeRealtimeEvent(
         text: typeof data.text === 'string' ? data.text : undefined,
         mediaUrl: typeof data.mediaUrl === 'string' ? data.mediaUrl : undefined,
         mediaType:
-          data.mediaType === 'image' || data.mediaType === 'video' || data.mediaType === 'sticker'
+          data.mediaType === 'image' ||
+          data.mediaType === 'video' ||
+          data.mediaType === 'sticker' ||
+          data.mediaType === 'music'
             ? data.mediaType
             : undefined,
         senderName: typeof data.senderName === 'string' ? data.senderName : undefined,
@@ -136,5 +139,16 @@ export async function broadcastToTenant(
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ event, data, conversationId }),
+  });
+}
+
+export async function syncTenantMusicRoom(
+  env: Env,
+  tenantId: string,
+): Promise<void> {
+  const stub = env.REALTIME.get(env.REALTIME.idFromName(tenantId));
+  await stub.fetch('https://realtime.internal/music/sync', {
+    method: 'POST',
+    headers: { 'x-tenant-id': tenantId },
   });
 }

@@ -35,6 +35,8 @@ dependencies:
   web: ^1.1.1
   family_ui:
     path: ../packages/family_ui
+  youtube_player_iframe: ^6.0.4
+  image: ^4.13.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

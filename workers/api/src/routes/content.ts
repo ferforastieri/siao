@@ -5,7 +5,13 @@ import { authMiddleware, requireAccess } from '../auth';
 import { badRequest, envelope, notFound, paginated, parseBody, queryInt } from '../http';
 import { execute, iso, jsonArray, now, queryAll, queryOne } from '../db';
 import { sendNotification } from '../jobs';
-import { broadcastToTenant } from '../realtime-service';
+import { broadcastToTenant, syncTenantMusicRoom } from '../realtime-service';
+import {
+  fetchYoutubeMetadata,
+  parseYoutubeVideoId,
+  youtubeThumbnailUrl,
+  youtubeWatchUrl,
+} from '../youtube';
 
 type Ctx = Parameters<typeof envelope>[0];
 
@@ -304,11 +310,16 @@ interface MusicaRow {
 }
 
 function musicaDto(row: MusicaRow) {
+  const youtubeId = parseYoutubeVideoId(row.link_spotify) ?? '';
+  const youtubeUrl = youtubeId ? youtubeWatchUrl(youtubeId) : row.link_spotify;
   return {
     id: row.id,
     titulo: row.titulo,
     artista: row.artista,
-    linkSpotify: row.link_spotify,
+    linkSpotify: youtubeUrl,
+    youtubeUrl,
+    youtubeId,
+    thumbnailUrl: youtubeId ? youtubeThumbnailUrl(youtubeId) : null,
     descricao: row.descricao,
     momento: row.momento,
     data: iso(row.data),
@@ -318,10 +329,11 @@ function musicaDto(row: MusicaRow) {
 }
 
 const musicaSchema = z.object({
-  titulo: z.string(),
-  artista: z.string(),
-  linkSpotify: z.string(),
-  momento: z.string(),
+  titulo: z.string().optional(),
+  artista: z.string().optional(),
+  youtubeUrl: z.string().optional(),
+  linkSpotify: z.string().optional(),
+  momento: z.string().optional(),
   descricao: z.string().optional(),
   data: z.string().optional(),
 });
@@ -340,11 +352,11 @@ const findMusica = async (c: Ctx, id: string) => {
 
 musicasRoutes.get('/', async (c) => {
   const principal = c.get('principal');
-  const { page, limit } = pageParams(c);
+  const { page, limit } = pageParams(c, 100, 100);
   const [rows, total] = await Promise.all([
     queryAll<MusicaRow>(
       c.env.DB,
-      'SELECT * FROM musicas WHERE tenant_id = ? ORDER BY data DESC LIMIT ? OFFSET ?',
+      'SELECT * FROM musicas WHERE tenant_id = ? ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?',
       [principal.tenantId, limit, (page - 1) * limit],
     ),
     queryOne<{ count: number }>(
@@ -364,17 +376,17 @@ musicasRoutes.get('/:id', async (c) => {
 musicasRoutes.post('/', async (c) => {
   const principal = c.get('principal');
   const body = await parseBody(c, musicaSchema);
-  const titulo = body.titulo.trim();
-  const artista = body.artista.trim();
-  const linkSpotify = body.linkSpotify.trim();
-  const momento = body.momento.trim();
-  const missing = [
-    !titulo && 'título',
-    !artista && 'artista',
-    !linkSpotify && 'link do Spotify',
-    !momento && 'momento',
-  ].filter(Boolean);
-  if (missing.length) throw badRequest(`Informe ${missing.join(', ')}.`);
+  const rawLink = (body.youtubeUrl ?? body.linkSpotify ?? '').trim();
+  const videoId = parseYoutubeVideoId(rawLink);
+  if (!videoId) {
+    throw badRequest('Informe um link válido do YouTube.');
+  }
+  const metadata = body.titulo?.trim() && body.artista?.trim()
+    ? null
+    : await fetchYoutubeMetadata(videoId);
+  const titulo = body.titulo?.trim() || metadata?.title || 'Música do YouTube';
+  const artista = body.artista?.trim() || metadata?.artist || 'YouTube';
+  const momento = body.momento?.trim() || 'Nossa playlist';
   const id = crypto.randomUUID();
   const timestamp = now();
   await execute(
@@ -386,7 +398,7 @@ musicasRoutes.post('/', async (c) => {
       principal.tenantId,
       titulo,
       artista,
-      linkSpotify,
+      youtubeWatchUrl(videoId),
       body.descricao?.trim() || null,
       momento,
       dateValue(body.data, timestamp),
@@ -394,28 +406,57 @@ musicasRoutes.post('/', async (c) => {
       timestamp,
     ],
   );
-  const row = await findMusica(c, id);
-  return envelope(c, { message: 'Música salva com sucesso.', ...musicaDto(row!) });
+  const row = (await findMusica(c, id))!;
+  const dto = musicaDto(row);
+  await broadcastToTenant(c.env, principal.tenantId, 'musicas.changed', {
+    action: 'created',
+    item: dto,
+  });
+  return envelope(c, { message: 'Música adicionada à playlist.', ...dto });
 });
 
 musicasRoutes.put('/:id', async (c) => {
   const principal = c.get('principal');
   const body = await parseBody(c, musicaSchema.partial());
+  const existing = await findMusica(c, c.req.param('id'));
+  if (!existing) return envelope(c, null);
   const sets: string[] = [];
   const params: unknown[] = [];
-  const labels: Record<string, string> = {
-    titulo: 'título',
-    artista: 'artista',
-    linkSpotify: 'link do Spotify',
-    momento: 'momento',
-  };
-  for (const field of ['titulo', 'artista', 'linkSpotify', 'momento'] as const) {
-    if (body[field] !== undefined) {
-      const value = body[field]!.trim();
-      if (!value) throw badRequest(`${labels[field]} não pode ficar vazio.`);
-      sets.push(`${field === 'linkSpotify' ? 'link_spotify' : field} = ?`);
-      params.push(value);
+  const rawLink = body.youtubeUrl ?? body.linkSpotify;
+  if (rawLink !== undefined) {
+    const videoId = parseYoutubeVideoId(rawLink);
+    if (!videoId) throw badRequest('Informe um link válido do YouTube.');
+    sets.push('link_spotify = ?');
+    params.push(youtubeWatchUrl(videoId));
+    if (body.titulo === undefined || body.artista === undefined) {
+      const metadata = await fetchYoutubeMetadata(videoId);
+      if (body.titulo === undefined) {
+        sets.push('titulo = ?');
+        params.push(metadata.title);
+      }
+      if (body.artista === undefined) {
+        sets.push('artista = ?');
+        params.push(metadata.artist);
+      }
     }
+  }
+  if (body.titulo !== undefined) {
+    const value = body.titulo.trim();
+    if (!value) throw badRequest('Título não pode ficar vazio.');
+    sets.push('titulo = ?');
+    params.push(value);
+  }
+  if (body.artista !== undefined) {
+    const value = body.artista.trim();
+    if (!value) throw badRequest('Artista não pode ficar vazio.');
+    sets.push('artista = ?');
+    params.push(value);
+  }
+  if (body.momento !== undefined) {
+    const value = body.momento.trim();
+    if (!value) throw badRequest('Momento não pode ficar vazio.');
+    sets.push('momento = ?');
+    params.push(value);
   }
   if (body.descricao !== undefined) {
     sets.push('descricao = ?');
@@ -435,17 +476,33 @@ musicasRoutes.put('/:id', async (c) => {
     );
   }
   const row = await findMusica(c, c.req.param('id'));
-  return envelope(c, row ? { message: 'Música atualizada.', ...musicaDto(row) } : null);
+  if (!row) return envelope(c, null);
+  const dto = musicaDto(row);
+  await broadcastToTenant(c.env, principal.tenantId, 'musicas.changed', {
+    action: 'updated',
+    item: dto,
+  });
+  await syncTenantMusicRoom(c.env, principal.tenantId);
+  return envelope(c, { message: 'Música atualizada.', ...dto });
 });
 
 musicasRoutes.delete('/:id', async (c) => {
   const principal = c.get('principal');
+  const id = c.req.param('id');
   const result = await execute(
     c.env.DB,
     'DELETE FROM musicas WHERE tenant_id = ? AND id = ?',
-    [principal.tenantId, c.req.param('id')],
+    [principal.tenantId, id],
   );
-  return envelope(c, { ok: result.meta.changes === 1, message: 'Música removida.' });
+  const ok = result.meta.changes === 1;
+  if (ok) {
+    await broadcastToTenant(c.env, principal.tenantId, 'musicas.changed', {
+      action: 'deleted',
+      id,
+    });
+    await syncTenantMusicRoom(c.env, principal.tenantId);
+  }
+  return envelope(c, { ok, message: 'Música removida.' });
 });
 
 // Lists
@@ -867,16 +924,18 @@ homeRoutes.put('/', async (c) => {
       timestamp,
     ],
   );
+  const dto = homeDto({
+    events: JSON.stringify(events),
+    gallery_images: JSON.stringify(galleryImages),
+    gallery_order: galleryOrder,
+    gallery_title: galleryTitle,
+    gallery_title_visible: galleryTitleVisible ? 1 : 0,
+    gallery_title_layout: galleryTitleLayout,
+  });
+  await broadcastToTenant(c.env, principal.tenantId, 'home.settings.updated', dto);
   return envelope(c, {
     message: 'Datas da Home atualizadas.',
-    ...homeDto({
-      events: JSON.stringify(events),
-      gallery_images: JSON.stringify(galleryImages),
-      gallery_order: galleryOrder,
-      gallery_title: galleryTitle,
-      gallery_title_visible: galleryTitleVisible ? 1 : 0,
-      gallery_title_layout: galleryTitleLayout,
-    }),
+    ...dto,
   });
 });
 

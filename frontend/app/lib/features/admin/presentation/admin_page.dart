@@ -7,6 +7,7 @@ import '../../../core/api/query_keys.dart';
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/auth/authenticated_media.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/images/logo_image_processor.dart';
 import '../../../core/widgets/app_brand.dart';
 import '../../../core/query/app_query.dart';
 import '../../../core/theme/app_theme.dart';
@@ -70,7 +71,43 @@ class _AdminPageState extends State<AdminPage> {
   int statsPage = 1;
   int platformPage = 1;
   String? loadError;
+  _AdminMode mode = _AdminMode.family;
   _AdminSection selected = _AdminSection.users;
+
+  bool get _canFamilyAdmin => widget.auth.user?.isAdmin == true;
+  bool get _canSiteAdmin => widget.auth.user?.isPlatformAdmin == true;
+
+  List<_AdminSection> get _sectionsForMode => mode == _AdminMode.family
+      ? const [
+          _AdminSection.users,
+          _AdminSection.family,
+          _AdminSection.notifications,
+          _AdminSection.games,
+          _AdminSection.stats,
+          _AdminSection.home,
+        ]
+      : const [_AdminSection.platform];
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_canFamilyAdmin && _canSiteAdmin) {
+      mode = _AdminMode.site;
+      selected = _AdminSection.platform;
+    }
+  }
+
+  void _setMode(_AdminMode value) {
+    if (value == mode) return;
+    if (value == _AdminMode.family && !_canFamilyAdmin) return;
+    if (value == _AdminMode.site && !_canSiteAdmin) return;
+    setState(() {
+      mode = value;
+      selected = value == _AdminMode.family
+          ? _AdminSection.users
+          : _AdminSection.platform;
+    });
+  }
 
   void _invalidateAdmin() {
     if (mounted) invalidateQueries(context, QueryKeys.admin);
@@ -90,62 +127,62 @@ class _AdminPageState extends State<AdminPage> {
     PaginatedResult<Map<String, dynamic>>? nextPlatform;
     HomeSettingsConfig? nextHomeSettings;
     await Future.wait([
-      _fetchPart('usuários', () async {
-        nextUsers = await widget.repository.listUsersPage(
-          usersPage,
-          _adminPageLimit,
-        );
-      }, errors),
-      _fetchPart('notificações', () async {
-        nextNotifications = await widget.repository.listNotificationsAdminPage(
-          notificationsPage,
-          _adminPageLimit,
-        );
-      }, errors),
-      _fetchPart('agendadas', () async {
-        nextScheduledNotifications =
-            await widget.repository.listScheduledNotifications();
-      }, errors),
-      _fetchPart('perguntas', () async {
-        nextQuestions = await widget.repository.listQuizQuestionsAdminPage(
-          questionsPage,
-          _adminPageLimit,
-        );
-      }, errors),
-      _fetchPart('palavras', () async {
-        nextWords = await widget.repository.listGameWordsAdminPage(
-          wordsPage,
-          _adminPageLimit,
-        );
-      }, errors),
-      _fetchPart('mini jogos', () async {
-        nextMiniGames = await widget.repository.listMiniGamesAdminPage(
-          miniGamesPage,
-          _adminPageLimit,
-        );
-      }, errors),
-      _fetchPart('estatísticas', () async {
-        nextStats = await widget.repository.gameStatsPage(
-          statsPage,
-          _adminPageLimit,
-        );
-      }, errors),
-      _fetchPart('convites', () async {
-        nextInvitations = await widget.repository.listTenantInvitations();
-      }, errors),
-      _fetchPart('família', () async {
-        nextTenantInfo = await widget.repository.getTenantInfo();
-      }, errors),
-      if (widget.auth.user?.isPlatformAdmin == true)
-        _fetchPart('plataforma', () async {
+      if (_canFamilyAdmin) ...[
+        _fetchPart('usuários', () async {
+          nextUsers = await widget.repository.listUsersPage(
+            usersPage,
+            _adminPageLimit,
+          );
+        }, errors),
+        _fetchPart('notificações', () async {
+          nextNotifications = await widget.repository
+              .listNotificationsAdminPage(notificationsPage, _adminPageLimit);
+        }, errors),
+        _fetchPart('agendadas', () async {
+          nextScheduledNotifications =
+              await widget.repository.listScheduledNotifications();
+        }, errors),
+        _fetchPart('perguntas', () async {
+          nextQuestions = await widget.repository.listQuizQuestionsAdminPage(
+            questionsPage,
+            _adminPageLimit,
+          );
+        }, errors),
+        _fetchPart('palavras', () async {
+          nextWords = await widget.repository.listGameWordsAdminPage(
+            wordsPage,
+            _adminPageLimit,
+          );
+        }, errors),
+        _fetchPart('mini jogos', () async {
+          nextMiniGames = await widget.repository.listMiniGamesAdminPage(
+            miniGamesPage,
+            _adminPageLimit,
+          );
+        }, errors),
+        _fetchPart('estatísticas', () async {
+          nextStats = await widget.repository.gameStatsPage(
+            statsPage,
+            _adminPageLimit,
+          );
+        }, errors),
+        _fetchPart('convites', () async {
+          nextInvitations = await widget.repository.listTenantInvitations();
+        }, errors),
+        _fetchPart('família', () async {
+          nextTenantInfo = await widget.repository.getTenantInfo();
+        }, errors),
+        _fetchPart('datas da Home', () async {
+          nextHomeSettings = await widget.repository.getHomeSettings();
+        }, errors),
+      ],
+      if (_canSiteAdmin)
+        _fetchPart('site', () async {
           nextPlatform = await widget.repository.listPlatformTenantsPage(
             platformPage,
             _adminPageLimit,
           );
         }, errors),
-      _fetchPart('datas da Home', () async {
-        nextHomeSettings = await widget.repository.getHomeSettings();
-      }, errors),
     ]);
     return _AdminData(
       users: nextUsers,
@@ -181,14 +218,24 @@ class _AdminPageState extends State<AdminPage> {
       child: AppFixedHeaderScrollView(
         header: AppPageHeader(
           title: 'Administração',
-          subtitle: selected.label,
+          subtitle:
+              '${mode == _AdminMode.family ? 'Família' : 'Site'} • ${selected.label}',
           icon: FamilyIcons.adminPanelSettingsOutlined,
-          actionLabel: 'Seções',
-          actionIcon: FamilyIcons.tuneOutlined,
+          actionLabel: _sectionsForMode.length > 1 ? 'Seções' : null,
+          actionIcon:
+              _sectionsForMode.length > 1 ? FamilyIcons.tuneOutlined : null,
           inlineAction: true,
-          onAction: _openSectionPicker,
+          onAction: _sectionsForMode.length > 1 ? _openSectionPicker : null,
         ),
         children: [
+          _AdminModeSwitch(
+            mode: mode,
+            showFamily: _canFamilyAdmin,
+            showSite: _canSiteAdmin,
+            onFamily: () => _setMode(_AdminMode.family),
+            onSite: () => _setMode(_AdminMode.site),
+          ),
+          const SizedBox(height: 14),
           AppQuery<_AdminData>(
             queryKey: QueryKeys.adminPage(
               usersPage: usersPage,
@@ -236,11 +283,7 @@ class _AdminPageState extends State<AdminPage> {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
             ),
             const SizedBox(height: 12),
-            for (final section in _AdminSection.values.where(
-              (section) =>
-                  section != _AdminSection.platform ||
-                  widget.auth.user?.isPlatformAdmin == true,
-            ))
+            for (final section in _sectionsForMode)
               ListTile(
                 leading: Icon(section.icon),
                 title: Text(section.label),
@@ -421,19 +464,21 @@ class _AdminPageState extends State<AdminPage> {
   }
 
   Future<void> _uploadFamilyLogo() async {
-    final file = await ImagePicker().pickImage(
+    final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery,
-      imageQuality: 90,
-      maxWidth: 1200,
+      maxWidth: 1600,
     );
-    if (file == null) return;
+    if (picked == null) return;
     try {
+      final file = await prepareLogoPng(picked);
       await widget.repository.uploadTenantLogo(file);
       await widget.auth.refreshMe();
       widget.toast.backendSuccess(widget.repository.takeMessage());
       _invalidateAdmin();
     } catch (error) {
-      widget.toast.error(error.toString());
+      widget.toast.error(
+        error.toString().replaceFirst('FormatException: ', ''),
+      );
     }
   }
 
@@ -698,6 +743,8 @@ class _AdminData {
   final String? loadError;
 }
 
+enum _AdminMode { family, site }
+
 enum _AdminSection {
   users,
   family,
@@ -706,6 +753,71 @@ enum _AdminSection {
   stats,
   home,
   platform
+}
+
+class _AdminModeSwitch extends StatelessWidget {
+  const _AdminModeSwitch({
+    required this.mode,
+    required this.showFamily,
+    required this.showSite,
+    required this.onFamily,
+    required this.onSite,
+  });
+
+  final _AdminMode mode;
+  final bool showFamily;
+  final bool showSite;
+  final VoidCallback onFamily;
+  final VoidCallback onSite;
+
+  @override
+  Widget build(BuildContext context) {
+    final family = FamilyButton(
+      label: 'Administrar família',
+      icon: FamilyIcons.homeOutlined,
+      variant: mode == _AdminMode.family
+          ? FamilyButtonVariant.primary
+          : FamilyButtonVariant.secondary,
+      expand: true,
+      onPressed: onFamily,
+    );
+    final site = FamilyButton(
+      label: 'Administrar site',
+      icon: FamilyIcons.adminPanelSettingsOutlined,
+      variant: mode == _AdminMode.site
+          ? FamilyButtonVariant.primary
+          : FamilyButtonVariant.secondary,
+      expand: true,
+      onPressed: onSite,
+    );
+    if (!showFamily || !showSite) {
+      return SizedBox(
+        width: double.infinity,
+        child: showFamily ? family : site,
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 560) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              family,
+              const SizedBox(height: 8),
+              site,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: family),
+            const SizedBox(width: 10),
+            Expanded(child: site),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class _AdminScaffold extends StatelessWidget {
@@ -1184,8 +1296,8 @@ class _PlatformAdminTab extends StatelessWidget {
     return Column(
       children: [
         _AdminToolbar(
-          title: 'Plataforma',
-          subtitle: 'Visão operacional das famílias cadastradas.',
+          title: 'Site',
+          subtitle: 'Famílias cadastradas e configurações do site.',
           action: FamilyFilledButton.icon(
             onPressed: onOpenSettings,
             icon: const Icon(FamilyIcons.tuneOutlined),
@@ -1369,14 +1481,14 @@ class _PlatformSettingsSheetState extends State<_PlatformSettingsSheet> {
   }
 
   Future<void> _uploadLogo() async {
-    final file = await ImagePicker().pickImage(
+    final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery,
-      imageQuality: 90,
-      maxWidth: 1200,
+      maxWidth: 1600,
     );
-    if (file == null) return;
+    if (picked == null) return;
     setState(() => uploading = true);
     try {
+      final file = await prepareLogoPng(picked);
       await widget.repository.uploadPlatformLogo(file);
       brandGlobalVersion.value++;
       widget.toast.backendSuccess(widget.repository.takeMessage());
@@ -1388,7 +1500,9 @@ class _PlatformSettingsSheetState extends State<_PlatformSettingsSheet> {
       }
     } catch (error) {
       if (mounted) setState(() => uploading = false);
-      widget.toast.error(error.toString());
+      widget.toast.error(
+        error.toString().replaceFirst('FormatException: ', ''),
+      );
     }
   }
 
@@ -1418,7 +1532,7 @@ class _PlatformSettingsSheetState extends State<_PlatformSettingsSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const AppSheetHeader(
-              title: 'Plataforma',
+              title: 'Configurações do site',
               subtitle: 'Logo global, termos de uso e privacidade.',
               icon: FamilyIcons.tuneOutlined,
             ),

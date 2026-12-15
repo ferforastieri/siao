@@ -644,7 +644,7 @@ class FamilyRepository {
       data: FormData.fromMap({
         'file': MultipartFile.fromBytes(
           await file.readAsBytes(),
-          filename: file.name,
+          filename: 'site-logo.png',
         ),
       }),
     );
@@ -656,7 +656,7 @@ class FamilyRepository {
       data: FormData.fromMap({
         'file': MultipartFile.fromBytes(
           await file.readAsBytes(),
-          filename: file.name,
+          filename: 'family-logo.png',
         ),
       }),
     );

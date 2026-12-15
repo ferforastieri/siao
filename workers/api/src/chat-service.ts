@@ -441,7 +441,7 @@ export async function sendMessage(
   body: {
     text?: string;
     mediaUrl?: string;
-    mediaType?: 'image' | 'video' | 'sticker';
+    mediaType?: 'image' | 'video' | 'sticker' | 'music';
     senderName?: string;
     replyToMessageId?: string;
   },
@@ -504,7 +504,9 @@ export async function sendMessage(
       ? 'Foto'
       : body.mediaType === 'video'
         ? 'Vídeo'
-        : 'Mensagem';
+        : body.mediaType === 'music'
+          ? 'Música compartilhada'
+          : 'Mensagem';
   const push = await sendPushToUsers(env, session.tenantId, recipients, {
     title: senderName,
     body: preview,

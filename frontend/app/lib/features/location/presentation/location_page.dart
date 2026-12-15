@@ -5,11 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../../core/api/query_keys.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/location/location_controller.dart';
-import '../../../core/query/app_query.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
 import '../../../core/widgets/app_fixed_header_scroll_view.dart';
@@ -40,51 +38,218 @@ class LocationPage extends StatefulWidget {
 
 class _LocationPageState extends State<LocationPage> {
   LatLng? mapCenter;
+  List<LocationSnapshot> _locations = const [];
+  List<LocationPlace> _places = const [];
+  bool _loading = true;
+  Object? _error;
+  int _loadRequest = 0;
+  bool _needsResync = false;
+  Timer? _flushTimer;
+  final Map<String, LocationSnapshot> _pendingLocations = {};
+  final Map<String, LocationPlace> _pendingPlaces = {};
+  final Set<String> _pendingDeletedPlaces = {};
 
   @override
   void initState() {
     super.initState();
-    assert(() {
-      debugPrint('[LocationPage] init');
-      return true;
-    }());
-    widget.repository.socket.on('location.updated', _handleLocationUpdated);
-    widget.repository.socket
-        .on('location.places.changed', _handleLocationPlaceChanged);
-    widget.repository.socket.on('location.settings', _handleLocationSettings);
+    final socket = widget.repository.socket;
+    socket.on('location.updated', _handleLocationUpdated);
+    socket.on('location.places.changed', _handleLocationPlaceChanged);
+    socket.on('location.settings', _handleLocationSettings);
+    socket.on('connect', _handleSocketConnect);
+    socket.on('disconnect', _handleSocketDisconnect);
+    unawaited(_load());
   }
 
   @override
   void dispose() {
-    assert(() {
-      debugPrint('[LocationPage] dispose');
-      return true;
-    }());
-    widget.repository.socket.off('location.updated', _handleLocationUpdated);
-    widget.repository.socket
-        .off('location.places.changed', _handleLocationPlaceChanged);
-    widget.repository.socket.off('location.settings', _handleLocationSettings);
+    final socket = widget.repository.socket;
+    socket.off('location.updated', _handleLocationUpdated);
+    socket.off('location.places.changed', _handleLocationPlaceChanged);
+    socket.off('location.settings', _handleLocationSettings);
+    socket.off('connect', _handleSocketConnect);
+    socket.off('disconnect', _handleSocketDisconnect);
+    _flushTimer?.cancel();
     super.dispose();
   }
 
-  void _handleLocationUpdated(dynamic _) {
-    if (mounted) invalidateQueries(context, QueryKeys.locations);
+  Future<void> _load({bool silent = false}) async {
+    final request = ++_loadRequest;
+    if (!silent && mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final locationsFuture = widget.repository.listLocations();
+      final placesFuture = widget.repository.listLocationPlaces();
+      final locations = await locationsFuture;
+      final places = await placesFuture;
+      if (!mounted || request != _loadRequest) return;
+      _pendingLocations.clear();
+      _pendingPlaces.clear();
+      _pendingDeletedPlaces.clear();
+      setState(() {
+        _locations = _sortLocations(locations);
+        _places = _sortPlaces(places);
+        _loading = false;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted || request != _loadRequest) return;
+      if (!silent || (_locations.isEmpty && _places.isEmpty)) {
+        setState(() {
+          _loading = false;
+          _error = error;
+        });
+      }
+    }
   }
 
-  void _handleLocationPlaceChanged(dynamic _) {
-    if (mounted) invalidateQueries(context, QueryKeys.locationPlaces);
+  List<LocationSnapshot> _sortLocations(Iterable<LocationSnapshot> items) {
+    final list = items.toList();
+    list.sort((a, b) => b.at.compareTo(a.at));
+    return list;
   }
 
-  void _handleLocationSettings(dynamic _) {
+  List<LocationPlace> _sortPlaces(Iterable<LocationPlace> items) {
+    final list = items.toList();
+    list.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    return list;
+  }
+
+  void _handleLocationUpdated(dynamic data) {
+    if (data is! Map) return;
+    final snapshot = LocationSnapshot.fromJson(
+      Map<String, dynamic>.from(data),
+    );
+    _pendingLocations[snapshot.userId ?? snapshot.id] = snapshot;
+    _scheduleFlush();
+  }
+
+  void _handleLocationPlaceChanged(dynamic data) {
+    if (data is! Map) return;
+    final map = Map<String, dynamic>.from(data);
+    if (map['id'] == null) return;
+    final id = map['id'].toString();
+    if (map['latitude'] != null &&
+        map['longitude'] != null &&
+        map['name'] != null) {
+      final place = LocationPlace.fromJson(map);
+      _pendingPlaces[place.id] = place;
+      _pendingDeletedPlaces.remove(place.id);
+    } else {
+      _pendingPlaces.remove(id);
+      _pendingDeletedPlaces.add(id);
+    }
+    _scheduleFlush();
+  }
+
+  void _handleLocationSettings(dynamic data) {
+    if (data is! Map) return;
+    final map = Map<String, dynamic>.from(data);
+    final userId = map['userId']?.toString();
+    final enabled = map['enabled'];
+    if (userId == null || userId == widget.auth.user?.id) {
+      unawaited(widget.auth.refreshMe().catchError((_) {}));
+    }
+    if (userId != null && userId.isNotEmpty) {
+      if (enabled == false) {
+        _pendingLocations.remove(userId);
+        final hadUser = _locations.any(
+          (item) => (item.userId ?? item.id) == userId,
+        );
+        if (hadUser && mounted) {
+          setState(() {
+            _locations = _locations
+                .where((item) => (item.userId ?? item.id) != userId)
+                .toList();
+          });
+        }
+      }
+      return;
+    }
+    if (enabled == false) {
+      _pendingLocations.clear();
+      if (_locations.isNotEmpty && mounted) {
+        setState(() => _locations = const []);
+      }
+      return;
+    }
+    unawaited(_load(silent: true));
+  }
+
+  void _handleSocketDisconnect(dynamic _) {
+    _needsResync = true;
+  }
+
+  void _handleSocketConnect(dynamic _) {
+    if (!_needsResync) return;
+    _needsResync = false;
+    unawaited(_load(silent: true));
+  }
+
+  void _scheduleFlush() {
+    if (_flushTimer?.isActive == true) return;
+    _flushTimer = Timer(const Duration(milliseconds: 180), _flushPending);
+  }
+
+  void _flushPending() {
+    _flushTimer = null;
     if (!mounted) return;
-    unawaited(widget.auth.refreshMe());
-    invalidateQueries(context, QueryKeys.locations);
-    invalidateQueries(context, QueryKeys.locationPlaces);
+    if (_pendingLocations.isEmpty &&
+        _pendingPlaces.isEmpty &&
+        _pendingDeletedPlaces.isEmpty) {
+      return;
+    }
+    final locations = <String, LocationSnapshot>{
+      for (final item in _locations) (item.userId ?? item.id): item,
+    }..addAll(_pendingLocations);
+    final places = <String, LocationPlace>{
+      for (final place in _places) place.id: place,
+    };
+    for (final id in _pendingDeletedPlaces) {
+      places.remove(id);
+    }
+    places.addAll(_pendingPlaces);
+    _pendingLocations.clear();
+    _pendingPlaces.clear();
+    _pendingDeletedPlaces.clear();
+    setState(() {
+      _locations = _sortLocations(locations.values);
+      _places = _sortPlaces(places.values);
+    });
+  }
+
+  void _upsertPlace(LocationPlace place) {
+    if (!mounted) return;
+    final places = {
+      for (final item in _places) item.id: item,
+      place.id: place,
+    };
+    setState(() => _places = _sortPlaces(places.values));
+  }
+
+  void _removePlace(String id) {
+    if (!mounted) return;
+    setState(() {
+      _places = _places.where((place) => place.id != id).toList();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
+    LocationSnapshot? currentLocation;
+    for (final item in _locations) {
+      if (item.userId == widget.auth.user?.id) {
+        currentLocation = item;
+        break;
+      }
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -101,64 +266,46 @@ class _LocationPageState extends State<LocationPage> {
           icon: FamilyIcons.locationOnOutlined,
         ),
         children: [
-          AppQuery<List<LocationPlace>>(
-            queryKey: QueryKeys.locationPlaces,
-            queryFn: widget.repository.listLocationPlaces,
-            loading: const _LocationLoadingSkeleton(),
-            builder: (context, places, _) => AppQuery<List<LocationSnapshot>>(
-              queryKey: QueryKeys.locations,
-              queryFn: widget.repository.listLocations,
-              loading: const _LocationLoadingSkeleton(),
-              builder: (context, locations, refetch) {
-                assert(() {
-                  debugPrint(
-                    '[LocationPage] loaded places=${places.length} '
-                    'locations=${locations.length}',
-                  );
-                  return true;
-                }());
-                LocationSnapshot? currentLocation;
-                for (final item in locations) {
-                  if (item.userId == widget.auth.user?.id) {
-                    currentLocation = item;
-                    break;
-                  }
-                }
-                return Column(
-                  children: [
-                    if (!kIsWeb) ...[
-                      _LocationActions(
-                        currentLocation: currentLocation,
-                        onSos: _sendSos,
-                        onCheckIn: _sendCheckIn,
-                      ),
-                      const SizedBox(height: 16),
-                    ] else ...[
-                      const _LocationReadOnlyNote(),
-                      const SizedBox(height: 16),
-                    ],
-                    _LocationMapPanel(
-                      locations: locations,
-                      places: places,
-                      canManage: !kIsWeb,
-                      onCenterChanged: (center) => mapCenter = center,
-                      onCreatePlace: () => _openPlaceSheet(locations),
-                      onEditPlace: (place) => _openPlaceSheet(
-                        locations,
-                        place: place,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _LocationList(
-                      locations: locations,
-                      places: places,
-                      currentLocation: currentLocation,
-                    ),
-                  ],
-                );
-              },
+          if (_loading && _locations.isEmpty && _places.isEmpty)
+            const _LocationLoadingSkeleton()
+          else if (_error != null && _locations.isEmpty && _places.isEmpty)
+            _LocationErrorState(
+              error: _error!,
+              onRetry: () => _load(),
+            )
+          else
+            Column(
+              children: [
+                if (!kIsWeb) ...[
+                  _LocationActions(
+                    currentLocation: currentLocation,
+                    onSos: _sendSos,
+                    onCheckIn: _sendCheckIn,
+                  ),
+                  const SizedBox(height: 16),
+                ] else ...[
+                  const _LocationReadOnlyNote(),
+                  const SizedBox(height: 16),
+                ],
+                _LocationMapPanel(
+                  locations: _locations,
+                  places: _places,
+                  canManage: !kIsWeb,
+                  onCenterChanged: (center) => mapCenter = center,
+                  onCreatePlace: () => _openPlaceSheet(_locations),
+                  onEditPlace: (place) => _openPlaceSheet(
+                    _locations,
+                    place: place,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _LocationList(
+                  locations: _locations,
+                  places: _places,
+                  currentLocation: currentLocation,
+                ),
+              ],
             ),
-          ),
         ],
       ),
     );
@@ -215,13 +362,11 @@ class _LocationPageState extends State<LocationPage> {
         initialCenter: initial,
         onDelete: place == null ? null : () => _deletePlace(place),
         onSave: (data) async {
-          if (place == null) {
-            await widget.repository.createLocationPlace(data);
-          } else {
-            await widget.repository.updateLocationPlace(place.id, data);
-          }
+          final saved = place == null
+              ? await widget.repository.createLocationPlace(data)
+              : await widget.repository.updateLocationPlace(place.id, data);
           widget.toast.backendSuccess(widget.repository.takeMessage());
-          if (mounted) invalidateQueries(context, QueryKeys.locationPlaces);
+          if (saved != null) _upsertPlace(saved);
         },
       ),
     );
@@ -230,7 +375,7 @@ class _LocationPageState extends State<LocationPage> {
   Future<void> _deletePlace(LocationPlace place) async {
     await widget.repository.deleteLocationPlace(place.id);
     widget.toast.backendSuccess(widget.repository.takeMessage());
-    if (mounted) invalidateQueries(context, QueryKeys.locationPlaces);
+    _removePlace(place.id);
   }
 }
 
@@ -276,83 +421,86 @@ class _LocationMapPanel extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             child: SizedBox(
               height: desktop ? 460 : 320,
-              child: FlutterMap(
-                options: MapOptions(
-                  initialCenter: center,
-                  initialZoom: locations.isEmpty && places.isEmpty ? 4 : 14,
-                  minZoom: 3,
-                  maxZoom: 19,
-                  interactionOptions: const InteractionOptions(
-                    flags: InteractiveFlag.drag |
-                        InteractiveFlag.pinchMove |
-                        InteractiveFlag.pinchZoom |
-                        InteractiveFlag.scrollWheelZoom |
-                        InteractiveFlag.doubleTapZoom,
+              child: RepaintBoundary(
+                child: FlutterMap(
+                  options: MapOptions(
+                    initialCenter: center,
+                    initialZoom: locations.isEmpty && places.isEmpty ? 4 : 14,
+                    minZoom: 3,
+                    maxZoom: 19,
+                    interactionOptions: const InteractionOptions(
+                      flags: InteractiveFlag.drag |
+                          InteractiveFlag.pinchMove |
+                          InteractiveFlag.pinchZoom |
+                          InteractiveFlag.scrollWheelZoom |
+                          InteractiveFlag.doubleTapZoom,
+                    ),
+                    onPositionChanged: (camera, hasGesture) {
+                      if (hasGesture) onCenterChanged(camera.center);
+                    },
                   ),
-                  onPositionChanged: (camera, hasGesture) {
-                    if (hasGesture) onCenterChanged(camera.center);
-                  },
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          '${AppConfig.apiBaseUrl}/map/tiles/{z}/{x}/{y}',
+                      userAgentPackageName: 'com.siao.app',
+                    ),
+                    RichAttributionWidget(
+                      attributions: [
+                        TextSourceAttribution('OpenStreetMap contributors'),
+                      ],
+                    ),
+                    CircleLayer(
+                      circles: [
+                        for (final place in places)
+                          CircleMarker(
+                            point: LatLng(place.latitude, place.longitude),
+                            radius: place.radiusMeters.toDouble(),
+                            useRadiusInMeter: true,
+                            color: palette.primary.withValues(alpha: .12),
+                            borderColor: palette.primary.withValues(alpha: .55),
+                            borderStrokeWidth: 2,
+                          ),
+                      ],
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        for (final place in places)
+                          Marker(
+                            point: LatLng(place.latitude, place.longitude),
+                            width: 132,
+                            height: 76,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(FamilyIcons.homeWorkOutlined,
+                                    color: palette.primary, size: 32),
+                                _MapLabel(text: place.name),
+                              ],
+                            ),
+                          ),
+                        for (final location in locations)
+                          Marker(
+                            point:
+                                LatLng(location.latitude, location.longitude),
+                            width: 96,
+                            height: 74,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _MapLabel(
+                                  text: _shortName(location),
+                                  highlighted: true,
+                                ),
+                                Icon(FamilyIcons.locationOn,
+                                    color: palette.primary, size: 38),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
-                children: [
-                  TileLayer(
-                    urlTemplate:
-                        '${AppConfig.apiBaseUrl}/map/tiles/{z}/{x}/{y}',
-                    userAgentPackageName: 'com.siao.app',
-                  ),
-                  RichAttributionWidget(
-                    attributions: [
-                      TextSourceAttribution('OpenStreetMap contributors'),
-                    ],
-                  ),
-                  CircleLayer(
-                    circles: [
-                      for (final place in places)
-                        CircleMarker(
-                          point: LatLng(place.latitude, place.longitude),
-                          radius: place.radiusMeters.toDouble(),
-                          useRadiusInMeter: true,
-                          color: palette.primary.withValues(alpha: .12),
-                          borderColor: palette.primary.withValues(alpha: .55),
-                          borderStrokeWidth: 2,
-                        ),
-                    ],
-                  ),
-                  MarkerLayer(
-                    markers: [
-                      for (final place in places)
-                        Marker(
-                          point: LatLng(place.latitude, place.longitude),
-                          width: 132,
-                          height: 76,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(FamilyIcons.homeWorkOutlined,
-                                  color: palette.primary, size: 32),
-                              _MapLabel(text: place.name),
-                            ],
-                          ),
-                        ),
-                      for (final location in locations)
-                        Marker(
-                          point: LatLng(location.latitude, location.longitude),
-                          width: 96,
-                          height: 74,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _MapLabel(
-                                text: _shortName(location),
-                                highlighted: true,
-                              ),
-                              Icon(FamilyIcons.locationOn,
-                                  color: palette.primary, size: 38),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
               ),
             ),
           ),
@@ -389,6 +537,45 @@ class _LocationMapPanel extends StatelessWidget {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LocationErrorState extends StatelessWidget {
+  const _LocationErrorState({required this.error, required this.onRetry});
+
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return FamilyCard(
+      maxWidth: 1200,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(FamilyIcons.errorOutline, color: palette.primary, size: 40),
+          const SizedBox(height: 12),
+          const Text(
+            'Não foi possível carregar a localização.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            error.toString(),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: palette.muted),
+          ),
+          const SizedBox(height: 14),
+          FamilyButton(
+            onPressed: onRetry,
+            label: 'Tentar novamente',
+            icon: FamilyIcons.refresh,
+          ),
         ],
       ),
     );
@@ -1062,7 +1249,7 @@ class _LocationPlaceSheetState extends State<_LocationPlaceSheet> {
                       RichAttributionWidget(
                         attributions: [
                           TextSourceAttribution('OpenStreetMap contributors'),
-                            ],
+                        ],
                       ),
                       CircleLayer(
                         circles: [

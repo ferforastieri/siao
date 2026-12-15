@@ -63,12 +63,10 @@ class AppUser {
         locationEnabled:
             ((json['tenant'] as Map?)?['locationEnabled']) != false,
         locationSharing: json['locationSharing'] != false,
-        hasTenantLogo:
-            ((json['tenant'] as Map?)?['hasLogo']) == true,
+        hasTenantLogo: ((json['tenant'] as Map?)?['hasLogo']) == true,
         tenantLogoVersion:
             ((json['tenant'] as Map?)?['logoVersion'] as num?)?.toInt(),
-        planCode:
-            ((json['tenant'] as Map?)?['planCode'] ?? 'free').toString(),
+        planCode: ((json['tenant'] as Map?)?['planCode'] ?? 'free').toString(),
         billingInterval:
             ((json['tenant'] as Map?)?['billingInterval'])?.toString(),
       );
@@ -390,6 +388,7 @@ class ChatMessageReply {
     final value = text?.trim();
     if (value?.isNotEmpty == true) return value!;
     if (mediaType == 'sticker') return mediaUrl ?? 'Figurinha';
+    if (mediaType == 'music') return 'Música compartilhada';
     if (mediaUrl?.isNotEmpty == true) return 'Mídia';
     return 'Mensagem';
   }

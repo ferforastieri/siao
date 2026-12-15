@@ -23,7 +23,6 @@ interface LogoRow {
   logo_updated_at: number | null;
 }
 
-const allowedImages = /^image\/(png|jpe?g|webp)$/i;
 const maxLogoSize = 8_000_000;
 
 async function settings(env: AppEnv['Bindings']): Promise<SettingsRow> {
@@ -64,21 +63,25 @@ async function storeLogo(
   keyPrefix: string,
 ): Promise<{ key: string; version: number }> {
   const file = form.get('file');
-  if (!(file instanceof File)) throw badRequest('Envie uma imagem.');
-  if (!allowedImages.test(file.type)) {
-    throw badRequest('Use uma imagem PNG, JPG ou WebP.');
+  if (!(file instanceof File)) throw badRequest('Envie uma logo em PNG.');
+  if (file.type.toLowerCase() !== 'image/png') {
+    throw badRequest('A logo precisa ser enviada em PNG.');
   }
   if (file.size > maxLogoSize) {
     throw badRequest('A imagem deve ter no máximo 8 MB.');
   }
-  const extension = file.type === 'image/png'
-    ? '.png'
-    : file.type === 'image/webp'
-      ? '.webp'
-      : '.jpg';
-  const key = `${keyPrefix}/${crypto.randomUUID()}${extension}`;
-  await c.env.MEDIA.put(key, await file.arrayBuffer(), {
-    httpMetadata: { contentType: file.type },
+  const bytes = await file.arrayBuffer();
+  const header = new Uint8Array(bytes.slice(0, 8));
+  const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (
+    header.length < pngSignature.length ||
+    pngSignature.some((value, index) => header[index] !== value)
+  ) {
+    throw badRequest('A logo precisa ser um arquivo PNG válido.');
+  }
+  const key = `${keyPrefix}/${crypto.randomUUID()}.png`;
+  await c.env.MEDIA.put(key, bytes, {
+    httpMetadata: { contentType: 'image/png' },
   });
   return { key, version: now() };
 }

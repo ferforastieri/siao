@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../data/family_repository.dart';
 import '../../data/models.dart';
 import '../api/socket_api_client.dart';
+import '../music/music_room.dart';
 import '../socket/socket_client.dart';
 
 class ChatController extends ChangeNotifier {
@@ -289,6 +290,27 @@ class ChatController extends ChangeNotifier {
     if (!messages.any((item) => item.id == message.id)) {
       messages.add(message);
       _markConversationRead(message.conversationId);
+      notifyListeners();
+    }
+  }
+
+  Future<void> shareMusic({
+    required String conversationId,
+    required MusicSharePayload payload,
+    String? senderName,
+  }) async {
+    final row = await api.mutate<Map<String, dynamic>>('chat.message.send', {
+      'conversationId': conversationId,
+      'mediaUrl': payload.encode(),
+      'mediaType': 'music',
+      if (senderName != null && senderName.trim().isNotEmpty)
+        'senderName': senderName.trim(),
+    });
+    final message = ChatMessage.fromJson(row);
+    if (active?.id == conversationId &&
+        !messages.any((item) => item.id == message.id)) {
+      messages.add(message);
+      _markConversationRead(conversationId);
       notifyListeners();
     }
   }

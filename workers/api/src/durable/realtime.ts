@@ -1,6 +1,61 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../env';
+import { queryAll } from '../db';
 import { routeRealtimeEvent, type RealtimeSession } from '../realtime-service';
+import { parseYoutubeVideoId, youtubeThumbnailUrl } from '../youtube';
+
+interface MusicTrackRow {
+  id: string;
+  titulo: string;
+  artista: string;
+  link_spotify: string;
+}
+
+interface MusicTrack {
+  id: string;
+  youtubeId: string;
+  title: string;
+  artist: string;
+  thumbnailUrl: string;
+}
+
+interface MusicRoomState {
+  itemId: string | null;
+  youtubeId: string | null;
+  title: string | null;
+  artist: string | null;
+  thumbnailUrl: string | null;
+  playing: boolean;
+  positionSeconds: number;
+  updatedAt: number;
+  updatedBy: string | null;
+  updatedByName: string | null;
+  ended: boolean;
+}
+
+const musicRoomKey = 'musicRoom';
+
+function emptyMusicRoom(timestamp: number): MusicRoomState {
+  return {
+    itemId: null,
+    youtubeId: null,
+    title: null,
+    artist: null,
+    thumbnailUrl: null,
+    playing: false,
+    positionSeconds: 0,
+    updatedAt: timestamp,
+    updatedBy: null,
+    updatedByName: null,
+    ended: false,
+  };
+}
+
+function parsePosition(value: unknown, fallback = 0): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric < 0) return fallback;
+  return numeric;
+}
 
 export class TenantRealtime extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
@@ -14,6 +69,12 @@ export class TenantRealtime extends DurableObject<Env> {
         exceptUserId?: string;
       };
       this.broadcast(body.event, body.data, body.conversationId, body.exceptUserId);
+      return new Response(null, { status: 204 });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/music/sync') {
+      const tenantId = request.headers.get('x-tenant-id') ?? '';
+      if (tenantId) await this.syncMusicRoom(tenantId);
       return new Response(null, { status: 204 });
     }
 
@@ -57,6 +118,28 @@ export class TenantRealtime extends DurableObject<Env> {
       return;
     }
     const session = (ws.deserializeAttachment() ?? {}) as RealtimeSession;
+    if (payload.event.startsWith('music.room.')) {
+      try {
+        const result = await this.handleMusicEvent(session, payload.event, payload.data);
+        ws.send(
+          JSON.stringify({
+            id: payload.id,
+            ok: true,
+            message: result.message,
+            data: result.data,
+          }),
+        );
+      } catch (error) {
+        ws.send(
+          JSON.stringify({
+            id: payload.id,
+            ok: false,
+            message: error instanceof Error ? error.message : 'Erro no servidor.',
+          }),
+        );
+      }
+      return;
+    }
     try {
       const result = await routeRealtimeEvent(this.env, session, payload.event, payload.data);
       if (result.conversationId && !session.conversationIds.includes(result.conversationId)) {
@@ -95,6 +178,249 @@ export class TenantRealtime extends DurableObject<Env> {
       ws.close(code, reason);
     } catch {
       // already closed
+    }
+  }
+
+  private async readMusicRoom(): Promise<MusicRoomState | null> {
+    return (await this.ctx.storage.get<MusicRoomState>(musicRoomKey)) ?? null;
+  }
+
+  private async writeMusicRoom(state: MusicRoomState): Promise<void> {
+    await this.ctx.storage.put(musicRoomKey, state);
+  }
+
+  private async loadPlaylistTracks(tenantId: string): Promise<MusicTrack[]> {
+    const rows = await queryAll<MusicTrackRow>(
+      this.env.DB,
+      `SELECT id, titulo, artista, link_spotify
+         FROM musicas
+        WHERE tenant_id = ?
+        ORDER BY created_at ASC, id ASC`,
+      [tenantId],
+    );
+    const tracks: MusicTrack[] = [];
+    for (const row of rows) {
+      const youtubeId = parseYoutubeVideoId(row.link_spotify);
+      if (!youtubeId) continue;
+      tracks.push({
+        id: row.id,
+        youtubeId,
+        title: row.titulo,
+        artist: row.artista,
+        thumbnailUrl: youtubeThumbnailUrl(youtubeId),
+      });
+    }
+    return tracks;
+  }
+
+  private async handleMusicEvent(
+    session: RealtimeSession,
+    event: string,
+    payload: unknown,
+  ): Promise<{ data: unknown; message: string }> {
+    if (!session.isAdmin && !session.access.includes('playlist')) {
+      throw new Error('Acesso não liberado para este recurso.');
+    }
+    const stored = await this.readMusicRoom();
+    const current = stored ?? emptyMusicRoom(Date.now());
+    if (event === 'music.room.get') {
+      return { data: current, message: 'Requisição concluída.' };
+    }
+    if (event !== 'music.room.action') {
+      throw new Error(`Evento não suportado: ${event}`);
+    }
+    const data = (payload ?? {}) as Record<string, unknown>;
+    const action = typeof data.action === 'string' ? data.action : '';
+    const tracks = await this.loadPlaylistTracks(session.tenantId);
+    const timestamp = Date.now();
+    const actor = { updatedBy: session.userId, updatedByName: session.name };
+    let next: MusicRoomState = current;
+    let changed = false;
+    const findTrack = (id: unknown) =>
+      typeof id === 'string' ? tracks.find((track) => track.id === id) ?? null : null;
+    const withTrack = (
+      track: MusicTrack,
+      playing: boolean,
+      positionSeconds: number,
+      ended = false,
+    ): MusicRoomState => ({
+      itemId: track.id,
+      youtubeId: track.youtubeId,
+      title: track.title,
+      artist: track.artist,
+      thumbnailUrl: track.thumbnailUrl,
+      playing,
+      positionSeconds,
+      updatedAt: timestamp,
+      ...actor,
+      ended,
+    });
+
+    switch (action) {
+      case 'play':
+      case 'playItem': {
+        const selected =
+          findTrack(data.itemId) ??
+          (action === 'play' && current.itemId ? findTrack(current.itemId) : null) ??
+          tracks[0] ??
+          null;
+        if (!selected) throw new Error('A playlist ainda não tem músicas para tocar.');
+        const keepPosition =
+          action === 'play' && !data.itemId && selected.id === current.itemId;
+        next = withTrack(
+          selected,
+          true,
+          parsePosition(
+            data.positionSeconds,
+            keepPosition ? current.positionSeconds : 0,
+          ),
+        );
+        changed = true;
+        break;
+      }
+      case 'pause': {
+        if (!current.itemId) break;
+        next = {
+          ...current,
+          playing: false,
+          positionSeconds: parsePosition(data.positionSeconds, current.positionSeconds),
+          updatedAt: timestamp,
+          ...actor,
+          ended: false,
+        };
+        changed = true;
+        break;
+      }
+      case 'resume': {
+        const selected = findTrack(current.itemId);
+        if (!selected) {
+          if (!tracks.length) throw new Error('A playlist ainda não tem músicas para tocar.');
+          next = withTrack(tracks[0], true, 0);
+        } else {
+          next = {
+            ...current,
+            youtubeId: selected.youtubeId,
+            title: selected.title,
+            artist: selected.artist,
+            thumbnailUrl: selected.thumbnailUrl,
+            playing: true,
+            positionSeconds: parsePosition(data.positionSeconds, current.positionSeconds),
+            updatedAt: timestamp,
+            ...actor,
+            ended: false,
+          };
+        }
+        changed = true;
+        break;
+      }
+      case 'seek': {
+        if (!current.itemId) break;
+        next = {
+          ...current,
+          positionSeconds: parsePosition(data.positionSeconds, current.positionSeconds),
+          updatedAt: timestamp,
+          ...actor,
+        };
+        changed = true;
+        break;
+      }
+      case 'next':
+      case 'autoNext':
+      case 'prev': {
+        const fromItemId = typeof data.fromItemId === 'string' ? data.fromItemId : null;
+        if (action === 'autoNext' && fromItemId && current.itemId !== fromItemId) {
+          return { data: current, message: 'Requisição concluída.' };
+        }
+        if (!tracks.length) {
+          if (current.itemId || current.playing) {
+            next = { ...emptyMusicRoom(timestamp), ...actor, ended: true };
+            changed = true;
+          }
+          break;
+        }
+        const currentIndex = tracks.findIndex((track) => track.id === current.itemId);
+        if (action === 'prev') {
+          const position = parsePosition(data.positionSeconds, current.positionSeconds);
+          if (currentIndex >= 0 && position > 3) {
+            next = {
+              ...current,
+              positionSeconds: 0,
+              updatedAt: timestamp,
+              ...actor,
+              ended: false,
+            };
+          } else {
+            const targetIndex = currentIndex <= 0 ? 0 : currentIndex - 1;
+            next = withTrack(tracks[targetIndex], true, 0);
+          }
+          changed = true;
+          break;
+        }
+        const targetIndex = currentIndex + 1;
+        if (targetIndex < tracks.length) {
+          next = withTrack(tracks[targetIndex], true, 0);
+        } else {
+          next = { ...emptyMusicRoom(timestamp), ...actor, ended: true };
+        }
+        changed = true;
+        break;
+      }
+      case 'stop': {
+        next = { ...emptyMusicRoom(timestamp), ...actor };
+        changed = true;
+        break;
+      }
+      default:
+        throw new Error('Ação inválida.');
+    }
+
+    if (changed) {
+      await this.writeMusicRoom(next);
+      this.broadcast('music.room.updated', next);
+    }
+    return { data: next, message: 'Playlist atualizada.' };
+  }
+
+  private async syncMusicRoom(tenantId: string): Promise<void> {
+    const stored = await this.readMusicRoom();
+    if (!stored) return;
+    const tracks = await this.loadPlaylistTracks(tenantId);
+    const current = stored.itemId
+      ? tracks.find((track) => track.id === stored.itemId) ?? null
+      : null;
+    if (stored.itemId && !current) {
+      const next: MusicRoomState = {
+        ...emptyMusicRoom(Date.now()),
+        updatedBy: stored.updatedBy,
+        updatedByName: stored.updatedByName,
+      };
+      await this.writeMusicRoom(next);
+      this.broadcast('music.room.updated', next);
+      return;
+    }
+    if (current) {
+      const metadataChanged =
+        stored.youtubeId !== current.youtubeId ||
+        stored.title !== current.title ||
+        stored.artist !== current.artist ||
+        stored.thumbnailUrl !== current.thumbnailUrl;
+      if (!metadataChanged) return;
+      const timestamp = Date.now();
+      const positionSeconds = stored.playing
+        ? stored.positionSeconds +
+          Math.max(0, timestamp - stored.updatedAt) / 1000
+        : stored.positionSeconds;
+      const updated: MusicRoomState = {
+        ...stored,
+        youtubeId: current.youtubeId,
+        title: current.title,
+        artist: current.artist,
+        thumbnailUrl: current.thumbnailUrl,
+        positionSeconds,
+        updatedAt: timestamp,
+      };
+      await this.writeMusicRoom(updated);
+      this.broadcast('music.room.updated', updated);
     }
   }
 

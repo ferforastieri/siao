@@ -10,14 +10,12 @@ class AppHeaderActionsScope extends InheritedWidget {
     required this.onNotifications,
     required this.onTheme,
     required this.notificationCount,
-    required this.onNavigation,
     required super.child,
   });
 
   final VoidCallback onNotifications;
   final VoidCallback onTheme;
   final int notificationCount;
-  final VoidCallback onNavigation;
 
   static AppHeaderActionsScope? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<AppHeaderActionsScope>();
@@ -27,8 +25,7 @@ class AppHeaderActionsScope extends InheritedWidget {
   bool updateShouldNotify(AppHeaderActionsScope oldWidget) {
     return onNotifications != oldWidget.onNotifications ||
         onTheme != oldWidget.onTheme ||
-        notificationCount != oldWidget.notificationCount ||
-        onNavigation != oldWidget.onNavigation;
+        notificationCount != oldWidget.notificationCount;
   }
 }
 
@@ -85,10 +82,7 @@ class AppPageHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             if (!desktop) ...[
-              _AppHeaderLogoButton(
-                onPressed: mobileActions?.onNavigation,
-                palette: palette,
-              ),
+              _AppHeaderLogo(palette: palette),
               const SizedBox(width: 12),
             ],
             Expanded(
@@ -167,57 +161,29 @@ class AppPageHeader extends StatelessWidget {
   }
 }
 
-class _AppHeaderLogoButton extends StatelessWidget {
-  const _AppHeaderLogoButton({required this.onPressed, required this.palette});
+class _AppHeaderLogo extends StatelessWidget {
+  const _AppHeaderLogo({required this.palette});
 
-  final VoidCallback? onPressed;
   final AppPalette palette;
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'Abrir menu',
-      child: Semantics(
-        button: true,
-        label: 'Abrir navegação',
-        child: InkResponse(
-          onTap: onPressed,
-          radius: 28,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: palette.card.withValues(alpha: .92),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: palette.primary.withValues(alpha: .22),
-                  ),
-                ),
-                child: const ClipOval(
-                  child: AppBrandLogo(fit: BoxFit.cover),
-                ),
-              ),
-              Positioned(
-                right: -3,
-                bottom: -2,
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: palette.primary,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: palette.card, width: 1.5),
-                  ),
-                  child: const Icon(FamilyIcons.menuRounded,
-                      size: 12, color: Colors.white),
-                ),
-              ),
-            ],
+    return Semantics(
+      image: true,
+      label: 'Sião',
+      child: Container(
+        width: 42,
+        height: 42,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: palette.card.withValues(alpha: .92),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: palette.primary.withValues(alpha: .22),
           ),
+        ),
+        child: const ClipOval(
+          child: AppBrandLogo(fit: BoxFit.cover),
         ),
       ),
     );

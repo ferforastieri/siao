@@ -45,6 +45,7 @@ class _HomePageState extends State<HomePage> {
   String galleryTitleLayout = 'arc';
   String? loadError;
   int _loadRequest = 0;
+  bool _needsResync = false;
 
   @override
   void initState() {
@@ -56,13 +57,57 @@ class _HomePageState extends State<HomePage> {
       if (events.isEmpty || !mounted) return;
       setState(() => counters = _buildCounters(events));
     });
-    _loadSettings();
+    widget.repository.socket
+        .on('home.settings.updated', _handleHomeSettingsUpdated);
+    widget.repository.socket.on('disconnect', _handleSocketDisconnect);
+    widget.repository.socket.on('connect', _handleSocketConnect);
+    unawaited(_loadSettings());
   }
 
   @override
   void dispose() {
+    widget.repository.socket
+        .off('home.settings.updated', _handleHomeSettingsUpdated);
+    widget.repository.socket.off('disconnect', _handleSocketDisconnect);
+    widget.repository.socket.off('connect', _handleSocketConnect);
     timer.cancel();
     super.dispose();
+  }
+
+  void _handleHomeSettingsUpdated(dynamic data) {
+    if (!mounted || data is! Map) return;
+    final loaded = HomeSettingsConfig.fromJson(
+      Map<String, dynamic>.from(data),
+    );
+    _applySettings(loaded, invalidatePendingLoad: true);
+  }
+
+  void _handleSocketDisconnect(dynamic _) {
+    _needsResync = true;
+  }
+
+  void _handleSocketConnect(dynamic _) {
+    if (!_needsResync) return;
+    _needsResync = false;
+    unawaited(_loadSettings());
+  }
+
+  void _applySettings(
+    HomeSettingsConfig loaded, {
+    bool invalidatePendingLoad = false,
+  }) {
+    if (!mounted) return;
+    if (invalidatePendingLoad) _loadRequest++;
+    setState(() {
+      loadError = null;
+      events = loaded.events;
+      galleryImages = loaded.galleryImages;
+      galleryOrder = loaded.galleryOrder;
+      galleryTitle = loaded.galleryTitle;
+      galleryTitleVisible = loaded.galleryTitleVisible;
+      galleryTitleLayout = loaded.galleryTitleLayout;
+      counters = _buildCounters(events);
+    });
   }
 
   Future<void> _loadSettings() async {
@@ -83,16 +128,7 @@ class _HomePageState extends State<HomePage> {
         shouldRetry: _isRetryableHomeError,
       );
       if (!mounted || request != _loadRequest) return;
-      setState(() {
-        loadError = null;
-        events = loaded.events;
-        galleryImages = loaded.galleryImages;
-        galleryOrder = loaded.galleryOrder;
-        galleryTitle = loaded.galleryTitle;
-        galleryTitleVisible = loaded.galleryTitleVisible;
-        galleryTitleLayout = loaded.galleryTitleLayout;
-        counters = _buildCounters(events);
-      });
+      _applySettings(loaded);
     } catch (error) {
       if (!mounted || request != _loadRequest) return;
       setState(() {

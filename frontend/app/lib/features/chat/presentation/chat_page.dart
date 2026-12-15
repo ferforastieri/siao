@@ -2,6 +2,7 @@ import 'package:family_ui/family_ui.dart';
 import '../../../core/widgets/app_brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,6 +10,7 @@ import '../../../core/auth/auth_controller.dart';
 import '../../../core/auth/authenticated_media.dart';
 import '../../../core/chat/chat_controller.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/music/music_room.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
 import '../../../core/widgets/app_page_header.dart';
@@ -1120,6 +1122,7 @@ String _messagePreview(ChatMessage message) {
   final text = message.text?.trim();
   if (text?.isNotEmpty == true) return text!;
   if (message.mediaType == 'sticker') return message.mediaUrl ?? 'Figurinha';
+  if (message.mediaType == 'music') return 'Música compartilhada';
   if (message.mediaUrl?.isNotEmpty == true) return 'Mídia';
   return 'Mensagem';
 }
@@ -1180,15 +1183,19 @@ class _MessageBubbleState extends State<_MessageBubble> {
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final isSticker = widget.message.mediaType == 'sticker';
+    final isMusic = widget.message.mediaType == 'music';
     final isDeleted = widget.message.deletedAt != null;
     final wasRead =
         widget.message.readBy.any((id) => id != widget.message.senderId);
     final wasDelivered =
         widget.message.deliveredBy.any((id) => id != widget.message.senderId);
     final hasText = widget.message.text?.isNotEmpty == true;
-    final hasMedia = !isSticker && widget.message.mediaUrl != null;
-    final textOnly =
-        hasText && !isDeleted && !isSticker && widget.message.mediaUrl == null;
+    final hasMedia = !isSticker && !isMusic && widget.message.mediaUrl != null;
+    final textOnly = hasText &&
+        !isDeleted &&
+        !isSticker &&
+        !isMusic &&
+        widget.message.mediaUrl == null;
     final meta = _MessageMeta(
       edited: widget.message.editedAt != null,
       time: _timeLabel(widget.message.at),
@@ -1281,6 +1288,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
                   isMine: widget.isMine,
                   compact: widget.compact,
                   isSticker: isSticker,
+                  isMusic: isMusic,
                   isDeleted: isDeleted,
                   textOnly: textOnly,
                   hasText: hasText,
@@ -1368,6 +1376,7 @@ class _MessageBubbleContent extends StatelessWidget {
     required this.isMine,
     required this.compact,
     required this.isSticker,
+    required this.isMusic,
     required this.isDeleted,
     required this.textOnly,
     required this.hasText,
@@ -1379,6 +1388,7 @@ class _MessageBubbleContent extends StatelessWidget {
   final bool isMine;
   final bool compact;
   final bool isSticker;
+  final bool isMusic;
   final bool isDeleted;
   final bool textOnly;
   final bool hasText;
@@ -1390,9 +1400,11 @@ class _MessageBubbleContent extends StatelessWidget {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final maxWidth = isDeleted
         ? (compact ? 210.0 : 250.0)
-        : hasMedia
-            ? (compact ? 340.0 : 680.0)
-            : (compact ? 330.0 : 620.0);
+        : isMusic
+            ? (compact ? 300.0 : 340.0)
+            : hasMedia
+                ? (compact ? 340.0 : 680.0)
+                : (compact ? 330.0 : 620.0);
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: Padding(
@@ -1447,6 +1459,12 @@ class _MessageBubbleContent extends StatelessWidget {
                 message.mediaUrl!,
                 style: TextStyle(fontSize: compact ? 72 : 92, height: 1),
               ),
+            ] else if (isMusic) ...[
+              SizedBox(height: isMine ? 0 : 6),
+              _SharedMusicCard(
+                payload: MusicSharePayload.tryDecode(message.mediaUrl),
+                compact: compact,
+              ),
             ] else if (message.mediaUrl != null) ...[
               SizedBox(height: isMine ? 0 : 6),
               ClipRRect(
@@ -1498,6 +1516,145 @@ class _MessageBubbleContent extends StatelessWidget {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SharedMusicCard extends StatelessWidget {
+  const _SharedMusicCard({required this.payload, required this.compact});
+
+  final MusicSharePayload? payload;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    final data = payload;
+    if (data == null) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(FamilyIcons.musicNoteOutlined, color: palette.primary),
+          const SizedBox(width: 8),
+          const Text(
+            'Música compartilhada',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ],
+      );
+    }
+    final thumbnail = data.thumbnailUrl?.isNotEmpty == true
+        ? data.thumbnailUrl!
+        : (data.youtubeId.isNotEmpty
+            ? youtubeThumbnailUrl(data.youtubeId)
+            : '');
+    return Material(
+      color: palette.primary.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => context.push(
+          '/playlist?track=${Uri.encodeQueryComponent(data.itemId)}',
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: palette.primary.withValues(alpha: .22),
+            ),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: compact ? 58 : 68,
+                  height: compact ? 58 : 68,
+                  child: thumbnail.isEmpty
+                      ? ColoredBox(
+                          color: palette.primary.withValues(alpha: .12),
+                          child: Icon(
+                            FamilyIcons.musicNoteOutlined,
+                            color: palette.primary,
+                          ),
+                        )
+                      : Image.network(
+                          thumbnail,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => ColoredBox(
+                            color: palette.primary.withValues(alpha: .12),
+                            child: Icon(
+                              FamilyIcons.musicNoteOutlined,
+                              color: palette.primary,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'MÚSICA DA PLAYLIST',
+                      style: TextStyle(
+                        color: palette.primary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: .5,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      data.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      data.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.play_circle_fill_rounded,
+                          size: 17,
+                          color: palette.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Ouvir com a família',
+                          style: TextStyle(
+                            color: palette.primary,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1683,7 +1840,9 @@ class _EmojiStickerSheet extends StatelessWidget {
             const SizedBox(height: 12),
             TabBar(
               tabs: const [
-                Tab(icon: Icon(FamilyIcons.emojiEmotionsOutlined), text: 'Emojis'),
+                Tab(
+                    icon: Icon(FamilyIcons.emojiEmotionsOutlined),
+                    text: 'Emojis'),
                 Tab(
                     icon: Icon(FamilyIcons.stickyNote2Outlined),
                     text: 'Figurinhas'),
@@ -2105,8 +2264,7 @@ bool _isMine(ChatMessage message, AppUser? user) {
   if (user == null) return false;
   if (message.senderId == user.id) return true;
   final displayName = user.name?.trim();
-  final expected =
-      displayName?.isNotEmpty == true ? displayName! : user.email;
+  final expected = displayName?.isNotEmpty == true ? displayName! : user.email;
   return message.senderId == null && message.senderName == expected;
 }
 
