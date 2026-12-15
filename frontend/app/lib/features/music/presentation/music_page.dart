@@ -694,32 +694,35 @@ class _MusicPageState extends State<MusicPage> {
               SizedBox(
                 width: 64,
                 height: 64,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    shape: const CircleBorder(),
-                    padding: EdgeInsets.zero,
-                    backgroundColor: palette.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 2,
-                  ),
-                  onPressed: music.busy || !canToggle
-                      ? null
-                      : () => _togglePlayback(music),
-                  child: music.busy
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.4,
-                            color: Colors.white,
+                child: Tooltip(
+                  message: playing ? 'Pausar' : 'Tocar',
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      shape: const CircleBorder(),
+                      padding: EdgeInsets.zero,
+                      backgroundColor: palette.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 2,
+                    ),
+                    onPressed: music.busy || !canToggle
+                        ? null
+                        : () => _togglePlayback(music),
+                    child: music.busy
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.4,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Icon(
+                            playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            size: 38,
                           ),
-                        )
-                      : Icon(
-                          playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: 38,
-                        ),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -1090,7 +1093,7 @@ class _TrackTile extends StatelessWidget {
                             child: Icon(
                               playing
                                   ? Icons.graphic_eq_rounded
-                                  : Icons.pause_rounded,
+                                  : Icons.play_arrow_rounded,
                               color: Colors.white,
                             ),
                           ),

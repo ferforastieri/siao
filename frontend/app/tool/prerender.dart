@@ -42,9 +42,100 @@ Future<void> main(List<String> arguments) async {
   );
   await index.writeAsString(html);
 
+  await _versionFontAssets(buildDir);
   await File('${buildDir.path}/sitemap.xml').writeAsString(_sitemap(siteUrl));
   await File('${buildDir.path}/robots.txt').writeAsString(_robots(siteUrl));
   stdout.writeln('SEO prerender written to ${buildDir.path}.');
+}
+
+/// Adds a content hash to the Flutter web font manifest and font files.
+///
+/// Flutter asset URLs are not content-hashed by default, so a long-lived
+/// immutable cache can keep an old MaterialIcons subset (or old manifest)
+/// forever after an app update. The engine supports pointing
+/// `_flutter.buildConfig.fontManifest` to a versioned manifest; the manifest
+/// then points to versioned font files, forcing every browser to fetch the
+/// current glyphs.
+Future<void> _versionFontAssets(Directory buildDir) async {
+  final assetsDir = Directory('${buildDir.path}/assets');
+  final manifestFile = File('${assetsDir.path}/FontManifest.json');
+  if (!await manifestFile.exists()) return;
+  final decoded = jsonDecode(await manifestFile.readAsString());
+  if (decoded is! List) return;
+
+  for (final familyEntry in decoded) {
+    if (familyEntry is! Map) continue;
+    final fonts = familyEntry['fonts'];
+    if (fonts is! List) continue;
+    for (final fontEntry in fonts) {
+      if (fontEntry is! Map) continue;
+      final asset = fontEntry['asset'];
+      if (asset is! String || asset.isEmpty || asset.contains('?')) continue;
+      final source = File('${assetsDir.path}/$asset');
+      if (!await source.exists()) continue;
+      final bytes = await source.readAsBytes();
+      final versionedAsset = _versionedAssetPath(asset, _hashBytes(bytes));
+      final target = File('${assetsDir.path}/$versionedAsset');
+      if (source.absolute.path != target.absolute.path) {
+        await target.parent.create(recursive: true);
+        await target.writeAsBytes(bytes, flush: true);
+        await source.delete();
+      }
+      fontEntry['asset'] = versionedAsset;
+    }
+  }
+
+  final manifestJson = jsonEncode(decoded);
+  await manifestFile.writeAsString(manifestJson);
+  final manifestName =
+      'FontManifest.${_hashBytes(utf8.encode(manifestJson))}.json';
+  await File('${assetsDir.path}/$manifestName').writeAsString(manifestJson);
+
+  final bootstrap = File('${buildDir.path}/flutter_bootstrap.js');
+  if (await bootstrap.exists()) {
+    final lines = (await bootstrap.readAsString()).split('\n');
+    var patched = false;
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (!line.contains('_flutter.buildConfig = ')) continue;
+      final match = RegExp(
+        r'^(\s*_flutter\.buildConfig\s*=\s*)(\{.*\})(;\s*)$',
+      ).firstMatch(line);
+      if (match == null) continue;
+      final config = Map<String, dynamic>.from(
+        jsonDecode(match.group(2)!) as Map,
+      );
+      if (config['fontManifest'] == manifestName) {
+        patched = true;
+        break;
+      }
+      config['fontManifest'] = manifestName;
+      lines[i] = '${match.group(1)}${jsonEncode(config)}${match.group(3)}';
+      patched = true;
+      break;
+    }
+    if (patched) await bootstrap.writeAsString(lines.join('\n'));
+  }
+}
+
+String _versionedAssetPath(String asset, String hash) {
+  final slash = asset.lastIndexOf('/');
+  final directory = slash >= 0 ? asset.substring(0, slash + 1) : '';
+  final filename = slash >= 0 ? asset.substring(slash + 1) : asset;
+  final dot = filename.lastIndexOf('.');
+  final extension = dot > 0 ? filename.substring(dot) : '';
+  var stem = dot > 0 ? filename.substring(0, dot) : filename;
+  stem = stem.replaceFirst(RegExp(r'\.[0-9a-f]{8,16}$'), '');
+  return '$directory$stem.$hash$extension';
+}
+
+String _hashBytes(List<int> bytes) {
+  var hash = 0x811c9dc5;
+  for (final byte in bytes) {
+    hash ^= byte;
+    hash = (hash * 0x01000193) & 0xffffffff;
+  }
+  return hash.toRadixString(16).padLeft(8, '0');
 }
 
 String _replaceBlock(
