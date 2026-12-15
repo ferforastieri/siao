@@ -9,14 +9,12 @@ class AppHeaderActionsScope extends InheritedWidget {
     super.key,
     required this.onNotifications,
     required this.onTheme,
-    required this.onProfile,
     required this.notificationCount,
     required super.child,
   });
 
   final VoidCallback onNotifications;
   final VoidCallback onTheme;
-  final VoidCallback onProfile;
   final int notificationCount;
 
   static AppHeaderActionsScope? maybeOf(BuildContext context) {
@@ -27,7 +25,6 @@ class AppHeaderActionsScope extends InheritedWidget {
   bool updateShouldNotify(AppHeaderActionsScope oldWidget) {
     return onNotifications != oldWidget.onNotifications ||
         onTheme != oldWidget.onTheme ||
-        onProfile != oldWidget.onProfile ||
         notificationCount != oldWidget.notificationCount;
   }
 }
@@ -95,10 +92,12 @@ class AppPageHeader extends StatelessWidget {
                     desktop: desktop,
                   )
                 : _AppHeaderLogoButton(
-                    onPressed: mobileActions?.onProfile,
-                    icon: FamilyIcons.personOutline,
-                    tooltip: 'Perfil',
-                    semanticsLabel: 'Perfil',
+                    onPressed: mobileActions?.onNotifications,
+                    count: mobileActions?.notificationCount ?? 0,
+                    tooltip: 'Notificações',
+                    semanticsLabel: (mobileActions?.notificationCount ?? 0) > 0
+                        ? 'Notificações, ${mobileActions!.notificationCount} não lidas'
+                        : 'Notificações',
                   );
         final titleRow = Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -137,18 +136,6 @@ class AppPageHeader extends StatelessWidget {
                 ],
               ),
             ),
-            if (!desktop) ...[
-              const SizedBox(width: 10),
-              if (mobileActions != null)
-                AppHeaderIconButton(
-                  onPressed: mobileActions.onNotifications,
-                  icon: _HeaderBadge(
-                    count: mobileActions.notificationCount,
-                    child: const Icon(FamilyIcons.notificationsOutlined),
-                  ),
-                  tooltip: 'Notificações',
-                ),
-            ],
           ],
         );
 
@@ -210,13 +197,13 @@ class AppPageHeader extends StatelessWidget {
 class _AppHeaderLogoButton extends StatelessWidget {
   const _AppHeaderLogoButton({
     required this.onPressed,
-    required this.icon,
+    required this.count,
     required this.tooltip,
     required this.semanticsLabel,
   });
 
   final VoidCallback? onPressed;
-  final IconData icon;
+  final int count;
   final String tooltip;
   final String semanticsLabel;
 
@@ -249,6 +236,12 @@ class _AppHeaderLogoButton extends StatelessWidget {
                   child: AppBrandLogo(fit: BoxFit.cover),
                 ),
               ),
+              if (count > 0)
+                Positioned(
+                  right: -6,
+                  top: -6,
+                  child: _BadgeLabel(count: count),
+                ),
               Positioned(
                 right: -3,
                 bottom: -2,
@@ -260,7 +253,11 @@ class _AppHeaderLogoButton extends StatelessWidget {
                     shape: BoxShape.circle,
                     border: Border.all(color: palette.card, width: 1.5),
                   ),
-                  child: Icon(icon, size: 12, color: Colors.white),
+                  child: const Icon(
+                    FamilyIcons.notificationsOutlined,
+                    size: 11,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ],
@@ -301,29 +298,6 @@ class _PageIconBubble extends StatelessWidget {
         border: Border.all(color: palette.primary.withValues(alpha: .18)),
       ),
       child: Icon(icon, color: palette.primary, size: desktop ? 23 : 22),
-    );
-  }
-}
-
-class _HeaderBadge extends StatelessWidget {
-  const _HeaderBadge({required this.count, required this.child});
-
-  final int count;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (count <= 0) return child;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        child,
-        Positioned(
-          right: -8,
-          top: -8,
-          child: _BadgeLabel(count: count),
-        ),
-      ],
     );
   }
 }

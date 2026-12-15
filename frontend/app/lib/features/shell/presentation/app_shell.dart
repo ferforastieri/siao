@@ -54,7 +54,6 @@ class AppShell extends StatelessWidget {
               builder: (shellContext) => AppHeaderActionsScope(
                 onNotifications: () => _openNotificationsSheet(shellContext),
                 onTheme: () => _openThemeSheet(shellContext),
-                onProfile: () => _openProfile(shellContext),
                 notificationCount: notifications.badgeCount,
                 child: MusicHostLayer(
                   currentLocation: currentLocation,
@@ -107,12 +106,6 @@ class AppShell extends StatelessWidget {
                   ),
                   tooltip: 'Notificações',
                 ),
-                const SizedBox(width: 4),
-                IconButton(
-                  onPressed: () => _openProfile(context),
-                  icon: const Icon(FamilyIcons.personOutline),
-                  tooltip: 'Perfil',
-                ),
                 const SizedBox(width: 14),
               ],
             ),
@@ -131,14 +124,6 @@ class AppShell extends StatelessWidget {
       context: context,
       builder: (context) => AuthSheet(auth: auth, toast: toast),
     );
-  }
-
-  void _openProfile(BuildContext context) {
-    if (auth.user == null) {
-      _openLogin(context);
-    } else {
-      context.openAppRoute('/perfil');
-    }
   }
 
   void _openThemeSheet(BuildContext context) {
@@ -255,18 +240,19 @@ class _DesktopMainNavigation extends StatelessWidget {
                     icon: FamilyIcons.appsOutlined,
                     selectedIcon: FamilyIcons.apps,
                     label: 'Mais',
-                    selected: currentLocation == '/carta-de-amor' ||
+                    selected: currentLocation == '/perfil' ||
+                        currentLocation == '/carta-de-amor' ||
                         currentLocation == '/nossa-historia' ||
+                        _isSelected('/atalhos/mais', currentLocation) ||
                         (hasMore &&
-                            (_isSelected('/atalhos/mais', currentLocation) ||
-                                currentLocation == '/jogos' ||
+                            (currentLocation == '/jogos' ||
                                 currentLocation == '/listas' ||
                                 currentLocation == '/notas' ||
                                 currentLocation == '/localizacao')),
                     onTap: () {
                       if (user == null) {
                         onLogin();
-                      } else if (hasMore) {
+                      } else {
                         context.openAppRoute('/atalhos/mais');
                       }
                     },
@@ -671,18 +657,19 @@ class _MobileBottomNavigation extends StatelessWidget {
                   icon: FamilyIcons.appsOutlined,
                   selectedIcon: FamilyIcons.apps,
                   label: 'Mais',
-                  selected: currentLocation == '/carta-de-amor' ||
+                  selected: currentLocation == '/perfil' ||
+                      currentLocation == '/carta-de-amor' ||
                       currentLocation == '/nossa-historia' ||
+                      _isSelected('/atalhos/mais', currentLocation) ||
                       (hasMore &&
-                          (_isSelected('/atalhos/mais', currentLocation) ||
-                              currentLocation == '/jogos' ||
+                          (currentLocation == '/jogos' ||
                               currentLocation == '/listas' ||
                               currentLocation == '/notas' ||
                               currentLocation == '/localizacao')),
                   onTap: () {
                     if (user == null) {
                       onLogin();
-                    } else if (hasMore) {
+                    } else {
                       context.openAppRoute('/atalhos/mais');
                     }
                   },

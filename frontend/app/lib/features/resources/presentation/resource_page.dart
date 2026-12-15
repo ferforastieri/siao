@@ -42,18 +42,15 @@ class ResourcePage extends StatefulWidget {
 class _ResourcePageState extends State<ResourcePage> {
   static const _pageLimit = 24;
 
-  List<PhotoAlbumSummary> albums = const [];
   List<FamilyItem> items = const [];
   int page = 0;
   int pages = 0;
   int total = 0;
   bool loading = true;
   bool loadingMore = false;
-  String? selectedAlbum;
   Object? error;
   int requestId = 0;
 
-  String _filesFilter = 'todos';
   String _filesQuery = '';
   int _churchRequestId = 0;
   Timer? _filesSearchDebounce;
@@ -71,52 +68,13 @@ class _ResourcePageState extends State<ResourcePage> {
   bool get hasMore => page < pages;
   bool get _hasMoreChurch => _churchPage < _churchPages;
 
-  bool _isChurchFilterValue(String value) {
-    return value == 'escrituras' ||
-        value == 'estudo' ||
-        value == 'familia' ||
-        value == 'revistas';
-  }
+  bool get _filesHasMore => hasMore || _hasMoreChurch;
 
-  bool get _usesPersonal {
-    if (widget.resource != 'fotos') return true;
-    if (selectedAlbum != null) return true;
-    return _filesFilter == 'todos' ||
-        _filesFilter == 'imagem' ||
-        _filesFilter == 'video' ||
-        _filesFilter == 'arquivo';
-  }
+  bool get _filesLoading => loading || _churchLoading;
 
-  bool get _usesChurch {
-    if (widget.resource != 'fotos') return false;
-    if (selectedAlbum != null) return false;
-    return _filesFilter == 'todos' || _isChurchFilterValue(_filesFilter);
-  }
+  bool get _filesLoadingMore => loadingMore || _churchLoadingMore;
 
-  String? get _personalTipo {
-    if (widget.resource != 'fotos') return null;
-    if (_filesFilter == 'imagem' ||
-        _filesFilter == 'video' ||
-        _filesFilter == 'arquivo') {
-      return _filesFilter;
-    }
-    return null;
-  }
-
-  String? get _churchCategoryFilter =>
-      _isChurchFilterValue(_filesFilter) ? _filesFilter : null;
-
-  bool get _filesHasMore =>
-      (_usesPersonal && hasMore) || (_usesChurch && _hasMoreChurch);
-
-  bool get _filesLoading =>
-      (_usesPersonal && loading) || (_usesChurch && _churchLoading);
-
-  bool get _filesLoadingMore =>
-      (_usesPersonal && loadingMore) || (_usesChurch && _churchLoadingMore);
-
-  int get _filesTotal =>
-      (_usesPersonal ? total : 0) + (_usesChurch ? _churchTotal : 0);
+  int get _filesTotal => total + _churchTotal;
 
   @override
   void initState() {
@@ -135,21 +93,6 @@ class _ResourcePageState extends State<ResourcePage> {
   }
 
   Future<void> _loadChurch({required bool reset}) async {
-    if (widget.resource != 'fotos' || !_usesChurch) {
-      if (reset && mounted) {
-        _churchRequestId++;
-        setState(() {
-          _churchItems = const [];
-          _churchPage = 0;
-          _churchPages = 1;
-          _churchTotal = 0;
-          _churchLoading = false;
-          _churchLoadingMore = false;
-          _churchError = null;
-        });
-      }
-      return;
-    }
     if (!reset && (_churchLoading || _churchLoadingMore || !_hasMoreChurch)) {
       return;
     }
@@ -167,7 +110,6 @@ class _ResourcePageState extends State<ResourcePage> {
       final catalog = await widget.repository.listChurchFiles(
         page: reset ? 1 : _churchPage + 1,
         limit: 8,
-        category: _churchCategoryFilter,
         query: _filesQuery,
       );
       if (!mounted || request != _churchRequestId) return;
@@ -204,21 +146,6 @@ class _ResourcePageState extends State<ResourcePage> {
   }
 
   Future<void> _load({required bool reset}) async {
-    if (widget.resource == 'fotos' && !_usesPersonal) {
-      if (reset && mounted) {
-        requestId++;
-        setState(() {
-          loading = false;
-          loadingMore = false;
-          error = null;
-          items = const [];
-          page = 0;
-          pages = 0;
-          total = 0;
-        });
-      }
-      return;
-    }
     if (!reset && (loadingMore || !hasMore)) return;
     final request = reset ? ++requestId : requestId;
     setState(() {
@@ -227,9 +154,6 @@ class _ResourcePageState extends State<ResourcePage> {
         loadingMore = false;
         error = null;
         items = const [];
-        if (widget.resource != 'fotos' || _filesFilter == 'todos') {
-          albums = const [];
-        }
         page = 0;
         pages = 0;
         total = 0;
@@ -238,22 +162,14 @@ class _ResourcePageState extends State<ResourcePage> {
       }
     });
     try {
-      final nextAlbums = reset && widget.resource == 'fotos'
-          ? widget.repository.listPhotoAlbums()
-          : Future.value(albums);
-      final resultFuture = widget.repository.listPage(
+      final result = await widget.repository.listPage(
         widget.resource,
         reset ? 1 : page + 1,
         _pageLimit,
-        album: selectedAlbum,
-        tipo: _personalTipo,
         query: widget.resource == 'fotos' ? _filesQuery : null,
       );
-      final loadedAlbums = await nextAlbums;
-      final result = await resultFuture;
       if (!mounted || request != requestId) return;
       setState(() {
-        albums = loadedAlbums;
         page = result.page;
         pages = result.pages;
         total = result.total;
@@ -273,32 +189,6 @@ class _ResourcePageState extends State<ResourcePage> {
         widget.toast.error(caught.toString());
       }
     }
-  }
-
-  void _selectAlbum(String? album) {
-    if (selectedAlbum == album) return;
-    _filesSearchDebounce?.cancel();
-    setState(() {
-      selectedAlbum = album;
-      if (album != null && _isChurchFilterValue(_filesFilter)) {
-        _filesFilter = 'todos';
-      }
-    });
-    unawaited(_load(reset: true));
-    if (widget.resource == 'fotos') {
-      unawaited(_loadChurch(reset: true));
-    }
-  }
-
-  void _selectFilesFilter(String value) {
-    if (_filesFilter == value) return;
-    _filesSearchDebounce?.cancel();
-    setState(() {
-      _filesFilter = value;
-      if (_isChurchFilterValue(value)) selectedAlbum = null;
-    });
-    unawaited(_load(reset: true));
-    unawaited(_loadChurch(reset: true));
   }
 
   void _onFilesQueryChanged(String value) {
@@ -323,25 +213,11 @@ class _ResourcePageState extends State<ResourcePage> {
     }
   }
 
-  void _clearFilesFilters() {
-    _filesSearchDebounce?.cancel();
-    _filesSearch.clear();
-    setState(() {
-      _filesQuery = '';
-      _filesFilter = 'todos';
-      selectedAlbum = null;
-    });
-    unawaited(_load(reset: true));
-    if (widget.resource == 'fotos') {
-      unawaited(_loadChurch(reset: true));
-    }
-  }
-
   void _loadMoreFiles() {
-    if (_usesPersonal && hasMore) {
+    if (hasMore) {
       unawaited(_load(reset: false));
     }
-    if (_usesChurch && _hasMoreChurch) {
+    if (_hasMoreChurch) {
       unawaited(_loadChurch(reset: false));
     }
   }
@@ -393,7 +269,7 @@ class _ResourcePageState extends State<ResourcePage> {
                   resource: widget.resource,
                   total: total,
                   visible: items.length,
-                  albums: albums.length,
+                  albums: 0,
                 ),
                 const SizedBox(height: 14),
               ],
@@ -425,58 +301,71 @@ class _ResourcePageState extends State<ResourcePage> {
     );
   }
 
-  List<Widget> _buildFileCards(BuildContext context) {
-    final personal = _usesPersonal ? items : const <FamilyItem>[];
-    final church = _usesChurch ? _churchItems : const <ChurchFileItem>[];
+  List<_FilesSection> _buildFileSections() {
     final labels = {
       for (final category in _churchCategories) category.id: category.label,
     };
-    final cards = <Widget>[];
-    var personalIndex = 0;
-    var churchIndex = 0;
-    var personalBlock = 0;
-    while (personalIndex < personal.length || churchIndex < church.length) {
-      final addPersonal = personalIndex < personal.length &&
-          (churchIndex >= church.length || personalBlock < 2);
-      if (addPersonal) {
-        final item = personal[personalIndex++];
-        cards.add(
-          _PhotoCard(
-            item: item,
-            onEdit: _openEdit,
-            onDelete: _deleteItem,
-            onView: _openPhotoViewer,
-          ),
-        );
-        personalBlock++;
-      } else {
-        final file = church[churchIndex++];
-        cards.add(
-          _ChurchFileCard(
-            file: file,
-            categoryLabel: labels[file.category] ??
-                _churchCategoryFallbackLabel(file.category),
-            onOpen: () => unawaited(_openChurchFile(file)),
-          ),
-        );
-        personalBlock = 0;
-      }
+    final sections = <_FilesSection>[];
+
+    final personalByAlbum = <String, List<FamilyItem>>{};
+    for (final item in items) {
+      personalByAlbum.putIfAbsent(item.album, () => []).add(item);
     }
-    return cards;
+    for (final entry in personalByAlbum.entries) {
+      sections.add(
+        _FilesSection(
+          id: 'album:${entry.key}',
+          title: entry.key,
+          subtitle: 'Álbum',
+          icon: FamilyIcons.photoAlbumOutlined,
+          cards: [
+            for (final item in entry.value)
+              _PhotoCard(
+                item: item,
+                onEdit: _openEdit,
+                onDelete: _deleteItem,
+                onView: _openPhotoViewer,
+              ),
+          ],
+        ),
+      );
+    }
+
+    final churchByCategory = <String, List<ChurchFileItem>>{};
+    for (final file in _churchItems) {
+      churchByCategory.putIfAbsent(file.category, () => []).add(file);
+    }
+    for (final entry in churchByCategory.entries) {
+      sections.add(
+        _FilesSection(
+          id: 'church:${entry.key}',
+          title: labels[entry.key] ?? _churchCategoryFallbackLabel(entry.key),
+          subtitle: 'Igreja',
+          icon: _churchCategoryIcon(entry.key),
+          cards: [
+            for (final file in entry.value)
+              _ChurchFileCard(
+                file: file,
+                onOpen: () => unawaited(_openChurchFile(file)),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return sections;
   }
 
   Widget _buildFilesPage(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final cards = _buildFileCards(context);
+    final sections = _buildFileSections();
     final initialLoading =
         _filesLoading && items.isEmpty && _churchItems.isEmpty;
     final initialError = !_filesLoading &&
         items.isEmpty &&
         _churchItems.isEmpty &&
         (error != null || _churchError != null);
-    final hasActiveFilters = _filesQuery.trim().isNotEmpty ||
-        _filesFilter != 'todos' ||
-        selectedAlbum != null;
+    final hasActiveSearch = _filesQuery.trim().isNotEmpty;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LoveBackground(
@@ -504,20 +393,6 @@ class _ResourcePageState extends State<ResourcePage> {
               onChanged: _onFilesQueryChanged,
               textInputAction: TextInputAction.search,
             ),
-            const SizedBox(height: 12),
-            _FilesFilterBar(
-              selected: _filesFilter,
-              categories: _churchCategories,
-              onSelected: _selectFilesFilter,
-            ),
-            if (_usesPersonal && albums.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              _AlbumChipBar(
-                albums: albums,
-                selectedAlbum: selectedAlbum,
-                onSelected: _selectAlbum,
-              ),
-            ],
             const SizedBox(height: 12),
             if (_filesLoading && !initialLoading)
               Padding(
@@ -548,8 +423,8 @@ class _ResourcePageState extends State<ResourcePage> {
                 ),
               ),
               const SizedBox(height: 10),
-              if (cards.isEmpty)
-                hasActiveFilters
+              if (sections.isEmpty)
+                hasActiveSearch
                     ? FamilyCard(
                         padding: const EdgeInsets.all(24),
                         child: Column(
@@ -567,8 +442,8 @@ class _ResourcePageState extends State<ResourcePage> {
                             ),
                             const SizedBox(height: 10),
                             FamilyOutlinedButton(
-                              onPressed: _clearFilesFilters,
-                              child: const Text('Limpar filtros'),
+                              onPressed: _clearFilesSearch,
+                              child: const Text('Limpar busca'),
                             ),
                           ],
                         ),
@@ -579,7 +454,12 @@ class _ResourcePageState extends State<ResourcePage> {
                         onPressed: () => _openCreate(context),
                       )
               else
-                _UnifiedFilesGrid(cards: cards),
+                for (var index = 0; index < sections.length; index++) ...[
+                  _FilesCategoryHeader(section: sections[index]),
+                  const SizedBox(height: 10),
+                  _UnifiedFilesGrid(cards: sections[index].cards),
+                  if (index < sections.length - 1) const SizedBox(height: 22),
+                ],
               if (_filesHasMore)
                 AppInfiniteLoader(
                   page: page + _churchPage,
@@ -903,109 +783,80 @@ class _ResourceMetricCard extends StatelessWidget {
   }
 }
 
-class _FilesFilterDef {
-  const _FilesFilterDef(this.value, this.label, this.icon);
+class _FilesSection {
+  const _FilesSection({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.cards,
+  });
 
-  final String value;
-  final String label;
+  final String id;
+  final String title;
+  final String subtitle;
   final IconData icon;
+  final List<Widget> cards;
 }
 
-class _FilesFilterBar extends StatelessWidget {
-  const _FilesFilterBar({
-    required this.selected,
-    required this.categories,
-    required this.onSelected,
-  });
+class _FilesCategoryHeader extends StatelessWidget {
+  const _FilesCategoryHeader({required this.section});
 
-  final String selected;
-  final List<ChurchFileCategory> categories;
-  final ValueChanged<String> onSelected;
-
-  static const _options = [
-    _FilesFilterDef('todos', 'Tudo', Icons.apps_rounded),
-    _FilesFilterDef('imagem', 'Fotos', Icons.photo_library_outlined),
-    _FilesFilterDef('video', 'Vídeos', Icons.video_library_outlined),
-    _FilesFilterDef('arquivo', 'Arquivos', Icons.folder_outlined),
-  ];
-
-  static const _fallbackCategories = [
-    _FilesFilterDef('escrituras', 'Escrituras', Icons.menu_book_rounded),
-    _FilesFilterDef('estudo', 'Estudo', Icons.school_rounded),
-    _FilesFilterDef('familia', 'Família', Icons.family_restroom_rounded),
-    _FilesFilterDef('revistas', 'Revistas', Icons.newspaper_rounded),
-  ];
+  final _FilesSection section;
 
   @override
   Widget build(BuildContext context) {
-    final churchOptions = categories.isEmpty
-        ? _fallbackCategories
-        : [
-            for (final category in categories)
-              _FilesFilterDef(
-                category.id,
-                category.label,
-                _churchCategoryIcon(category.id),
-              ),
-          ];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final option in [..._options, ...churchOptions])
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FamilyChip(
-                label: option.label,
-                icon: option.icon,
-                selected: selected == option.value,
-                onTap: () => onSelected(option.value),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AlbumChipBar extends StatelessWidget {
-  const _AlbumChipBar({
-    required this.albums,
-    required this.selectedAlbum,
-    required this.onSelected,
-  });
-
-  final List<PhotoAlbumSummary> albums;
-  final String? selectedAlbum;
-  final ValueChanged<String?> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: FamilyChip(
-              label: 'Todos os álbuns',
-              icon: FamilyIcons.collectionsBookmarkOutlined,
-              selected: selectedAlbum == null,
-              onTap: () => onSelected(null),
-            ),
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    final count = section.cards.length;
+    return Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: palette.primary.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(13),
           ),
-          for (final album in albums)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FamilyChip(
-                label: '${album.album} (${album.count})',
-                icon: Icons.folder_outlined,
-                selected: selectedAlbum == album.album,
-                onTap: () => onSelected(album.album),
+          child: Icon(section.icon, color: palette.primary, size: 21),
+        ),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                section.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: palette.foreground,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w900,
+                  height: 1.15,
+                ),
               ),
-            ),
-        ],
-      ),
+              const SizedBox(height: 2),
+              Text(
+                section.subtitle,
+                style: TextStyle(
+                  color: palette.muted,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          '$count ${count == 1 ? 'item' : 'itens'}',
+          style: TextStyle(
+            color: palette.muted,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1077,22 +928,16 @@ class _UnifiedFilesGrid extends StatelessWidget {
 class _ChurchFileCard extends StatelessWidget {
   const _ChurchFileCard({
     required this.file,
-    required this.categoryLabel,
     required this.onOpen,
   });
 
   final ChurchFileItem file;
-  final String categoryLabel;
   final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final isPdf = file.isPdf;
-    final metaParts = <String>[
-      if (categoryLabel.isNotEmpty) categoryLabel,
-      if (file.sizeLabel != null && file.sizeLabel!.isNotEmpty) file.sizeLabel!,
-    ];
     return FamilyCard(
       padding: EdgeInsets.zero,
       child: ClipRRect(
@@ -1111,32 +956,6 @@ class _ChurchFileCard extends StatelessWidget {
                       errorBuilder: (_, __, ___) => _ChurchThumbFallback(
                         isPdf: isPdf,
                         palette: palette,
-                      ),
-                    ),
-                    Positioned(
-                      top: 10,
-                      left: 10,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: .52),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          child: Text(
-                            categoryLabel.isEmpty ? 'Igreja' : categoryLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
                       ),
                     ),
                     Positioned(
@@ -1208,17 +1027,19 @@ class _ChurchFileCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 6),
-                  Text(
-                    metaParts.join(' • '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: palette.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11.5,
+                  if (file.sizeLabel != null && file.sizeLabel!.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      file.sizeLabel!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.primary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11.5,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -1912,30 +1733,6 @@ class _PhotoCard extends StatelessWidget {
                                 ),
                               ),
                       ),
-                    Positioned(
-                      top: 10,
-                      left: 10,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: .45),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          child: Text(
-                            item.album,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),

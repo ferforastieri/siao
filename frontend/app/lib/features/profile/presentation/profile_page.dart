@@ -43,7 +43,7 @@ class ProfilePage extends StatelessWidget {
         header: const AppPageHeader(
           title: 'Perfil',
           subtitle: 'Conta e preferências.',
-          icon: FamilyIcons.personOutline,
+          icon: FamilyIcons.tuneOutlined,
         ),
         children: [
           user == null

@@ -154,6 +154,13 @@ GoRouter buildRouter(
             pageBuilder: (context, state) => _page(MobileOptionsPage(
               title: 'Mais opções',
               items: [
+                if (auth.user != null)
+                  const MobileOptionItem(
+                    label: 'Perfil',
+                    description: 'Sua conta, foto e preferências.',
+                    path: '/perfil',
+                    icon: FamilyIcons.tuneOutlined,
+                  ),
                 if (auth.user?.canAccess('cartas') == true)
                   const MobileOptionItem(
                     label: 'Carta de Amor',
