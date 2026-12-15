@@ -32,10 +32,11 @@ dependencies:
   cookie_jar: ^4.0.9
   dio_web_adapter: ^2.1.2
   url_launcher: ^6.3.2
-  web: ^1.1.1
+  web: 1.1.1
   family_ui:
     path: ../packages/family_ui
-  youtube_player_iframe: ^6.0.4
+  youtube_player_iframe: 6.0.2
+  webview_flutter_wkwebview: 3.25.1
   image: ^4.13.1
 dev_dependencies:
   flutter_test:
