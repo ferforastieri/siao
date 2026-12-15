@@ -11,6 +11,7 @@ import '../../../core/church/church_models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
 import 'package:family_ui/family_ui.dart';
+import '../../../core/widgets/app_dropdown.dart';
 import '../../../core/widgets/app_fixed_header_scroll_view.dart';
 import '../../../core/widgets/app_infinite_loader.dart';
 import '../../../core/widgets/app_page_header.dart';
@@ -425,19 +426,10 @@ class _ResourcePageState extends State<ResourcePage> {
             Row(
               children: [
                 Expanded(
-                  child: FamilySelect<String>(
-                    key: ValueKey(selectedAlbum ?? ''),
-                    value: selectedAlbum ?? '',
-                    label: 'Álbum',
-                    options: [
-                      const FamilySelectOption(
-                        value: '',
-                        label: 'Todos os álbuns',
-                      ),
-                      for (final album in albumNames)
-                        FamilySelectOption(value: album, label: album),
-                    ],
-                    onChanged: _selectAlbum,
+                  child: _AlbumFilterButton(
+                    albums: albumNames,
+                    selectedAlbum: selectedAlbum,
+                    onSelected: _selectAlbum,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -861,6 +853,93 @@ class _EmptyResourceState extends StatelessWidget {
           FamilyButton(
               onPressed: onPressed, label: actionLabel, icon: FamilyIcons.add),
         ],
+      ),
+    );
+  }
+}
+
+class _AlbumFilterButton extends StatelessWidget {
+  const _AlbumFilterButton({
+    required this.albums,
+    required this.selectedAlbum,
+    required this.onSelected,
+  });
+
+  final List<String> albums;
+  final String? selectedAlbum;
+  final ValueChanged<String?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return AppDropdown<String>(
+      tooltip: 'Filtrar por álbum',
+      actions: [
+        const AppDropdownAction(
+          value: '',
+          label: 'Todos os álbuns',
+          icon: FamilyIcons.photoAlbumOutlined,
+        ),
+        for (final album in albums)
+          AppDropdownAction(
+            value: album,
+            label: album,
+            icon: Icons.folder_outlined,
+          ),
+      ],
+      onSelected: (value) => onSelected(value.isEmpty ? null : value),
+      child: Container(
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: palette.card.withValues(alpha: .78),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: palette.border),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              FamilyIcons.photoAlbumOutlined,
+              size: 20,
+              color: palette.primary,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Álbum',
+                    style: TextStyle(
+                      color: palette.muted,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    selectedAlbum ?? 'Todos os álbuns',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.foreground,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      height: 1.15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: palette.muted,
+              size: 22,
+            ),
+          ],
+        ),
       ),
     );
   }
