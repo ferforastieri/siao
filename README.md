@@ -155,9 +155,9 @@ Flutter, `sitemap.xml`, `robots.txt` e os headers de segurança.
 
 - **Site e API** são publicados automaticamente pelo Cloudflare Workers Builds
   no Worker `siao`. O build roda `frontend/app/tool/workers_build.sh` e o deploy
-  roda `npx wrangler deploy`.
+  roda `frontend/app/tool/deploy.sh`.
 - **Cloudflare Workers Builds:** root directory `frontend/app`, build command
-  `bash tool/workers_build.sh`, deploy command `npx wrangler deploy`.
+  `bash tool/workers_build.sh`, deploy command `bash tool/deploy.sh`.
   Watch paths: `frontend/app/**` e `workers/**`.
   O script instala Flutter, gera o app web, pré-renderiza o HTML de SEO e monta
   o site com `tool/build_site.sh`.
@@ -165,16 +165,20 @@ Flutter, `sitemap.xml`, `robots.txt` e os headers de segurança.
 - **Aplicativo Android** é gerado pelo GitHub Actions e publicado na página de
   releases. O título da release recebe a versão do `pubspec.yaml`, que o app usa
   para avisar quando há uma versão mais nova.
-- **Migrações do D1:** o deploy do Worker não aplica migrações automaticamente.
-  Ao adicionar um arquivo em `workers/api/migrations`, aplique-o no banco de
-  produção antes do push para `main` (as migrações são aditivas e compatíveis
-  com o código anterior):
+- **Migrações do D1:** o deploy command `bash tool/deploy.sh` aplica as
+  migrações pendentes com `wrangler d1 migrations apply siao --remote` antes de
+  executar `wrangler deploy`. O `wrangler deploy` sozinho não aplica migrações,
+  por isso o Deploy command no painel da Cloudflare precisa estar configurado
+  como `bash tool/deploy.sh` (e não o padrão `npx wrangler deploy`). As
+  migrações são aditivas e compatíveis com o código anterior; se uma migração
+  falhar, o deploy não é publicado. Para aplicar manualmente:
 
 ```bash
 cd frontend/app
 npx wrangler d1 migrations apply siao --remote
 # ou: cd workers/api && npm run db:migrate
 ```
+
 - Configurações e credenciais ficam nos painéis da Cloudflare e do GitHub; nada
   sensível é versionado.
 
