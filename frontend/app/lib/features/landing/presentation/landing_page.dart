@@ -267,17 +267,29 @@ class _LandingHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final navLinks = [
-      _HeaderLink(label: 'Explicação', onPressed: onExplanation),
-      _HeaderLink(label: 'Perguntas', onPressed: onFaq),
-      _HeaderLink(label: 'Preços', onPressed: onPricing),
-    ];
     return Padding(
       padding: const EdgeInsets.only(top: 14, bottom: 4),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 820;
           final logoSize = wide ? 68.0 : 58.0;
+          final navLinks = [
+            _HeaderLink(
+              label: 'Explicação',
+              onPressed: onExplanation,
+              compact: !wide,
+            ),
+            _HeaderLink(
+              label: 'Perguntas',
+              onPressed: onFaq,
+              compact: !wide,
+            ),
+            _HeaderLink(
+              label: 'Preços',
+              onPressed: onPricing,
+              compact: !wide,
+            ),
+          ];
           final logo = AnimatedBuilder(
             animation: bloom,
             builder: (context, child) {
@@ -328,12 +340,21 @@ class _LandingHeader extends StatelessWidget {
               side: BorderSide(
                 color: palette.primaryDark.withValues(alpha: .38),
               ),
+              minimumSize: wide ? null : const Size(0, 40),
+              padding: wide
+                  ? null
+                  : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: TextStyle(
+                fontSize: wide ? 14 : 13,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             icon: Icon(
               loggedIn
                   ? FamilyIcons.homeOutlined
                   : FamilyIcons.personAddAlt1Outlined,
-              size: 18,
+              size: wide ? 18 : 16,
             ),
             label: Text(
               loggedIn
@@ -361,19 +382,14 @@ class _LandingHeader extends StatelessWidget {
           }
           return Column(
             children: [
-              Row(
-                children: [
-                  logo,
-                  const Spacer(),
-                  cta,
-                ],
-              ),
-              const SizedBox(height: 6),
+              logo,
+              const SizedBox(height: 10),
               Wrap(
                 alignment: WrapAlignment.center,
-                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
                 runSpacing: 8,
-                children: navLinks,
+                children: [...navLinks, cta],
               ),
             ],
           );
@@ -384,10 +400,15 @@ class _LandingHeader extends StatelessWidget {
 }
 
 class _HeaderLink extends StatelessWidget {
-  const _HeaderLink({required this.label, required this.onPressed});
+  const _HeaderLink({
+    required this.label,
+    required this.onPressed,
+    required this.compact,
+  });
 
   final String label;
   final VoidCallback onPressed;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -401,11 +422,17 @@ class _HeaderLink extends StatelessWidget {
           color: palette.primary.withValues(alpha: .34),
           width: 1.2,
         ),
-        minimumSize: Size.zero,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        minimumSize: compact ? const Size(0, 40) : Size.zero,
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 9 : 14,
+          vertical: compact ? 10 : 9,
+        ),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: const StadiumBorder(),
-        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+        textStyle: TextStyle(
+          fontSize: compact ? 12.5 : 13.5,
+          fontWeight: FontWeight.w800,
+        ),
       ),
       child: Text(label),
     );
