@@ -3,14 +3,15 @@ import 'dart:async';
 import 'package:family_ui/family_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/church/church_models.dart';
 import '../../../core/church/hymn_audio_controller.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
+import '../../../core/widgets/app_infinite_loader.dart';
 import '../../../core/widgets/app_sheet.dart';
 import '../../../data/family_repository.dart';
+import '../../resources/presentation/church_file_viewer_page.dart';
 
 class _HymnCollectionTab {
   const _HymnCollectionTab(this.id, this.label, this.icon);
@@ -55,25 +56,32 @@ class HymnsTab extends StatefulWidget {
 }
 
 class _HymnsTabState extends State<HymnsTab> {
-  static const _pageSize = 40;
+  static const _pageSize = 24;
 
   final _searchController = TextEditingController();
   String _collection = 'hymns';
   List<HymnSummary> _items = const [];
+  List<String> _sections = const [];
   bool _loading = true;
+  bool _loadingMore = false;
   Object? _error;
   String _query = '';
   String _section = 'Todos';
-  int _visibleLimit = _pageSize;
+  int _page = 0;
+  int _pages = 1;
+  int _total = 0;
   int _requestId = 0;
+  Timer? _searchDebounce;
   VoidCallback? _endedHandler;
+
+  bool get _hasMore => _page < _pages;
 
   @override
   void initState() {
     super.initState();
     _endedHandler = _handleEnded;
     widget.controller.onEnded = _endedHandler;
-    unawaited(_load(resetState: false));
+    unawaited(_load(reset: true, initial: true));
   }
 
   @override
@@ -89,6 +97,7 @@ class _HymnsTabState extends State<HymnsTab> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     if (identical(widget.controller.onEnded, _endedHandler)) {
       widget.controller.onEnded = null;
     }
@@ -96,99 +105,103 @@ class _HymnsTabState extends State<HymnsTab> {
     super.dispose();
   }
 
-  Future<void> _load({bool resetState = true}) async {
-    final request = ++_requestId;
-    if (resetState) {
-      _loading = true;
-      _error = null;
-      _items = const [];
-      _section = 'Todos';
-      _visibleLimit = _pageSize;
-      if (mounted) setState(() {});
+  Future<void> _load({required bool reset, bool initial = false}) async {
+    if (!reset && (_loading || _loadingMore || !_hasMore)) return;
+    final request = reset ? ++_requestId : _requestId;
+    if (!initial) {
+      setState(() {
+        if (reset) {
+          _loading = true;
+          _loadingMore = false;
+          _error = null;
+        } else {
+          _loadingMore = true;
+        }
+      });
     }
     try {
-      final result = await widget.repository.listHymns(collection: _collection);
+      final result = await widget.repository.listHymns(
+        collection: _collection,
+        page: reset ? 1 : _page + 1,
+        limit: _pageSize,
+        query: _query,
+        section: _section,
+      );
       if (!mounted || request != _requestId) return;
       setState(() {
-        _items = result.items;
+        _items = reset ? List.of(result.items) : [..._items, ...result.items];
+        _sections = result.sections;
+        _page = result.page;
+        _pages = result.pages;
+        _total = result.total;
         _loading = false;
+        _loadingMore = false;
         _error = null;
       });
     } catch (error) {
       if (!mounted || request != _requestId) return;
       setState(() {
         _loading = false;
-        _error = error;
+        _loadingMore = false;
+        if (reset && _items.isEmpty) _error = error;
       });
+      if (!reset || _items.isNotEmpty) {
+        widget.toast.error(error.toString());
+      }
     }
   }
 
   void _selectCollection(String id) {
     if (_collection == id) return;
+    _searchDebounce?.cancel();
     _collection = id;
     _query = '';
+    _section = 'Todos';
     _searchController.clear();
-    unawaited(_load());
+    _items = const [];
+    _sections = const [];
+    _page = 0;
+    _pages = 1;
+    _total = 0;
+    _error = null;
+    unawaited(_load(reset: true));
   }
 
   void _onQueryChanged(String value) {
-    setState(() {
-      _query = value;
-      _visibleLimit = _pageSize;
+    setState(() => _query = value);
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      unawaited(_load(reset: true));
     });
   }
 
-  void _clearQuery() {
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() => _query = '');
+    unawaited(_load(reset: true));
+  }
+
+  void _resetFilters() {
+    _searchDebounce?.cancel();
     _searchController.clear();
     setState(() {
       _query = '';
-      _visibleLimit = _pageSize;
+      _section = 'Todos';
     });
+    unawaited(_load(reset: true));
   }
 
   void _selectSection(String section) {
     if (_section == section) return;
-    setState(() {
-      _section = section;
-      _visibleLimit = _pageSize;
-    });
-  }
-
-  List<HymnSummary> get _searchFiltered {
-    final query = _normalize(_query);
-    if (query.isEmpty) return _items;
-    return _items.where((hymn) {
-      return _normalize(hymn.number).contains(query) ||
-          _normalize(hymn.title).contains(query) ||
-          _normalize(hymn.authors.join(' ')).contains(query);
-    }).toList();
-  }
-
-  List<String> get _sections {
-    final seen = <String>{};
-    final sections = <String>[];
-    for (final hymn in _searchFiltered) {
-      if (hymn.section.isNotEmpty && seen.add(hymn.section)) {
-        sections.add(hymn.section);
-      }
-    }
-    return sections;
-  }
-
-  String get _effectiveSection {
-    if (_section == 'Todos') return 'Todos';
-    return _sections.contains(_section) ? _section : 'Todos';
-  }
-
-  List<HymnSummary> get _filtered {
-    final base = _searchFiltered;
-    final section = _effectiveSection;
-    if (section == 'Todos') return base;
-    return base.where((hymn) => hymn.section == section).toList();
+    _searchDebounce?.cancel();
+    setState(() => _section = section);
+    unawaited(_load(reset: true));
   }
 
   List<HymnSummary> get _queue =>
-      _filtered.where((hymn) => hymn.hasAudio).toList();
+      _items.where((hymn) => hymn.hasAudio).toList();
 
   void _onHymnTap(HymnSummary hymn) {
     if (!hymn.hasAudio) {
@@ -198,22 +211,28 @@ class _HymnsTabState extends State<HymnsTab> {
     unawaited(widget.controller.toggleHymn(hymn));
   }
 
-  void _playHymn(HymnSummary hymn) {
-    if (!hymn.hasAudio) {
-      _openDetailSheet(hymn);
-      return;
-    }
-    unawaited(widget.controller.playHymn(hymn));
+  void _handleEnded() {
+    unawaited(_playAdjacent(1));
   }
 
-  void _handleEnded() {
-    final queue = _queue;
+  Future<void> _playAdjacent(int delta) async {
     final current = widget.controller.current;
     if (current == null) return;
-    final index = queue.indexWhere((hymn) => hymn.slug == current.slug);
-    if (index >= 0 && index + 1 < queue.length) {
-      unawaited(widget.controller.playHymn(queue[index + 1]));
+    var queue = _queue;
+    var index = queue.indexWhere((hymn) => hymn.slug == current.slug);
+    if (delta > 0 &&
+        index >= 0 &&
+        index == queue.length - 1 &&
+        _hasMore &&
+        !_loadingMore) {
+      await _load(reset: false);
+      queue = _queue;
+      index = queue.indexWhere((hymn) => hymn.slug == current.slug);
     }
+    if (index < 0) return;
+    final target = index + delta;
+    if (target < 0 || target >= queue.length) return;
+    unawaited(widget.controller.playHymn(queue[target]));
   }
 
   void _openDetailSheet(HymnSummary hymn) {
@@ -224,7 +243,6 @@ class _HymnsTabState extends State<HymnsTab> {
         collection: _collection,
         hymn: hymn,
         controller: widget.controller,
-        toast: widget.toast,
       ),
     );
   }
@@ -237,16 +255,13 @@ class _HymnsTabState extends State<HymnsTab> {
       builder: (context, _) {
         final controller = widget.controller;
         final current = controller.current;
-        final filtered = _filtered;
-        final sections = _sections;
-        final activeSection = _effectiveSection;
         final queue = _queue;
         final currentIndex = current == null
             ? -1
             : queue.indexWhere((hymn) => hymn.slug == current.slug);
         final canPrevious = currentIndex > 0;
-        final canNext = currentIndex >= 0 && currentIndex + 1 < queue.length;
-        final visible = filtered.take(_visibleLimit).toList();
+        final canNext =
+            currentIndex >= 0 && (currentIndex + 1 < queue.length || _hasMore);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -254,11 +269,9 @@ class _HymnsTabState extends State<HymnsTab> {
               _HymnPlayerCard(
                 controller: controller,
                 onOpenDetail: () => _openDetailSheet(current),
-                onPrevious: canPrevious
-                    ? () => _playHymn(queue[currentIndex - 1])
-                    : null,
-                onNext:
-                    canNext ? () => _playHymn(queue[currentIndex + 1]) : null,
+                onPrevious:
+                    canPrevious ? () => unawaited(_playAdjacent(-1)) : null,
+                onNext: canNext ? () => unawaited(_playAdjacent(1)) : null,
               ),
               const SizedBox(height: 14),
             ],
@@ -287,26 +300,37 @@ class _HymnsTabState extends State<HymnsTab> {
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(
-                      onPressed: _clearQuery,
+                      onPressed: _clearSearch,
                       tooltip: 'Limpar busca',
                       icon: const Icon(Icons.close_rounded),
                     ),
               onChanged: _onQueryChanged,
               textInputAction: TextInputAction.search,
             ),
-            if (_loading) ...[
-              const SizedBox(height: 28),
-              const Center(child: CircularProgressIndicator()),
-              const SizedBox(height: 28),
-            ] else if (_error != null) ...[
-              const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 2,
+              child: _loading
+                  ? LinearProgressIndicator(
+                      minHeight: 2,
+                      color: palette.primary,
+                      backgroundColor: palette.primary.withValues(alpha: .12),
+                    )
+                  : null,
+            ),
+            const SizedBox(height: 10),
+            if (_error != null && _items.isEmpty && !_loading) ...[
               _HymnErrorState(
                 error: _error!,
-                onRetry: () => unawaited(_load()),
+                onRetry: () => unawaited(_load(reset: true)),
+              ),
+            ] else if (_loading && _items.isEmpty) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 28),
+                child: Center(child: CircularProgressIndicator()),
               ),
             ] else ...[
-              const SizedBox(height: 12),
-              if (sections.isNotEmpty) ...[
+              if (_sections.isNotEmpty) ...[
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -316,16 +340,16 @@ class _HymnsTabState extends State<HymnsTab> {
                         child: FamilyChip(
                           label: 'Todos',
                           icon: Icons.apps_rounded,
-                          selected: activeSection == 'Todos',
+                          selected: _section == 'Todos',
                           onTap: () => _selectSection('Todos'),
                         ),
                       ),
-                      for (final section in sections)
+                      for (final section in _sections)
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: FamilyChip(
                             label: section,
-                            selected: activeSection == section,
+                            selected: _section == section,
                             onTap: () => _selectSection(section),
                           ),
                         ),
@@ -335,7 +359,7 @@ class _HymnsTabState extends State<HymnsTab> {
                 const SizedBox(height: 12),
               ],
               Text(
-                '${filtered.length} ${filtered.length == 1 ? 'hino' : 'hinos'}',
+                '$_total ${_total == 1 ? 'hino' : 'hinos'}',
                 style: TextStyle(
                   color: palette.muted,
                   fontSize: 12.5,
@@ -343,10 +367,10 @@ class _HymnsTabState extends State<HymnsTab> {
                 ),
               ),
               const SizedBox(height: 8),
-              if (filtered.isEmpty)
+              if (_items.isEmpty)
                 _HymnEmptyState(
-                  hasQuery: _normalize(_query).isNotEmpty,
-                  onClear: _clearQuery,
+                  hasQuery: _query.trim().isNotEmpty || _section != 'Todos',
+                  onClear: _resetFilters,
                 )
               else
                 FamilyCard(
@@ -354,34 +378,29 @@ class _HymnsTabState extends State<HymnsTab> {
                   radius: 18,
                   child: Column(
                     children: [
-                      for (var index = 0; index < visible.length; index++) ...[
+                      for (var index = 0; index < _items.length; index++) ...[
                         if (index > 0)
                           Divider(
                             height: 1,
                             color: palette.border.withValues(alpha: .45),
                           ),
                         _HymnTile(
-                          hymn: visible[index],
+                          hymn: _items[index],
                           controller: controller,
-                          onTap: () => _onHymnTap(visible[index]),
-                          onOpenDetail: () => _openDetailSheet(visible[index]),
+                          onTap: () => _onHymnTap(_items[index]),
+                          onOpenDetail: () => _openDetailSheet(_items[index]),
                         ),
                       ],
                     ],
                   ),
                 ),
-              if (filtered.length > visible.length) ...[
-                const SizedBox(height: 12),
-                Center(
-                  child: FamilyOutlinedButton.icon(
-                    onPressed: () => setState(() => _visibleLimit += _pageSize),
-                    icon: const Icon(Icons.expand_more_rounded),
-                    label: Text(
-                      'Mostrar mais (${filtered.length - visible.length})',
-                    ),
-                  ),
+              if (_hasMore)
+                AppInfiniteLoader(
+                  page: _page,
+                  hasMore: _hasMore,
+                  loading: _loadingMore || _loading,
+                  onLoadMore: () => unawaited(_load(reset: false)),
                 ),
-              ],
             ],
             const SizedBox(height: 18),
             Text(
@@ -711,6 +730,12 @@ class _HymnTile extends StatelessWidget {
     final isCurrent = controller.isCurrent(hymn);
     final isPlaying = controller.isPlaying(hymn);
     final isLoading = isCurrent && controller.loading;
+    final numberLabel = hymn.number.isEmpty ? '♪' : hymn.number;
+    final fallback = ColoredBox(
+      color: palette.primary.withValues(alpha: .12),
+      child: Icon(Icons.music_note_rounded, color: palette.primary, size: 22),
+    );
+    final thumbnail = hymn.thumbnailUrl;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -720,20 +745,54 @@ class _HymnTile extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
+                width: 46,
+                height: 46,
                 decoration: BoxDecoration(
-                  color:
-                      palette.primary.withValues(alpha: isCurrent ? .18 : .09),
-                  shape: BoxShape.circle,
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: palette.primary.withValues(alpha: .14),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
                 ),
-                child: Text(
-                  hymn.number.isEmpty ? '♪' : hymn.number,
-                  style: TextStyle(
-                    color: palette.primary,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w900,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (thumbnail != null && thumbnail.isNotEmpty)
+                        Image.network(
+                          thumbnail,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => fallback,
+                        )
+                      else
+                        fallback,
+                      Positioned(
+                        left: 3,
+                        bottom: 3,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: .64),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            numberLabel,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -790,6 +849,10 @@ class _HymnTile extends StatelessWidget {
                         : () => unawaited(controller.toggleHymn(hymn)),
                     tooltip: isPlaying ? 'Pausar' : 'Tocar',
                     padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 38,
+                      height: 38,
+                    ),
                     style: IconButton.styleFrom(
                       backgroundColor: isCurrent
                           ? palette.primary
@@ -896,7 +959,7 @@ class _HymnEmptyState extends StatelessWidget {
             const SizedBox(height: 10),
             FamilyOutlinedButton(
               onPressed: onClear,
-              child: const Text('Limpar busca'),
+              child: const Text('Limpar filtros'),
             ),
           ],
         ],
@@ -911,14 +974,12 @@ class _HymnDetailSheet extends StatefulWidget {
     required this.collection,
     required this.hymn,
     required this.controller,
-    required this.toast,
   });
 
   final FamilyRepository repository;
   final String collection;
   final HymnSummary hymn;
   final HymnAudioController controller;
-  final ToastController toast;
 
   @override
   State<_HymnDetailSheet> createState() => _HymnDetailSheetState();
@@ -964,19 +1025,14 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
   }
 
   Future<void> _openPdf(String url) async {
-    try {
-      final opened = await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      );
-      if (!opened && mounted) {
-        widget.toast.error('Não foi possível abrir a partitura.');
-      }
-    } catch (_) {
-      if (mounted) {
-        widget.toast.error('Não foi possível abrir a partitura.');
-      }
-    }
+    await Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChurchFileViewerPage.forPdf(
+          title: widget.hymn.title,
+          pdfUrl: url,
+        ),
+      ),
+    );
   }
 
   @override
@@ -1211,40 +1267,6 @@ String _formatHymnClock(num seconds) {
   final mm = minutes.toString().padLeft(2, '0');
   final ss = secs.toString().padLeft(2, '0');
   return hours > 0 ? '$hours:$mm:$ss' : '$mm:$ss';
-}
-
-String _normalize(String value) {
-  final lower = value.toLowerCase();
-  const replacements = {
-    'á': 'a',
-    'à': 'a',
-    'â': 'a',
-    'ã': 'a',
-    'ä': 'a',
-    'é': 'e',
-    'è': 'e',
-    'ê': 'e',
-    'ë': 'e',
-    'í': 'i',
-    'ì': 'i',
-    'î': 'i',
-    'ï': 'i',
-    'ó': 'o',
-    'ò': 'o',
-    'ô': 'o',
-    'õ': 'o',
-    'ö': 'o',
-    'ú': 'u',
-    'ù': 'u',
-    'û': 'u',
-    'ü': 'u',
-    'ç': 'c',
-  };
-  final buffer = StringBuffer();
-  for (final char in lower.split('')) {
-    buffer.write(replacements[char] ?? char);
-  }
-  return buffer.toString();
 }
 
 String _verseTypeLabel(String type) {

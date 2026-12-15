@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
 import { authMiddleware } from '../auth';
-import { badRequest, envelope, unavailable } from '../http';
+import { badRequest, envelope, queryInt, unavailable } from '../http';
 import {
   churchFileCategories,
   churchFiles,
@@ -355,11 +355,189 @@ function parseCollection(value: string | undefined): CollectionId {
   return collection as CollectionId;
 }
 
+function normalizeSearch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function decodeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+}
+
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function parseAllowedPdfUrl(raw: string | undefined): URL {
+  const value = (raw ?? '').trim();
+  let target: URL;
+  try {
+    target = new URL(value);
+  } catch {
+    throw badRequest('Endereço de arquivo inválido.');
+  }
+  if (target.protocol !== 'https:' || target.username || target.password) {
+    throw badRequest('Endereço de arquivo inválido.');
+  }
+  const host = target.hostname.toLowerCase();
+  if (
+    host !== 'assets.churchofjesuschrist.org' &&
+    host !== 'www.churchofjesuschrist.org'
+  ) {
+    throw badRequest('Endereço de arquivo inválido.');
+  }
+  if (!target.pathname.toLowerCase().endsWith('.pdf')) {
+    throw badRequest('Endereço de arquivo inválido.');
+  }
+  target.hash = '';
+  return target;
+}
+
+function parseAllowedReadUrl(raw: string | undefined): URL {
+  const value = (raw ?? '').trim();
+  let target: URL;
+  try {
+    target = new URL(value);
+  } catch {
+    throw badRequest('Endereço de conteúdo inválido.');
+  }
+  if (target.protocol !== 'https:' || target.username || target.password) {
+    throw badRequest('Endereço de conteúdo inválido.');
+  }
+  const host = target.hostname.toLowerCase();
+  if (host !== 'www.churchofjesuschrist.org' && host !== 'churchofjesuschrist.org') {
+    throw badRequest('Endereço de conteúdo inválido.');
+  }
+  const path = target.pathname.toLowerCase();
+  const allowedPrefixes = [
+    '/study',
+    '/learn',
+    '/music',
+    '/liahona',
+    '/general-conference',
+    '/scriptures',
+  ];
+  if (
+    !allowedPrefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) &&
+    path !== '/study'
+  ) {
+    throw badRequest('Endereço de conteúdo inválido.');
+  }
+  if (path.startsWith('/study/api/')) {
+    throw badRequest('Endereço de conteúdo inválido.');
+  }
+  target.hash = '';
+  return target;
+}
+
+function rewriteChurchPageHtml(
+  rawHtml: string,
+  pageUrl: URL,
+  origin: string,
+): string {
+  const withoutScripts = rawHtml
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<script\b[^>]*\/>/gi, '');
+  const withProxyLinks = withoutScripts.replace(/<a\b[^>]*>/gi, (tag) => {
+    let updated = tag.replace(
+      /\bhref\s*=\s*(["'])(.*?)\1/i,
+      (_match: string, _quote: string, href: string) => {
+        const decoded = decodeHtmlAttribute(href).trim();
+        if (
+          !decoded ||
+          decoded.startsWith('#') ||
+          /^(javascript|mailto|tel|data):/i.test(decoded)
+        ) {
+          return `href="${escapeHtmlAttribute(decoded)}"`;
+        }
+        let resolved: URL;
+        try {
+          resolved = new URL(decoded, pageUrl);
+        } catch {
+          return `href="${escapeHtmlAttribute(decoded)}"`;
+        }
+        if (resolved.protocol !== 'https:') {
+          return `href="${escapeHtmlAttribute(resolved.toString())}"`;
+        }
+        const host = resolved.hostname.toLowerCase();
+        if (host === 'www.churchofjesuschrist.org' || host === 'churchofjesuschrist.org') {
+          const proxied = `${origin}/api/church/read?url=${encodeURIComponent(resolved.toString())}`;
+          return `href="${escapeHtmlAttribute(proxied)}"`;
+        }
+        if (host === 'assets.churchofjesuschrist.org' && resolved.pathname.toLowerCase().endsWith('.pdf')) {
+          const proxied = `${origin}/api/church/pdf?url=${encodeURIComponent(resolved.toString())}`;
+          return `href="${escapeHtmlAttribute(proxied)}"`;
+        }
+        return `href="${escapeHtmlAttribute(resolved.toString())}"`;
+      },
+    );
+    updated = updated.replace(/\s+target\s*=\s*(["'])_blank\1/gi, '');
+    return updated;
+  });
+  const baseTag = `<base href="${pageUrl.origin}/">`;
+  const viewportTag =
+    '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">';
+  const extras = `${baseTag}${viewportTag}`;
+  if (/<head\b[^>]*>/i.test(withProxyLinks)) {
+    return withProxyLinks.replace(/<head\b[^>]*>/i, (match) => `${match}${extras}`);
+  }
+  return `${extras}${withProxyLinks}`;
+}
+
+async function getCachedText(
+  c: Context<AppEnv>,
+  key: string,
+  ttlSeconds: number,
+  load: () => Promise<string>,
+): Promise<string> {
+  const cache = (caches as unknown as { default: Cache }).default;
+  const cacheKey = new Request(
+    `${new URL(c.req.url).origin}/api/church/_cache/${key}`,
+    { method: 'GET' },
+  );
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    try {
+      return await cached.text();
+    } catch {
+      // Cache corrompido: refaz a busca no upstream.
+    }
+  }
+  const value = await load();
+  const response = new Response(value, {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': `public, max-age=${ttlSeconds}`,
+    },
+  });
+  c.executionCtx.waitUntil(
+    cache.put(cacheKey, response.clone()).catch(() => undefined),
+  );
+  return value;
+}
+
 const churchRoutes = new Hono<AppEnv>();
 churchRoutes.use('*', authMiddleware);
 
 churchRoutes.get('/hymns', async (c) => {
   const collection = parseCollection(c.req.query('collection'));
+  const page = queryInt(c.req.query('page'), 1, 100000);
+  const limit = queryInt(c.req.query('limit'), 24, 60);
+  const section = (c.req.query('section') ?? '').trim();
+  const query = normalizeSearch(c.req.query('q') ?? '');
   try {
     const payload = await getCachedJson(
       c,
@@ -367,7 +545,43 @@ churchRoutes.get('/hymns', async (c) => {
       6 * 60 * 60,
       () => loadCollection(collection),
     );
-    return envelope(c, payload, 'Hinos carregados.');
+    const sections: string[] = [];
+    const seenSections = new Set<string>();
+    for (const item of payload.items) {
+      if (item.section && !seenSections.has(item.section)) {
+        seenSections.add(item.section);
+        sections.push(item.section);
+      }
+    }
+    const filtered = payload.items.filter((item) => {
+      if (section && section !== 'Todos' && item.section !== section) {
+        return false;
+      }
+      if (!query) return true;
+      const haystack = normalizeSearch(
+        `${item.number} ${item.title} ${item.authors.join(' ')}`,
+      );
+      return haystack.includes(query);
+    });
+    const total = filtered.length;
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, pages);
+    const start = (safePage - 1) * limit;
+    const items = filtered.slice(start, start + limit);
+    return envelope(
+      c,
+      {
+        collection,
+        collections: payload.collections,
+        sections,
+        items,
+        page: safePage,
+        limit,
+        total,
+        pages,
+      },
+      'Hinos carregados.',
+    );
   } catch {
     throw unavailable(
       'Não foi possível carregar os hinos agora. Tente novamente em instantes.',
@@ -465,12 +679,113 @@ churchRoutes.get('/hymns/:slug', async (c) => {
 });
 
 churchRoutes.get('/files', (c) => {
+  const page = queryInt(c.req.query('page'), 1, 100000);
+  const limit = queryInt(c.req.query('limit'), 6, 24);
+  const category = (c.req.query('category') ?? '').trim();
+  const query = normalizeSearch(c.req.query('q') ?? '');
+  const categoryLabels = new Map(
+    churchFileCategories.map((item) => [item.id, item.label]),
+  );
+  const filtered = churchFiles.filter((file) => {
+    if (category && category !== 'todos' && file.category !== category) {
+      return false;
+    }
+    if (!query) return true;
+    const haystack = normalizeSearch(
+      `${file.title} ${file.description} ${categoryLabels.get(file.category) ?? ''}`,
+    );
+    return haystack.includes(query);
+  });
+  const total = filtered.length;
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const safePage = Math.min(page, pages);
+  const start = (safePage - 1) * limit;
+  const items = filtered.slice(start, start + limit);
   return envelope(c, {
     categories: churchFileCategories,
-    items: churchFiles,
+    items,
+    page: safePage,
+    limit,
+    total,
+    pages,
     sourceName: 'Igreja de Jesus Cristo dos Santos dos Últimos Dias',
     sourceUrl: 'https://www.churchofjesuschrist.org',
   });
+});
+
+churchRoutes.get('/pdf', async (c) => {
+  const target = parseAllowedPdfUrl(c.req.query('url'));
+  const range = c.req.header('range');
+  const headers: Record<string, string> = {
+    accept: 'application/pdf',
+    'user-agent': 'Mozilla/5.0 (compatible; Siao/1.0; +https://siao.fer.tec.br)',
+  };
+  if (range) headers.range = range;
+  let upstream: Response;
+  try {
+    upstream = await fetch(target.toString(), { headers });
+  } catch {
+    throw unavailable('Não foi possível abrir o arquivo agora.');
+  }
+  if (!upstream.ok && upstream.status !== 206) {
+    throw unavailable('Não foi possível abrir o arquivo agora.');
+  }
+  const responseHeaders = new Headers();
+  for (const name of [
+    'content-type',
+    'content-length',
+    'content-range',
+    'accept-ranges',
+    'etag',
+    'last-modified',
+  ]) {
+    const value = upstream.headers.get(name);
+    if (value) responseHeaders.set(name, value);
+  }
+  if (!responseHeaders.has('content-type')) {
+    responseHeaders.set('content-type', 'application/pdf');
+  }
+  if (!responseHeaders.has('accept-ranges')) {
+    responseHeaders.set('accept-ranges', 'bytes');
+  }
+  responseHeaders.set('cache-control', 'private, max-age=3600');
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: responseHeaders,
+  });
+});
+
+churchRoutes.get('/read', async (c) => {
+  const target = parseAllowedReadUrl(c.req.query('url'));
+  const origin = new URL(c.req.url).origin;
+  const cacheKey = `church-read-v1-${encodeURIComponent(origin)}-${encodeURIComponent(target.toString())}`;
+  try {
+    const html = await getCachedText(c, cacheKey, 30 * 60, async () => {
+      const upstream = await fetch(target.toString(), {
+        headers: {
+          accept: 'text/html,application/xhtml+xml',
+          'user-agent':
+            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
+        },
+      });
+      if (!upstream.ok) {
+        throw new Error(`Upstream respondeu ${upstream.status}`);
+      }
+      const rawHtml = await upstream.text();
+      return rewriteChurchPageHtml(rawHtml, target, origin);
+    });
+    return new Response(html, {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'private, max-age=300',
+      },
+    });
+  } catch {
+    throw unavailable(
+      'Não foi possível carregar este conteúdo agora. Tente novamente em instantes.',
+    );
+  }
 });
 
 export { churchRoutes };

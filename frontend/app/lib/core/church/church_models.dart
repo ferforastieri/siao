@@ -99,15 +99,36 @@ class HymnCollection {
     required this.collection,
     required this.collections,
     required this.items,
+    this.sections = const [],
+    this.page = 1,
+    this.limit = 0,
+    this.total = 0,
+    this.pages = 1,
   });
 
   final String collection;
   final List<HymnCollectionInfo> collections;
   final List<HymnSummary> items;
+  final List<String> sections;
+  final int page;
+  final int limit;
+  final int total;
+  final int pages;
+
+  bool get hasMore => page < pages;
 
   factory HymnCollection.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'];
     final rawCollections = json['collections'];
+    final items = rawItems is List
+        ? rawItems
+            .whereType<Map>()
+            .map(
+              (item) => HymnSummary.fromJson(Map<String, dynamic>.from(item)),
+            )
+            .toList()
+        : const <HymnSummary>[];
+    final rawSections = json['sections'];
     return HymnCollection(
       collection: (json['collection'] ?? '').toString(),
       collections: rawCollections is List
@@ -120,14 +141,14 @@ class HymnCollection {
               )
               .toList()
           : const [],
-      items: rawItems is List
-          ? rawItems
-              .whereType<Map>()
-              .map(
-                (item) => HymnSummary.fromJson(Map<String, dynamic>.from(item)),
-              )
-              .toList()
+      items: items,
+      sections: rawSections is List
+          ? rawSections.map((item) => item.toString()).toList()
           : const [],
+      page: (json['page'] as num?)?.toInt() ?? 1,
+      limit: (json['limit'] as num?)?.toInt() ?? items.length,
+      total: (json['total'] as num?)?.toInt() ?? items.length,
+      pages: (json['pages'] as num?)?.toInt() ?? 1,
     );
   }
 }
@@ -255,16 +276,36 @@ class ChurchFilesCatalog {
     required this.items,
     required this.sourceName,
     required this.sourceUrl,
+    this.page = 1,
+    this.limit = 0,
+    this.total = 0,
+    this.pages = 1,
   });
 
   final List<ChurchFileCategory> categories;
   final List<ChurchFileItem> items;
   final String sourceName;
   final String sourceUrl;
+  final int page;
+  final int limit;
+  final int total;
+  final int pages;
+
+  bool get hasMore => page < pages;
 
   factory ChurchFilesCatalog.fromJson(Map<String, dynamic> json) {
     final rawCategories = json['categories'];
     final rawItems = json['items'];
+    final items = rawItems is List
+        ? rawItems
+            .whereType<Map>()
+            .map(
+              (item) => ChurchFileItem.fromJson(
+                Map<String, dynamic>.from(item),
+              ),
+            )
+            .toList()
+        : const <ChurchFileItem>[];
     return ChurchFilesCatalog(
       categories: rawCategories is List
           ? rawCategories
@@ -276,18 +317,13 @@ class ChurchFilesCatalog {
               )
               .toList()
           : const [],
-      items: rawItems is List
-          ? rawItems
-              .whereType<Map>()
-              .map(
-                (item) => ChurchFileItem.fromJson(
-                  Map<String, dynamic>.from(item),
-                ),
-              )
-              .toList()
-          : const [],
+      items: items,
       sourceName: (json['sourceName'] ?? '').toString(),
       sourceUrl: (json['sourceUrl'] ?? '').toString(),
+      page: (json['page'] as num?)?.toInt() ?? 1,
+      limit: (json['limit'] as num?)?.toInt() ?? items.length,
+      total: (json['total'] as num?)?.toInt() ?? items.length,
+      pages: (json['pages'] as num?)?.toInt() ?? 1,
     );
   }
 }

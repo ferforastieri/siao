@@ -731,10 +731,23 @@ class FamilyRepository {
     );
   }
 
-  Future<HymnCollection> listHymns({String collection = 'hymns'}) async {
+  Future<HymnCollection> listHymns({
+    String collection = 'hymns',
+    int page = 1,
+    int limit = 24,
+    String query = '',
+    String section = '',
+  }) async {
     final data = await api.get<Map<String, dynamic>>(
       '/church/hymns',
-      query: {'collection': collection},
+      query: {
+        'collection': collection,
+        'page': page,
+        'limit': limit,
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+        if (section.trim().isNotEmpty && section.trim() != 'Todos')
+          'section': section.trim(),
+      },
     );
     return HymnCollection.fromJson(Map<String, dynamic>.from(data));
   }
@@ -750,8 +763,24 @@ class FamilyRepository {
     return HymnDetail.fromJson(Map<String, dynamic>.from(data));
   }
 
-  Future<ChurchFilesCatalog> listChurchFiles() async {
-    final data = await api.get<Map<String, dynamic>>('/church/files');
+  Future<ChurchFilesCatalog> listChurchFiles({
+    int page = 1,
+    int limit = 6,
+    String? category,
+    String query = '',
+  }) async {
+    final data = await api.get<Map<String, dynamic>>(
+      '/church/files',
+      query: {
+        'page': page,
+        'limit': limit,
+        if (category != null &&
+            category.trim().isNotEmpty &&
+            category.trim() != 'todos')
+          'category': category.trim(),
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+      },
+    );
     return ChurchFilesCatalog.fromJson(Map<String, dynamic>.from(data));
   }
 

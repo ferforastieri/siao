@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
+  <title>Leitor de PDF</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6efe8;
+      --text: #3b2428;
+      --muted: #7f676b;
+      --paper: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 34px;
+      padding: 6px 12px;
+      background: rgba(246, 239, 232, .94);
+      border-bottom: 1px solid rgba(59, 36, 40, .10);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      backdrop-filter: blur(8px);
+    }
+    #pages {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 8px 28px;
+    }
+    .page {
+      position: relative;
+      width: 100%;
+      max-width: 920px;
+      background: var(--paper);
+      border-radius: 4px;
+      box-shadow: 0 4px 18px rgba(59, 36, 40, .14);
+      overflow: hidden;
+    }
+    .page::before {
+      content: attr(data-label);
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      background:
+        linear-gradient(110deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.55) 48%, rgba(255,255,255,0) 66%) 0 0 / 220% 100%,
+        #fbf7f2;
+      animation: shimmer 1.4s linear infinite;
+    }
+    .page[data-state="rendered"]::before,
+    .page[data-state="error"]::before {
+      animation: none;
+    }
+    .page[data-state="rendered"]::before { display: none; }
+    .page[data-state="error"]::before { background: #fbf7f2; color: #a44; }
+    .page canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    #error-box {
+      display: none;
+      max-width: 420px;
+      margin: 48px auto;
+      padding: 20px;
+      border-radius: 16px;
+      background: var(--paper);
+      box-shadow: 0 4px 18px rgba(59, 36, 40, .12);
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .page::before { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="toolbar"><span id="status">Carregando PDF…</span></div>
+  <main id="pages"></main>
+  <div id="error-box"></div>
+  <script type="module" src="/church_pdf_viewer.js"></script>
+</body>
+</html>
