@@ -563,8 +563,9 @@ class _ListPickerButton extends StatelessWidget {
       onPressed: () => _openListSheet(context),
       style: OutlinedButton.styleFrom(
         alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         side: BorderSide(color: palette.border),
+        fixedSize: const Size.fromHeight(familyFieldHeight),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       child: Row(
@@ -572,28 +573,14 @@ class _ListPickerButton extends StatelessWidget {
           Icon(FamilyIcons.checklistOutlined, color: palette.primary),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Escolher lista',
-                  style: TextStyle(
-                    color: palette.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  selected?.title ?? 'Selecione uma lista',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: palette.foreground,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
+            child: Text(
+              selected?.title ?? 'Selecione uma lista',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: palette.foreground,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
           Icon(FamilyIcons.keyboardArrowDown, color: palette.primary),

@@ -344,7 +344,7 @@ class _LandingHeader extends StatelessWidget {
             side: BorderSide(
               color: palette.primaryDark.withValues(alpha: .38),
             ),
-            minimumSize: const Size(0, 48),
+            minimumSize: const Size(0, familyFieldHeight),
             padding: EdgeInsets.symmetric(horizontal: wide ? 18 : 6),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             shape: compactButtonStyle,
@@ -424,7 +424,7 @@ class _HeaderLink extends StatelessWidget {
           color: palette.primary.withValues(alpha: .34),
           width: 1.2,
         ),
-        minimumSize: const Size(0, 48),
+        minimumSize: const Size(0, familyFieldHeight),
         padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 18),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(
@@ -533,7 +533,7 @@ class _FooterLink extends StatelessWidget {
       onPressed: onPressed,
       style: TextButton.styleFrom(
         foregroundColor: palette.muted,
-        minimumSize: Size.zero,
+        minimumSize: const Size(0, familyFieldHeight),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),

@@ -1,3 +1,4 @@
+import 'package:family_ui/family_ui.dart' show familyFieldHeight;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
@@ -49,28 +50,37 @@ class AppDropdown<T> extends StatelessWidget {
         for (final action in actions)
           PopupMenuItem<T>(
             value: action.value,
+            height: familyFieldHeight,
             padding: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: ListTile(
-                dense: true,
-                minLeadingWidth: 24,
-                leading: Icon(
-                  action.icon,
-                  color:
-                      action.destructive ? Colors.redAccent : palette.primary,
+            child: SizedBox(
+              height: familyFieldHeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  children: [
+                    Icon(
+                      action.icon,
+                      size: 20,
+                      color: action.destructive
+                          ? Colors.redAccent
+                          : palette.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        action.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: action.destructive
+                              ? Colors.redAccent
+                              : palette.foreground,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                title: Text(
-                  action.label,
-                  style: TextStyle(
-                    color: action.destructive
-                        ? Colors.redAccent
-                        : palette.foreground,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
               ),
             ),
           ),

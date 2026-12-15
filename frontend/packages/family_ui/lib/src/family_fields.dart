@@ -3,12 +3,12 @@ import 'family_icons.dart';
 import 'package:flutter/services.dart';
 
 /// Altura padrão de campos de texto, selects e seletores de data.
-const double familyFieldHeight = 44;
+const double familyFieldHeight = 40;
 
 /// Espaçamento interno padrão dos campos para manter todos com a mesma altura.
 const EdgeInsets familyFieldContentPadding = EdgeInsets.symmetric(
   horizontal: 14,
-  vertical: 10,
+  vertical: 8,
 );
 
 class FamilySelectOption<T> {
@@ -310,9 +310,13 @@ class _FamilySelectState<T> extends State<FamilySelect<T>> {
                 Icons.keyboard_arrow_down_rounded,
                 color: scheme.onSurfaceVariant,
               ),
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 40,
-                minHeight: 40,
+              prefixIconConstraints: const BoxConstraints.tightFor(
+                width: familyFieldHeight,
+                height: familyFieldHeight,
+              ),
+              suffixIconConstraints: const BoxConstraints.tightFor(
+                width: familyFieldHeight,
+                height: familyFieldHeight,
               ),
             ),
             child: Text(
@@ -455,6 +459,14 @@ class FamilyDateField extends StatelessWidget {
           enabled: enabled,
           contentPadding: familyFieldContentPadding,
           constraints: const BoxConstraints(minHeight: familyFieldHeight),
+          prefixIconConstraints: const BoxConstraints.tightFor(
+            width: familyFieldHeight,
+            height: familyFieldHeight,
+          ),
+          suffixIconConstraints: const BoxConstraints.tightFor(
+            width: familyFieldHeight,
+            height: familyFieldHeight,
+          ),
           suffixIcon: const Icon(FamilyIcons.calendarTodayOutlined, size: 18),
         ),
         child: Text(formatted),

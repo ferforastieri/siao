@@ -336,16 +336,6 @@ class _HymnsTabState extends State<HymnsTab> {
                   onLoadMore: () => unawaited(_load(reset: false)),
                 ),
             ],
-            const SizedBox(height: 18),
-            Text(
-              'Áudio, letras e partituras do catálogo oficial de música da Igreja. '
-              'O Sião não é afiliado à Igreja.',
-              style: TextStyle(
-                color: palette.muted,
-                fontSize: 11.5,
-                height: 1.4,
-              ),
-            ),
           ],
         );
       },
@@ -433,12 +423,11 @@ class _HymnPlayerCard extends StatelessWidget {
               IconButton(
                 onPressed: onPrevious,
                 tooltip: 'Hino anterior',
-                visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.skip_previous_rounded),
               ),
               SizedBox(
-                width: 42,
-                height: 42,
+                width: familyFieldHeight,
+                height: familyFieldHeight,
                 child: IconButton.filled(
                   onPressed: controller.loading
                       ? null
@@ -469,7 +458,6 @@ class _HymnPlayerCard extends StatelessWidget {
               IconButton(
                 onPressed: onNext,
                 tooltip: 'Próximo hino',
-                visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.skip_next_rounded),
               ),
             ],
@@ -764,9 +752,6 @@ class _HymnTile extends StatelessWidget {
               IconButton(
                 onPressed: onOpenDetail,
                 tooltip: 'Letra e partitura',
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                padding: const EdgeInsets.all(6),
                 icon: Icon(
                   Icons.article_outlined,
                   size: 19,
@@ -775,8 +760,8 @@ class _HymnTile extends StatelessWidget {
               ),
               if (hymn.hasAudio)
                 SizedBox(
-                  width: 38,
-                  height: 38,
+                  width: familyFieldHeight,
+                  height: familyFieldHeight,
                   child: IconButton.filled(
                     onPressed: isLoading
                         ? null
@@ -784,8 +769,8 @@ class _HymnTile extends StatelessWidget {
                     tooltip: isPlaying ? 'Pausar' : 'Tocar',
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints.tightFor(
-                      width: 38,
-                      height: 38,
+                      width: familyFieldHeight,
+                      height: familyFieldHeight,
                     ),
                     style: IconButton.styleFrom(
                       backgroundColor: isCurrent
@@ -1175,18 +1160,6 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
                   ],
                 ),
               ),
-          const SizedBox(height: 6),
-          Divider(color: palette.border.withValues(alpha: .5)),
-          const SizedBox(height: 6),
-          Text(
-            'Conteúdo oficial do catálogo de música da Igreja. '
-            'O Sião não é afiliado à Igreja.',
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 11,
-              height: 1.4,
-            ),
-          ),
         ],
       ],
     );

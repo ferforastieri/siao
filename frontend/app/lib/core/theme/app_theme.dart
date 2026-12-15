@@ -66,15 +66,25 @@ ThemeData buildAppTheme({
         backgroundColor: palette.primary,
         foregroundColor: Colors.white,
         minimumSize: const Size(0, familyFieldHeight),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(foregroundColor: palette.foreground),
+      style: IconButton.styleFrom(
+        foregroundColor: palette.foreground,
+        fixedSize: const Size.square(familyFieldHeight),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: EdgeInsets.zero,
+      ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: palette.primary,
+        minimumSize: const Size(0, familyFieldHeight),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
@@ -85,10 +95,11 @@ ThemeData buildAppTheme({
         foregroundColor: palette.primary,
         side: BorderSide(color: palette.primary.withValues(alpha: .55)),
         minimumSize: const Size(0, familyFieldHeight),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
       ),
     ),
     dropdownMenuTheme: DropdownMenuThemeData(
@@ -119,6 +130,14 @@ ThemeData buildAppTheme({
       isDense: true,
       contentPadding: familyFieldContentPadding,
       constraints: const BoxConstraints(minHeight: familyFieldHeight),
+      prefixIconConstraints: BoxConstraints.tightFor(
+        width: familyFieldHeight,
+        height: familyFieldHeight,
+      ),
+      suffixIconConstraints: BoxConstraints.tightFor(
+        width: familyFieldHeight,
+        height: familyFieldHeight,
+      ),
       filled: true,
       fillColor: palette.card.withValues(alpha: .78),
       border: OutlineInputBorder(

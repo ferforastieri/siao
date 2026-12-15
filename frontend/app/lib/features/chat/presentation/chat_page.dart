@@ -946,8 +946,10 @@ class _MessagePane extends StatelessWidget {
                 style: compact
                     ? FilledButton.styleFrom(
                         shape: const CircleBorder(),
-                        padding: const EdgeInsets.all(14),
-                        minimumSize: const Size(48, 48),
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(40, 40),
+                        fixedSize: const Size(40, 40),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       )
                     : null,
                 onPressed: sending ? null : onSendText,
@@ -1058,7 +1060,6 @@ class _ReplyComposerPreview extends StatelessWidget {
             ),
           ),
           IconButton(
-            visualDensity: VisualDensity.compact,
             onPressed: onCancel,
             icon: const Icon(FamilyIcons.close),
             tooltip: 'Cancelar resposta',

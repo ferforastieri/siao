@@ -59,6 +59,14 @@ ThemeData familyTheme({
       filled: true,
       contentPadding: familyFieldContentPadding,
       constraints: const BoxConstraints(minHeight: familyFieldHeight),
+      prefixIconConstraints: BoxConstraints.tightFor(
+        width: familyFieldHeight,
+        height: familyFieldHeight,
+      ),
+      suffixIconConstraints: BoxConstraints.tightFor(
+        width: familyFieldHeight,
+        height: familyFieldHeight,
+      ),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -66,12 +74,17 @@ ThemeData familyTheme({
         backgroundColor: primary,
         foregroundColor: Colors.white,
         minimumSize: const Size(0, familyFieldHeight),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: primary,
+        minimumSize: const Size(0, familyFieldHeight),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
@@ -80,7 +93,16 @@ ThemeData familyTheme({
         foregroundColor: primary,
         side: BorderSide(color: primary.withValues(alpha: .55)),
         minimumSize: const Size(0, familyFieldHeight),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(familyFieldHeight),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: EdgeInsets.zero,
       ),
     ),
     dropdownMenuTheme: DropdownMenuThemeData(

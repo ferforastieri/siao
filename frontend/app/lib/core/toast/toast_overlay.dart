@@ -110,7 +110,8 @@ class _ToastCard extends StatelessWidget {
                     style: TextButton.styleFrom(
                       foregroundColor: color,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(44, 36),
+                      minimumSize: const Size(0, familyFieldHeight),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       textStyle: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,

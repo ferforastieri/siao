@@ -937,7 +937,8 @@ class _MusicPageState extends State<MusicPage> {
                   style: FilledButton.styleFrom(
                     backgroundColor: palette.primary,
                     foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 36),
+                    minimumSize: const Size(0, familyFieldHeight),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     textStyle: const TextStyle(
                       fontWeight: FontWeight.w900,
@@ -949,7 +950,6 @@ class _MusicPageState extends State<MusicPage> {
                 IconButton(
                   onPressed: music.busy ? null : music.previous,
                   tooltip: 'Anterior',
-                  visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.skip_previous_rounded),
                 ),
                 SizedBox(
@@ -978,7 +978,6 @@ class _MusicPageState extends State<MusicPage> {
                 IconButton(
                   onPressed: music.busy ? null : music.next,
                   tooltip: 'Próxima',
-                  visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.skip_next_rounded),
                 ),
               ],
@@ -1022,7 +1021,6 @@ class _MusicPageState extends State<MusicPage> {
                 IconButton(
                   onPressed: () => _shareCurrent(music),
                   tooltip: 'Compartilhar no chat',
-                  visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.share_outlined, size: 19),
                 ),
               ],
@@ -1827,6 +1825,7 @@ class _TrackTile extends StatelessWidget {
                   },
                   itemBuilder: (_) => const [
                     PopupMenuItem(
+                      height: familyFieldHeight,
                       value: 'share',
                       child: ListTile(
                         dense: true,
@@ -1836,6 +1835,7 @@ class _TrackTile extends StatelessWidget {
                       ),
                     ),
                     PopupMenuItem(
+                      height: familyFieldHeight,
                       value: 'edit',
                       child: ListTile(
                         dense: true,
@@ -1845,6 +1845,7 @@ class _TrackTile extends StatelessWidget {
                       ),
                     ),
                     PopupMenuItem(
+                      height: familyFieldHeight,
                       value: 'delete',
                       child: ListTile(
                         dense: true,

@@ -478,7 +478,7 @@ class _ProfileHero extends StatelessWidget {
                     backgroundColor: palette.primary,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    minimumSize: const Size(0, 44),
+                    minimumSize: const Size(0, familyFieldHeight),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(13),
@@ -505,7 +505,7 @@ class _ProfileHero extends StatelessWidget {
                   side: BorderSide(
                     color: Colors.redAccent.withValues(alpha: .28),
                   ),
-                  minimumSize: const Size(0, 44),
+                  minimumSize: const Size(0, familyFieldHeight),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(13),

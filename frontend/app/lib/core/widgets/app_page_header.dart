@@ -223,8 +223,8 @@ class _AppHeaderLogoButton extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 40,
+                height: 40,
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
                   color: palette.card.withValues(alpha: .92),

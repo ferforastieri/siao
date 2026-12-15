@@ -772,14 +772,13 @@ class _LocationQuickActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     const compact = ButtonStyle(
-      minimumSize: WidgetStatePropertyAll(Size(0, 34)),
+      minimumSize: WidgetStatePropertyAll(Size(0, familyFieldHeight)),
       padding: WidgetStatePropertyAll(
         EdgeInsets.symmetric(horizontal: 10),
       ),
       textStyle: WidgetStatePropertyAll(
         TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
       ),
-      visualDensity: VisualDensity.compact,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       shape: WidgetStatePropertyAll(
         RoundedRectangleBorder(

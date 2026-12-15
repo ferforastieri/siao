@@ -355,7 +355,8 @@ class _QuizQuestionView extends StatelessWidget {
                 for (var i = 0; i < question.options.length; i++)
                   FamilyOutlinedButton.icon(
                     onPressed: () => onAnswer(i),
-                    icon: Icon(FamilyIcons.favoriteBorder, color: palette.primary),
+                    icon: Icon(FamilyIcons.favoriteBorder,
+                        color: palette.primary),
                     label: Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
@@ -365,9 +366,10 @@ class _QuizQuestionView extends StatelessWidget {
                       ),
                     ),
                     style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, familyFieldHeight),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
-                        vertical: 12,
+                        vertical: 6,
                       ),
                     ),
                   ),
@@ -706,7 +708,9 @@ class _WordSearchSidePanel extends StatelessWidget {
                 for (final word in words)
                   Chip(
                     avatar: Icon(
-                      found.contains(word) ? FamilyIcons.checkCircle : FamilyIcons.search,
+                      found.contains(word)
+                          ? FamilyIcons.checkCircle
+                          : FamilyIcons.search,
                       size: 18,
                       color:
                           found.contains(word) ? Colors.green : palette.primary,
@@ -1383,9 +1387,11 @@ class _ChoiceButtons extends StatelessWidget {
           for (final option in options)
             FamilyFilledButton(
               onPressed: () => onChoose(option),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Text(option, textAlign: TextAlign.center),
+              child: Text(
+                option,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
         ];
