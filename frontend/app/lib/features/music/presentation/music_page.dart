@@ -11,15 +11,38 @@ import '../../../core/music/music_playback_controller.dart';
 import '../../../core/music/music_room.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
+import '../../../core/widgets/app_brand.dart';
 import '../../../core/widgets/app_fixed_header_scroll_view.dart';
+import '../../../core/widgets/app_grid_toggle.dart';
 import '../../../core/widgets/app_page_header.dart';
-import '../../../core/widgets/app_segmented_toggle.dart';
 import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/love_background.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../data/family_repository.dart';
 import '../../../data/models.dart';
 import 'hymns_tab.dart';
+
+class _HymnCollectionChoice {
+  const _HymnCollectionChoice(this.id, this.label, this.icon);
+
+  final String id;
+  final String label;
+  final IconData icon;
+}
+
+const _hymnCollections = [
+  _HymnCollectionChoice('hymns', 'Hinário', Icons.menu_book_rounded),
+  _HymnCollectionChoice(
+    'hymns-for-home-and-church',
+    'Casa e Igreja',
+    Icons.home_rounded,
+  ),
+  _HymnCollectionChoice(
+    'childrens-songbook',
+    'Crianças',
+    Icons.child_care_rounded,
+  ),
+];
 
 class MusicPage extends StatefulWidget {
   const MusicPage({
@@ -44,7 +67,10 @@ class MusicPage extends StatefulWidget {
 class _MusicPageState extends State<MusicPage> {
   final HymnAudioController _hymnAudio = HymnAudioController();
   MusicPlaybackController? _music;
-  int _view = 0;
+  String? _hymnCollection;
+  bool _musicTwoColumns = true;
+  final _librarySearch = TextEditingController();
+  String _libraryQuery = '';
   List<MusicTrack> _tracks = const [];
   List<MusicPlaylist> _playlists = const [];
   String? _selectedPlaylistId;
@@ -69,6 +95,13 @@ class _MusicPageState extends State<MusicPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final hideChurch =
+        AppBrandScope.maybeOf(context)?.user?.hideChurchContent ?? false;
+    if (hideChurch && _hymnCollection != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _hymnCollection = null);
+      });
+    }
     final music = MusicScope.maybeOf(context);
     if (!identical(_music, music)) {
       _music = music;
@@ -88,6 +121,7 @@ class _MusicPageState extends State<MusicPage> {
     socket.off('connect', _handleSocketConnect);
     socket.off('disconnect', _handleSocketDisconnect);
     _hymnAudio.dispose();
+    _librarySearch.dispose();
     super.dispose();
   }
 
@@ -575,21 +609,40 @@ class _MusicPageState extends State<MusicPage> {
     return name.isNotEmpty ? name : 'Alguém';
   }
 
+  _HymnCollectionChoice? _collectionById(String? id) {
+    if (id == null) return null;
+    for (final collection in _hymnCollections) {
+      if (collection.id == id) return collection;
+    }
+    return null;
+  }
+
+  void _clearLibrarySearch() {
+    _librarySearch.clear();
+    setState(() => _libraryQuery = '');
+  }
+
   @override
   Widget build(BuildContext context) {
     final music = MusicScope.maybeOf(context);
-    final showingHymns = _view == 1;
+    final hideChurch =
+        AppBrandScope.maybeOf(context)?.user?.hideChurchContent ?? false;
+    final activeHymnCollection = hideChurch ? null : _hymnCollection;
+    final showingHymns = activeHymnCollection != null;
+    final collection =
+        showingHymns ? _collectionById(activeHymnCollection) : null;
     final openedPlaylist = showingHymns ? null : _selectedPlaylist;
     final openedTracks = openedPlaylist == null
         ? const <MusicTrack>[]
         : _tracksForPlaylistId(openedPlaylist.id);
-    final headerTitle =
-        showingHymns ? 'Hinos' : (openedPlaylist?.name ?? 'Músicas');
+    final headerTitle = showingHymns
+        ? (collection?.label ?? 'Hinos')
+        : (openedPlaylist?.name ?? 'Músicas');
     final headerSubtitle = showingHymns
         ? 'Hinos e músicas da Igreja para a família.'
         : openedPlaylist != null
             ? '${openedTracks.length} ${openedTracks.length == 1 ? 'música' : 'músicas'} • Ouçam juntos'
-            : 'Playlists da família para ouvir juntos.';
+            : 'Playlists e hinos da família.';
     final headerAction = showingHymns
         ? null
         : openedPlaylist != null
@@ -613,35 +666,17 @@ class _MusicPageState extends State<MusicPage> {
             actionIcon: FamilyIcons.add,
             inlineAction: true,
             onAction: headerAction,
-            onBack: openedPlaylist != null
-                ? () => setState(() => _selectedPlaylistId = null)
-                : null,
+            onBack: showingHymns
+                ? () => setState(() => _hymnCollection = null)
+                : openedPlaylist != null
+                    ? () => setState(() => _selectedPlaylistId = null)
+                    : null,
           ),
           children: [
-            if (openedPlaylist == null) ...[
-              AppSegmentedToggle<int>(
-                selected: _view,
-                onChanged: (value) {
-                  if (value == _view) return;
-                  setState(() => _view = value);
-                },
-                options: const [
-                  AppSegmentOption(
-                    value: 0,
-                    label: 'Playlists',
-                    icon: Icons.library_music_rounded,
-                  ),
-                  AppSegmentOption(
-                    value: 1,
-                    label: 'Hinos',
-                    icon: Icons.menu_book_rounded,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-            ],
             if (showingHymns)
               HymnsTab(
+                key: ValueKey('hymns-$activeHymnCollection'),
+                collection: activeHymnCollection,
                 repository: widget.repository,
                 controller: _hymnAudio,
                 toast: widget.toast,
@@ -655,7 +690,7 @@ class _MusicPageState extends State<MusicPage> {
             else if (openedPlaylist != null)
               _buildPlaylistDetail(context, music, openedPlaylist)
             else
-              _buildPlaylistLibrary(context, music),
+              _buildPlaylistLibrary(context, music, hideChurch: hideChurch),
           ],
         ),
       ),
@@ -664,82 +699,146 @@ class _MusicPageState extends State<MusicPage> {
 
   Widget _buildPlaylistLibrary(
     BuildContext context,
-    MusicPlaybackController music,
-  ) {
+    MusicPlaybackController music, {
+    required bool hideChurch,
+  }) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final text = Theme.of(context).extension<AppTextThemes>()!;
-    final playableCount = _tracks.where((track) => track.playable).length;
+    final query = _libraryQuery.trim().toLowerCase();
+    final playlists = _playlists.where((playlist) {
+      if (query.isEmpty) return true;
+      if (playlist.name.toLowerCase().contains(query)) return true;
+      return _tracksForPlaylistId(playlist.id).any(
+        (track) =>
+            track.title.toLowerCase().contains(query) ||
+            track.artist.toLowerCase().contains(query),
+      );
+    }).toList();
+    final collections = hideChurch
+        ? const <_HymnCollectionChoice>[]
+        : _hymnCollections
+            .where(
+              (collection) =>
+                  query.isEmpty ||
+                  collection.label.toLowerCase().contains(query),
+            )
+            .toList();
+    final hasResults = playlists.isNotEmpty || collections.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (music.hasTrack) ...[
           _buildNowPlayingCard(context, music),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
         ],
-        Text(
-          'Playlists da família',
-          style: text.display.copyWith(
-            color: palette.foreground,
-            fontSize: 21,
-            fontWeight: FontWeight.w700,
-          ),
+        FamilyTextField(
+          controller: _librarySearch,
+          hint: 'Buscar playlists e hinos',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _libraryQuery.isEmpty
+              ? null
+              : IconButton(
+                  onPressed: _clearLibrarySearch,
+                  tooltip: 'Limpar busca',
+                  icon: const Icon(Icons.close_rounded),
+                ),
+          onChanged: (value) => setState(() => _libraryQuery = value),
+          textInputAction: TextInputAction.search,
         ),
-        const SizedBox(height: 2),
-        Text(
-          '${_playlists.length} ${_playlists.length == 1 ? 'playlist' : 'playlists'} • '
-          '$playableCount ${playableCount == 1 ? 'música' : 'músicas'}',
-          style: TextStyle(
-            color: palette.muted,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-          ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            AppGridToggle(
+              twoColumns: _musicTwoColumns,
+              onChanged: (value) => setState(() => _musicTwoColumns = value),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 1100
-                ? 4
-                : constraints.maxWidth >= 720
-                    ? 3
-                    : 2;
-            const spacing = 14.0;
-            final itemWidth =
-                (constraints.maxWidth - spacing * (columns - 1)) / columns;
-            return GridView(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                crossAxisSpacing: spacing,
-                mainAxisSpacing: spacing,
-                mainAxisExtent: itemWidth + 96,
-              ),
+        if (!hasResults && query.isNotEmpty)
+          FamilyCard(
+            padding: const EdgeInsets.all(24),
+            child: Column(
               children: [
-                _CreatePlaylistCard(onTap: _openCreatePlaylist),
-                for (final playlist in _playlists)
-                  Builder(
-                    builder: (_) {
-                      final isRoom = _roomBelongsToPlaylist(music, playlist.id);
-                      final tunedOut = isRoom && music.isTunedOut;
-                      return _PlaylistCard(
-                        playlist: playlist,
-                        tracks: _tracksForPlaylistId(playlist.id),
-                        isListening: isRoom,
-                        playing: isRoom && music.room.playing,
-                        tunedOut: tunedOut,
-                        listenerName: _listenerName(
-                          music.room,
-                          tunedOut: tunedOut,
-                        ),
-                        onTap: () =>
-                            setState(() => _selectedPlaylistId = playlist.id),
-                      );
-                    },
-                  ),
+                Icon(
+                  Icons.search_off_rounded,
+                  color: palette.primary,
+                  size: 36,
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Nenhuma playlist ou hino encontrado.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                FamilyOutlinedButton(
+                  onPressed: _clearLibrarySearch,
+                  child: const Text('Limpar busca'),
+                ),
               ],
-            );
-          },
-        ),
+            ),
+          )
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = !_musicTwoColumns
+                  ? 1
+                  : constraints.maxWidth >= 1100
+                      ? 4
+                      : constraints.maxWidth >= 720
+                          ? 3
+                          : 2;
+              const spacing = 14.0;
+              final itemWidth =
+                  (constraints.maxWidth - spacing * (columns - 1)) / columns;
+              return GridView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: spacing,
+                  mainAxisSpacing: spacing,
+                  mainAxisExtent: itemWidth + 96,
+                ),
+                children: [
+                  if (query.isEmpty)
+                    _CreatePlaylistCard(onTap: _openCreatePlaylist),
+                  for (final playlist in playlists)
+                    Builder(
+                      builder: (_) {
+                        final isRoom =
+                            _roomBelongsToPlaylist(music, playlist.id);
+                        final tunedOut = isRoom && music.isTunedOut;
+                        return _PlaylistCard(
+                          playlist: playlist,
+                          tracks: _tracksForPlaylistId(playlist.id),
+                          isListening: isRoom,
+                          playing: isRoom && music.room.playing,
+                          tunedOut: tunedOut,
+                          listenerName: _listenerName(
+                            music.room,
+                            tunedOut: tunedOut,
+                          ),
+                          onTap: () => setState(() {
+                            _selectedPlaylistId = playlist.id;
+                            _hymnCollection = null;
+                          }),
+                        );
+                      },
+                    ),
+                  for (final collection in collections)
+                    _HymnCollectionCard(
+                      collection: collection,
+                      onTap: () => setState(() {
+                        _hymnCollection = collection.id;
+                        _selectedPlaylistId = null;
+                      }),
+                    ),
+                ],
+              );
+            },
+          ),
       ],
     );
   }
@@ -1273,6 +1372,66 @@ class _CreatePlaylistCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             'Crie uma playlist da família',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: palette.muted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HymnCollectionCard extends StatelessWidget {
+  const _HymnCollectionCard({required this.collection, required this.onTap});
+
+  final _HymnCollectionChoice collection;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    palette.primary.withValues(alpha: .88),
+                    palette.primaryDark.withValues(alpha: .88),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Icon(collection.icon, color: Colors.white, size: 46),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            collection.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: palette.foreground,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Hinos da Igreja',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

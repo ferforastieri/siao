@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
 import { authMiddleware } from '../auth';
-import { badRequest, envelope, queryInt, unavailable } from '../http';
+import { badRequest, envelope, forbidden, queryInt, unavailable } from '../http';
 import { queryAll } from '../db';
 import {
   isScriptureVolume,
@@ -565,6 +565,12 @@ async function getCachedText(
 
 const churchRoutes = new Hono<AppEnv>();
 churchRoutes.use('*', authMiddleware);
+churchRoutes.use('*', async (c, next) => {
+  if (c.get('principal').tenant.hideChurchContent) {
+    throw forbidden('Conteúdos da Igreja ocultos para esta família.');
+  }
+  await next();
+});
 
 churchRoutes.get('/hymns', async (c) => {
   const collection = parseCollection(c.req.query('collection'));

@@ -14,40 +14,16 @@ import '../../../core/widgets/app_sheet.dart';
 import '../../../data/family_repository.dart';
 import '../../resources/presentation/church_file_viewer_page.dart';
 
-class _HymnCollectionTab {
-  const _HymnCollectionTab(this.id, this.label, this.icon);
-
-  final String id;
-  final String label;
-  final IconData icon;
-}
-
-const _collectionTabs = [
-  _HymnCollectionTab(
-    'hymns',
-    'Hinário',
-    Icons.menu_book_rounded,
-  ),
-  _HymnCollectionTab(
-    'hymns-for-home-and-church',
-    'Casa e Igreja',
-    Icons.home_rounded,
-  ),
-  _HymnCollectionTab(
-    'childrens-songbook',
-    'Crianças',
-    Icons.child_care_rounded,
-  ),
-];
-
 class HymnsTab extends StatefulWidget {
   const HymnsTab({
     super.key,
+    required this.collection,
     required this.repository,
     required this.controller,
     required this.toast,
   });
 
+  final String collection;
   final FamilyRepository repository;
   final HymnAudioController controller;
   final ToastController toast;
@@ -60,7 +36,6 @@ class _HymnsTabState extends State<HymnsTab> {
   static const _pageSize = 24;
 
   final _searchController = TextEditingController();
-  String _collection = 'hymns';
   List<HymnSummary> _items = const [];
   List<String> _sections = const [];
   bool _loading = true;
@@ -70,7 +45,6 @@ class _HymnsTabState extends State<HymnsTab> {
   String _section = 'Todos';
   int _page = 0;
   int _pages = 1;
-  int _total = 0;
   int _requestId = 0;
   Timer? _searchDebounce;
   VoidCallback? _endedHandler;
@@ -93,6 +67,18 @@ class _HymnsTabState extends State<HymnsTab> {
         oldWidget.controller.onEnded = null;
       }
       widget.controller.onEnded = _endedHandler;
+    }
+    if (oldWidget.collection != widget.collection) {
+      _searchDebounce?.cancel();
+      _searchController.clear();
+      _query = '';
+      _section = 'Todos';
+      _items = const [];
+      _sections = const [];
+      _page = 0;
+      _pages = 1;
+      _error = null;
+      unawaited(_load(reset: true));
     }
   }
 
@@ -122,7 +108,7 @@ class _HymnsTabState extends State<HymnsTab> {
     }
     try {
       final result = await widget.repository.listHymns(
-        collection: _collection,
+        collection: widget.collection,
         page: reset ? 1 : _page + 1,
         limit: _pageSize,
         query: _query,
@@ -134,7 +120,6 @@ class _HymnsTabState extends State<HymnsTab> {
         _sections = result.sections;
         _page = result.page;
         _pages = result.pages;
-        _total = result.total;
         _loading = false;
         _loadingMore = false;
         _error = null;
@@ -150,22 +135,6 @@ class _HymnsTabState extends State<HymnsTab> {
         widget.toast.error(error.toString());
       }
     }
-  }
-
-  void _selectCollection(String id) {
-    if (_collection == id) return;
-    _searchDebounce?.cancel();
-    _collection = id;
-    _query = '';
-    _section = 'Todos';
-    _searchController.clear();
-    _items = const [];
-    _sections = const [];
-    _page = 0;
-    _pages = 1;
-    _total = 0;
-    _error = null;
-    unawaited(_load(reset: true));
   }
 
   void _onQueryChanged(String value) {
@@ -241,7 +210,7 @@ class _HymnsTabState extends State<HymnsTab> {
       context: context,
       builder: (_) => _HymnDetailSheet(
         repository: widget.repository,
-        collection: _collection,
+        collection: widget.collection,
         hymn: hymn,
         controller: widget.controller,
       ),
@@ -276,24 +245,6 @@ class _HymnsTabState extends State<HymnsTab> {
               ),
               const SizedBox(height: 14),
             ],
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final tab in _collectionTabs)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FamilyChip(
-                        label: tab.label,
-                        icon: tab.icon,
-                        selected: _collection == tab.id,
-                        onTap: () => _selectCollection(tab.id),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
             FamilyTextField(
               controller: _searchController,
               hint: 'Buscar por número ou título',
@@ -332,42 +283,24 @@ class _HymnsTabState extends State<HymnsTab> {
               ),
             ] else ...[
               if (_sections.isNotEmpty) ...[
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FamilyChip(
-                          label: 'Todos',
-                          icon: Icons.apps_rounded,
-                          selected: _section == 'Todos',
-                          onTap: () => _selectSection('Todos'),
-                        ),
-                      ),
-                      for (final section in _sections)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: FamilyChip(
-                            label: section,
-                            selected: _section == section,
-                            onTap: () => _selectSection(section),
-                          ),
-                        ),
-                    ],
-                  ),
+                FamilySelect<String>(
+                  key: ValueKey('section-${_section}-${_sections.length}'),
+                  value: _section,
+                  label: 'Seção',
+                  options: [
+                    const FamilySelectOption(
+                      value: 'Todos',
+                      label: 'Todas as seções',
+                    ),
+                    for (final section in _sections)
+                      FamilySelectOption(value: section, label: section),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) _selectSection(value);
+                  },
                 ),
                 const SizedBox(height: 12),
               ],
-              Text(
-                '$_total ${_total == 1 ? 'hino' : 'hinos'}',
-                style: TextStyle(
-                  color: palette.muted,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
               if (_items.isEmpty)
                 _HymnEmptyState(
                   hasQuery: _query.trim().isNotEmpty || _section != 'Todos',

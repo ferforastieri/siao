@@ -48,6 +48,7 @@ tenantRoutes.patch('/', requireTenantAdmin, demoRestricted, async (c) => {
     z.object({
       name: z.string().max(120).optional(),
       familyIcon: z.enum(familyIconKeys).nullable().optional(),
+      hideChurchContent: z.boolean().optional(),
     }),
   );
   const principal = c.get('principal');
@@ -64,6 +65,9 @@ tenantRoutes.patch('/', requireTenantAdmin, demoRestricted, async (c) => {
     await updateTenant(c.env, principal.tenantId, {
       ...(body.name?.trim() ? { name: body.name.trim() } : {}),
       ...(theme ? { theme } : {}),
+      ...(body.hideChurchContent !== undefined
+        ? { hideChurchContent: body.hideChurchContent }
+        : {}),
     }),
   );
 });

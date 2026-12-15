@@ -35,6 +35,7 @@ const registerSchema = z.object({
   password: z.string().min(8).max(200),
   invitationToken: z.string().max(128).optional(),
   tenantSlug: z.string().max(48).optional(),
+  hideChurchContent: z.boolean().optional(),
   turnstileToken: z.string().max(2048).optional(),
 });
 

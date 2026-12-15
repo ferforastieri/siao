@@ -14,6 +14,7 @@ class AppUser {
     this.familyIcon,
     this.tenantKey,
     this.locationEnabled = true,
+    this.hideChurchContent = false,
     this.locationSharing = true,
     this.hasTenantLogo = false,
     this.tenantLogoVersion,
@@ -35,6 +36,7 @@ class AppUser {
   final String? familyIcon;
   final String? tenantKey;
   final bool locationEnabled;
+  final bool hideChurchContent;
   final bool locationSharing;
   final bool hasTenantLogo;
   final int? tenantLogoVersion;
@@ -66,6 +68,8 @@ class AppUser {
             ((json['tenant'] as Map?)?['slug'] ?? json['tenantId'])?.toString(),
         locationEnabled:
             ((json['tenant'] as Map?)?['locationEnabled']) != false,
+        hideChurchContent:
+            ((json['tenant'] as Map?)?['hideChurchContent']) == true,
         locationSharing: json['locationSharing'] != false,
         hasTenantLogo: ((json['tenant'] as Map?)?['hasLogo']) == true,
         tenantLogoVersion:

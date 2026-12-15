@@ -677,6 +677,7 @@ class FamilyRepository {
     String? name,
     String? familyIcon,
     bool updateFamilyIcon = false,
+    bool? hideChurchContent,
   }) async {
     final trimmedName = name?.trim();
     final data = await api.patch<Map<String, dynamic>>(
@@ -684,6 +685,7 @@ class FamilyRepository {
       data: {
         if (trimmedName != null && trimmedName.isNotEmpty) 'name': trimmedName,
         if (updateFamilyIcon) 'familyIcon': familyIcon,
+        if (hideChurchContent != null) 'hideChurchContent': hideChurchContent,
       },
     );
     return Map<String, dynamic>.from(data);

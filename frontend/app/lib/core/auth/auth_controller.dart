@@ -116,6 +116,7 @@ class AuthController extends ChangeNotifier {
     String password, {
     String? tenantSlug,
     String? invitationToken,
+    bool? hideChurchContent,
   }) async {
     final path = Uri.base.pathSegments;
     tenantSlug ??= Uri.base.queryParameters['tenantSlug'] ??
@@ -129,6 +130,7 @@ class AuthController extends ChangeNotifier {
           'password': password,
           if (tenantSlug != null) 'tenantSlug': tenantSlug,
           if (invitationToken != null) 'invitationToken': invitationToken,
+          if (hideChurchContent != null) 'hideChurchContent': hideChurchContent,
         },
         retry: false);
     await _acceptSession(response);

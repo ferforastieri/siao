@@ -3,12 +3,12 @@ import 'family_icons.dart';
 import 'package:flutter/services.dart';
 
 /// Altura padrão de campos de texto, selects e seletores de data.
-const double familyFieldHeight = 46;
+const double familyFieldHeight = 44;
 
 /// Espaçamento interno padrão dos campos para manter todos com a mesma altura.
 const EdgeInsets familyFieldContentPadding = EdgeInsets.symmetric(
   horizontal: 14,
-  vertical: 11,
+  vertical: 10,
 );
 
 class FamilySelectOption<T> {
@@ -133,7 +133,7 @@ class FamilyTextField extends StatelessWidget {
   }
 }
 
-class FamilySelect<T> extends StatelessWidget {
+class FamilySelect<T> extends StatefulWidget {
   const FamilySelect({
     super.key,
     required this.options,
@@ -152,24 +152,227 @@ class FamilySelect<T> extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) {
-    return DropdownButtonFormField<T>(
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        contentPadding: familyFieldContentPadding,
-        constraints: const BoxConstraints(minHeight: familyFieldHeight),
-      ),
-      items: [
-        for (final option in options)
-          DropdownMenuItem<T>(
-            value: option.value,
-            child: Text(option.label, overflow: TextOverflow.ellipsis),
+  State<FamilySelect<T>> createState() => _FamilySelectState<T>();
+}
+
+class _FamilySelectState<T> extends State<FamilySelect<T>> {
+  final LayerLink _link = LayerLink();
+  final GlobalKey _fieldKey = GlobalKey();
+  OverlayEntry? _menu;
+  bool _open = false;
+
+  @override
+  void dispose() {
+    _removeMenu();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant FamilySelect<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _open) {
+      _closeMenu();
+    }
+  }
+
+  void _removeMenu() {
+    _menu?.remove();
+    _menu = null;
+  }
+
+  void _closeMenu() {
+    if (_menu == null) return;
+    _removeMenu();
+    if (mounted) {
+      setState(() => _open = false);
+    } else {
+      _open = false;
+    }
+  }
+
+  void _toggleMenu() {
+    if (!widget.enabled) return;
+    if (_open) {
+      _closeMenu();
+    } else {
+      _openMenu();
+    }
+  }
+
+  void _openMenu() {
+    if (!mounted || _menu != null) return;
+    final fieldContext = _fieldKey.currentContext;
+    final fieldBox = fieldContext?.findRenderObject() as RenderBox?;
+    final overlay = Overlay.of(context);
+    final overlayBox = overlay.context.findRenderObject() as RenderBox?;
+    if (fieldBox == null || overlayBox == null) return;
+    final fieldSize = fieldBox.size;
+    final origin = fieldBox.localToGlobal(Offset.zero, ancestor: overlayBox);
+    final heightBelow =
+        overlayBox.size.height -
+        (origin.dy + fieldSize.height) -
+        8 -
+        MediaQuery.viewPaddingOf(context).bottom;
+    final maxHeight = heightBelow.clamp(44.0, 420.0);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final selected = widget.value;
+    final entry = OverlayEntry(
+      builder: (overlayContext) => Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _closeMenu,
+            ),
           ),
-      ],
-      onChanged: enabled ? onChanged : null,
+          CompositedTransformFollower(
+            link: _link,
+            showWhenUnlinked: false,
+            targetAnchor: Alignment.bottomLeft,
+            followerAnchor: Alignment.topLeft,
+            offset: const Offset(0, 6),
+            child: Material(
+              color: scheme.surface,
+              elevation: 12,
+              shadowColor: Colors.black.withValues(alpha: .20),
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: scheme.outlineVariant),
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: fieldSize.width,
+                  maxWidth: fieldSize.width,
+                  maxHeight: maxHeight,
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final option in widget.options)
+                        _FamilySelectOptionRow<T>(
+                          option: option,
+                          selected: option.value == selected,
+                          onTap: () {
+                            _closeMenu();
+                            widget.onChanged?.call(option.value);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    _menu = entry;
+    overlay.insert(entry);
+    setState(() => _open = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    FamilySelectOption<T>? selected;
+    for (final option in widget.options) {
+      if (option.value == widget.value) {
+        selected = option;
+        break;
+      }
+    }
+    return CompositedTransformTarget(
+      link: _link,
+      child: Semantics(
+        button: true,
+        enabled: widget.enabled,
+        label: widget.label,
+        value: selected?.label ?? widget.hint,
+        child: GestureDetector(
+          key: _fieldKey,
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.enabled ? _toggleMenu : null,
+          child: InputDecorator(
+            isEmpty: selected == null,
+            isFocused: _open,
+            decoration: InputDecoration(
+              labelText: widget.label,
+              hintText: widget.hint,
+              enabled: widget.enabled,
+              contentPadding: familyFieldContentPadding,
+              constraints: const BoxConstraints(minHeight: familyFieldHeight),
+              suffixIcon: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: scheme.onSurfaceVariant,
+              ),
+              suffixIconConstraints: const BoxConstraints(
+                minWidth: 40,
+                minHeight: 40,
+              ),
+            ),
+            child: Text(
+              selected?.label ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: scheme.onSurface,
+                height: 1.2,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FamilySelectOptionRow<T> extends StatelessWidget {
+  const _FamilySelectOptionRow({
+    required this.option,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final FamilySelectOption<T> option;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        height: familyFieldHeight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  option.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? scheme.primary : scheme.onSurface,
+                    fontSize: 14,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(width: 8),
+                Icon(Icons.check_rounded, size: 18, color: scheme.primary),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

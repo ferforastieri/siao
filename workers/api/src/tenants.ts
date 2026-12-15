@@ -40,6 +40,7 @@ export interface TenantRow {
   theme: string;
   is_demo: number;
   location_enabled: number;
+  hide_church_content: number;
   logo_path: string | null;
   logo_updated_at: number | null;
   expires_at: number | null;
@@ -82,6 +83,7 @@ export function tenantFromRow(row: TenantRow): TenantEntity {
     theme,
     isDemo: row.is_demo === 1,
     locationEnabled: row.location_enabled !== 0,
+    hideChurchContent: row.hide_church_content === 1,
     hasLogo: Boolean(row.logo_path),
     logoVersion: row.logo_updated_at,
     expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
@@ -112,14 +114,20 @@ export async function findTenantBySlug(env: Env, slug: string): Promise<TenantEn
 
 export async function createTenant(
   env: Env,
-  data: { name: string; slug: string; isDemo?: boolean; expiresAt?: Date },
+  data: {
+    name: string;
+    slug: string;
+    isDemo?: boolean;
+    expiresAt?: Date;
+    hideChurchContent?: boolean;
+  },
 ): Promise<TenantEntity> {
   const id = crypto.randomUUID();
   const timestamp = now();
   await execute(
     env.DB,
-    `INSERT INTO tenants (id, name, slug, status, plan_code, subscription_status, theme, is_demo, expires_at, created_at, updated_at)
-     VALUES (?, ?, ?, 'active', ?, 'active', ?, ?, ?, ?, ?)`,
+    `INSERT INTO tenants (id, name, slug, status, plan_code, subscription_status, theme, is_demo, hide_church_content, expires_at, created_at, updated_at)
+     VALUES (?, ?, ?, 'active', ?, 'active', ?, ?, ?, ?, ?, ?)`,
     [
       id,
       data.name,
@@ -127,6 +135,7 @@ export async function createTenant(
       data.isDemo ? 'demo' : 'free',
       '{"primaryColor":"#9F4D4D","fontFamily":"nunitoSans","familyIcon":null}',
       data.isDemo ? 1 : 0,
+      data.hideChurchContent ? 1 : 0,
       data.expiresAt ? data.expiresAt.getTime() : null,
       timestamp,
       timestamp,
@@ -143,6 +152,7 @@ export async function updateTenant(
     status?: string;
     theme?: TenantTheme;
     locationEnabled?: boolean;
+    hideChurchContent?: boolean;
   },
 ): Promise<TenantEntity | null> {
   const sets: string[] = [];
@@ -162,6 +172,10 @@ export async function updateTenant(
   if (data.locationEnabled !== undefined) {
     sets.push('location_enabled = ?');
     params.push(data.locationEnabled ? 1 : 0);
+  }
+  if (data.hideChurchContent !== undefined) {
+    sets.push('hide_church_content = ?');
+    params.push(data.hideChurchContent ? 1 : 0);
   }
   if (sets.length) {
     sets.push('updated_at = ?');
@@ -274,11 +288,16 @@ export async function createFamily(
   userId: string,
   name: string,
   rawSlug: string,
+  hideChurchContent = false,
 ): Promise<TenantEntity> {
   const slug = normalizeSlug(rawSlug);
   if (!name?.trim()) throw badRequest('Nome da família é obrigatório.');
   if (await findTenantBySlug(env, slug)) throw conflict('Este endereço já está em uso.');
-  const tenant = await createTenant(env, { name: name.trim(), slug });
+  const tenant = await createTenant(env, {
+    name: name.trim(),
+    slug,
+    hideChurchContent,
+  });
   try {
     await createMembership(env, {
       tenantId: tenant.id,

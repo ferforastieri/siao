@@ -11,11 +11,12 @@ import '../../../core/church/church_models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
 import 'package:family_ui/family_ui.dart';
+import '../../../core/widgets/app_brand.dart';
 import '../../../core/widgets/app_dropdown.dart';
 import '../../../core/widgets/app_fixed_header_scroll_view.dart';
+import '../../../core/widgets/app_grid_toggle.dart';
 import '../../../core/widgets/app_infinite_loader.dart';
 import '../../../core/widgets/app_page_header.dart';
-import '../../../core/widgets/app_segmented_toggle.dart';
 import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/love_background.dart';
 import '../../../core/widgets/skeleton.dart';
@@ -59,6 +60,8 @@ class _ResourcePageState extends State<ResourcePage> {
   String _filesQuery = '';
   String? _selectedAlbumKey;
   bool _filesTwoColumns = true;
+  bool _hideChurchContent = false;
+  bool _initialized = false;
   int _churchRequestId = 0;
   Timer? _filesSearchDebounce;
   final _filesSearch = TextEditingController();
@@ -88,6 +91,7 @@ class _ResourcePageState extends State<ResourcePage> {
   }
 
   bool get _usesChurch {
+    if (_hideChurchContent) return false;
     final selected = _selectedAlbum;
     return selected == null || selected.isChurch;
   }
@@ -102,12 +106,34 @@ class _ResourcePageState extends State<ResourcePage> {
       (_usesPersonal && loadingMore) || (_usesChurch && _churchLoadingMore);
 
   @override
-  void initState() {
-    super.initState();
-    _load(reset: true);
-    if (widget.resource == 'fotos') {
-      unawaited(_loadChurch(reset: true));
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final hideChurch =
+        AppBrandScope.maybeOf(context)?.user?.hideChurchContent ?? false;
+    final changed = _hideChurchContent != hideChurch;
+    _hideChurchContent = hideChurch;
+    if (!_initialized) {
+      _initialized = true;
+      if (hideChurch && _selectedAlbum?.isChurch == true) {
+        _selectedAlbumKey = null;
+      }
+      unawaited(_load(reset: true));
+      if (widget.resource == 'fotos') {
+        unawaited(_loadChurch(reset: true));
+      }
+      return;
     }
+    if (!changed) return;
+    if (hideChurch && _selectedAlbum?.isChurch == true) {
+      _selectedAlbumKey = null;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_load(reset: true));
+      if (widget.resource == 'fotos') {
+        unawaited(_loadChurch(reset: true));
+      }
+    });
   }
 
   @override
@@ -249,7 +275,10 @@ class _ResourcePageState extends State<ResourcePage> {
         album: selected != null && !selected.isChurch ? selected.album : null,
         query: widget.resource == 'fotos' ? _filesQuery : null,
       );
-      final loadedAlbums = await nextAlbums;
+      final loadedAlbumsRaw = await nextAlbums;
+      final loadedAlbums = _hideChurchContent
+          ? loadedAlbumsRaw.where((album) => !album.isChurch).toList()
+          : loadedAlbumsRaw;
       final result = await resultFuture;
       if (!mounted || request != requestId) return;
       if (reset &&
@@ -464,6 +493,9 @@ class _ResourcePageState extends State<ResourcePage> {
         (error != null || _churchError != null);
     final hasActiveFilters =
         _filesQuery.trim().isNotEmpty || _selectedAlbumKey != null;
+    final visibleAlbums = _hideChurchContent
+        ? albums.where((album) => !album.isChurch).toList()
+        : albums;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LoveBackground(
@@ -496,32 +528,17 @@ class _ResourcePageState extends State<ResourcePage> {
               children: [
                 Expanded(
                   child: _AlbumFilterButton(
-                    albums: albums,
+                    albums: visibleAlbums,
                     selectedKey: _selectedAlbumKey,
                     onSelected: _selectAlbum,
                   ),
                 ),
                 const SizedBox(width: 10),
-                SizedBox(
-                  width: 104,
-                  child: AppSegmentedToggle<bool>(
-                    options: const [
-                      AppSegmentOption(
-                        value: true,
-                        icon: Icons.grid_view_rounded,
-                        tooltip: 'Grade 2x2',
-                      ),
-                      AppSegmentOption(
-                        value: false,
-                        icon: Icons.view_agenda_outlined,
-                        tooltip: 'Grade 1x1',
-                      ),
-                    ],
-                    selected: _filesTwoColumns,
-                    onChanged: (value) {
-                      setState(() => _filesTwoColumns = value);
-                    },
-                  ),
+                AppGridToggle(
+                  twoColumns: _filesTwoColumns,
+                  onChanged: (value) {
+                    setState(() => _filesTwoColumns = value);
+                  },
                 ),
               ],
             ),

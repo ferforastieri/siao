@@ -51,6 +51,7 @@ export interface TenantEntity {
   theme: TenantTheme;
   isDemo: boolean;
   locationEnabled: boolean;
+  hideChurchContent: boolean;
   hasLogo: boolean;
   logoVersion: number | null;
   expiresAt: string | null;
@@ -224,6 +225,7 @@ interface PrincipalRow {
   theme: string;
   is_demo: number;
   location_enabled: number;
+  hide_church_content: number;
   location_sharing: number;
   expires_at: number | null;
   tenant_logo_path: string | null;
@@ -248,7 +250,7 @@ export async function loadPrincipal(
             t.id AS tenant_id, t.name AS tenant_name, t.slug,
             t.status AS tenant_status, t.plan_code, t.subscription_status,
             t.billing_interval, t.access_until,
-            t.theme, t.is_demo, t.location_enabled,
+            t.theme, t.is_demo, t.location_enabled, t.hide_church_content,
             t.logo_path AS tenant_logo_path,
             t.logo_updated_at AS tenant_logo_updated_at,
             t.expires_at,
@@ -301,6 +303,7 @@ export async function loadPrincipal(
       theme,
       isDemo: row.is_demo === 1,
       locationEnabled: row.location_enabled !== 0,
+      hideChurchContent: row.hide_church_content === 1,
       hasLogo: Boolean(row.tenant_logo_path),
       logoVersion: row.tenant_logo_updated_at,
       expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,

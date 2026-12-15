@@ -333,6 +333,7 @@ class _AdminPageState extends State<AdminPage> {
       _AdminSection.family => _FamilyAdminTab(
           tenant: tenantInfo,
           onUploadLogo: _uploadFamilyLogo,
+          onHideChurchChanged: _updateHideChurchContent,
         ),
       _AdminSection.notifications => _NotificationsAdminTab(
           notifications: notifications,
@@ -469,6 +470,18 @@ class _AdminPageState extends State<AdminPage> {
       widget.toast.error(
         error.toString().replaceFirst('FormatException: ', ''),
       );
+    }
+  }
+
+  Future<void> _updateHideChurchContent(bool value) async {
+    try {
+      await widget.repository.updateTenant(hideChurchContent: value);
+      await widget.auth.refreshMe();
+      widget.toast.backendSuccess(widget.repository.takeMessage());
+      _invalidateAdmin();
+      if (mounted) setState(() {});
+    } catch (error) {
+      widget.toast.error(error.toString());
     }
   }
 
@@ -1093,10 +1106,12 @@ class _FamilyAdminTab extends StatelessWidget {
   const _FamilyAdminTab({
     required this.tenant,
     required this.onUploadLogo,
+    required this.onHideChurchChanged,
   });
 
   final Map<String, dynamic>? tenant;
   final VoidCallback onUploadLogo;
+  final ValueChanged<bool> onHideChurchChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1168,6 +1183,57 @@ class _FamilyAdminTab extends StatelessWidget {
                     _FamilyInfoRow(
                       label: 'Status',
                       value: tenant?['status']?.toString() ?? '—',
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              FamilyCard(
+                padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: palette.primary.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(
+                        FamilyIcons.menuBookOutlined,
+                        color: palette.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Conteúdos da Igreja',
+                            style: TextStyle(
+                              color: palette.foreground,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Ocultar hinos, escrituras e materiais da Igreja para famílias que não são SUD.',
+                            style: TextStyle(
+                              color: palette.muted,
+                              fontSize: 12.5,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Switch(
+                      value: tenant?['hideChurchContent'] == true,
+                      onChanged: onHideChurchChanged,
                     ),
                   ],
                 ),

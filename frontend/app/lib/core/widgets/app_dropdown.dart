@@ -35,7 +35,8 @@ class AppDropdown<T> extends StatelessWidget {
     final palette = Theme.of(context).extension<AppPalette>()!;
     return PopupMenuButton<T>(
       tooltip: tooltip,
-      offset: const Offset(0, 12),
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 6),
       color: palette.card,
       elevation: 14,
       shadowColor: palette.primary.withValues(alpha: .20),

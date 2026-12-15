@@ -185,15 +185,17 @@ fotosRoutes.get('/albums', async (c) => {
       'SELECT album, COUNT(*) AS count FROM fotos WHERE tenant_id = ? GROUP BY album',
       [principal.tenantId],
     ),
-    queryAll<{ id: string; label: string; count: number }>(
-      c.env.DB,
-      `SELECT a.id, a.label, COUNT(f.id) AS count
-       FROM church_albums a
-       LEFT JOIN church_files f ON f.album_id = a.id AND f.active = 1
-       WHERE a.active = 1
-       GROUP BY a.id, a.label, a.sort_order
-       ORDER BY a.sort_order ASC, a.label ASC`,
-    ),
+    principal.tenant.hideChurchContent
+      ? Promise.resolve([] as Array<{ id: string; label: string; count: number }>)
+      : queryAll<{ id: string; label: string; count: number }>(
+          c.env.DB,
+          `SELECT a.id, a.label, COUNT(f.id) AS count
+           FROM church_albums a
+           LEFT JOIN church_files f ON f.album_id = a.id AND f.active = 1
+           WHERE a.active = 1
+           GROUP BY a.id, a.label, a.sort_order
+           ORDER BY a.sort_order ASC, a.label ASC`,
+        ),
   ]);
   const counts = new Map<string, number>();
   for (const row of rows) {

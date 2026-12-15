@@ -21,7 +21,15 @@ import '../../auth/presentation/auth_sheet.dart';
 import 'floral_backdrop.dart';
 import 'landing_widgets.dart';
 
-enum _SetupStep { account, familyName, membersCount, members, home, review }
+enum _SetupStep {
+  account,
+  familyName,
+  membersCount,
+  members,
+  home,
+  church,
+  review
+}
 
 class FamilyOnboardingPage extends StatefulWidget {
   const FamilyOnboardingPage({
@@ -55,6 +63,7 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
     _SetupStep.membersCount,
     _SetupStep.members,
     _SetupStep.home,
+    _SetupStep.church,
     _SetupStep.review,
   ];
   int _index = 0;
@@ -62,6 +71,7 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
   bool _acceptedTerms = false;
   bool _obscurePassword = true;
   bool _saving = false;
+  bool? _hideChurchContent;
   bool _initialized = false;
   String? _error;
   String? _tenantSlug;
@@ -221,6 +231,15 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
       _goTo(_index + 1);
       return;
     }
+    if (step == _SetupStep.church) {
+      if (_hideChurchContent == null) {
+        setState(
+            () => _error = 'Escolha se deseja mostrar conteúdos da Igreja.');
+        return;
+      }
+      _goTo(_index + 1);
+      return;
+    }
     if (step == _SetupStep.review) {
       _finish();
     }
@@ -232,6 +251,13 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
     if (!_isInvite && _familyName.text.trim().length < 2) {
       _goTo(_steps.indexOf(_SetupStep.familyName));
       setState(() => _error = 'Dê um nome para a família continuar.');
+      return;
+    }
+    if (!_isInvite && _hideChurchContent == null) {
+      _goTo(_steps.indexOf(_SetupStep.church));
+      setState(
+        () => _error = 'Escolha se deseja mostrar conteúdos da Igreja.',
+      );
       return;
     }
     setState(() {
@@ -260,11 +286,17 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
         return;
       }
 
-      await widget.auth.register(personName, email, _password.text);
+      await widget.auth.register(
+        personName,
+        email,
+        _password.text,
+        hideChurchContent: _hideChurchContent ?? false,
+      );
       await widget.repository.updateTenant(
         name: familyName,
         familyIcon: _familyIcon,
         updateFamilyIcon: true,
+        hideChurchContent: _hideChurchContent ?? false,
       );
 
       await widget.theme.setPrimary(_colorOption.color);
@@ -480,6 +512,7 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
       _SetupStep.membersCount => _buildCountStep(),
       _SetupStep.members => _buildMembersStep(),
       _SetupStep.home => _buildHomeStep(),
+      _SetupStep.church => _buildChurchStep(),
       _SetupStep.review => _buildReviewStep(),
     };
   }
@@ -1005,6 +1038,103 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
     );
   }
 
+  Widget _buildChurchStep() {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    Widget option({
+      required bool hide,
+      required String title,
+      required String subtitle,
+      required IconData icon,
+    }) {
+      final selected = _hideChurchContent == hide;
+      return FamilyCard(
+        onTap: () {
+          setState(() {
+            _hideChurchContent = hide;
+            _error = null;
+          });
+        },
+        borderColor: selected ? palette.primary : null,
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: palette.primary.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: palette.primary, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: palette.foreground,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: palette.muted,
+                      fontSize: 12.5,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              selected
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              color: selected ? palette.primary : palette.muted,
+              size: 22,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _stepHeading(
+          kicker: 'Conteúdo da Igreja',
+          title: 'Deseja mostrar conteúdos da Igreja?',
+          subtitle:
+              'Hinos, escrituras e materiais oficiais da Igreja podem aparecer no app. Escolha agora; você pode mudar depois nas configurações da família.',
+        ),
+        const SizedBox(height: 18),
+        option(
+          hide: false,
+          title: 'Sim, mostrar conteúdos da Igreja',
+          subtitle: 'Inclui hinos, escrituras e materiais oficiais.',
+          icon: FamilyIcons.menuBookOutlined,
+        ),
+        const SizedBox(height: 12),
+        option(
+          hide: true,
+          title: 'Não, ocultar conteúdos da Igreja',
+          subtitle:
+              'Para famílias que não são SUD. O app fica só com os recursos da família.',
+          icon: FamilyIcons.favoriteOutline,
+        ),
+        const SizedBox(height: 22),
+        _StepActions(onBack: _back, onNext: _next),
+      ],
+    );
+  }
+
   Widget _buildReviewStep() {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final text = Theme.of(context).extension<AppTextThemes>()!;
@@ -1094,6 +1224,11 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
                 value:
                     '${_colorOption.label} · ${_font == AppFontChoice.logo ? 'Clássica' : 'Moderna'} · ${_scene.label}',
               ),
+              if (!_isInvite)
+                _ReviewRow(
+                  label: 'Conteúdos da Igreja',
+                  value: _hideChurchContent == true ? 'Ocultos' : 'Visíveis',
+                ),
               if (withEmail > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),

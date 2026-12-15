@@ -156,6 +156,7 @@ export async function register(
     password: string;
     invitationToken?: string;
     tenantSlug?: string;
+    hideChurchContent?: boolean;
     userAgent?: string;
   },
 ) {
@@ -185,6 +186,7 @@ export async function register(
       user.id,
       'Minha Família',
       `familia-${crypto.randomUUID().slice(0, 10)}`,
+      Boolean(input.hideChurchContent),
     );
     return tokenResponse(env, user, tenant.id, input.userAgent);
   } catch (error) {

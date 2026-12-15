@@ -370,6 +370,18 @@ void main() {
     expect(find.text('Como você quer o espaço de vocês?'), findsOneWidget);
     await _tapContinue(tester);
 
+    expect(find.text('Deseja mostrar conteúdos da Igreja?'), findsOneWidget);
+    await _tapContinue(tester);
+    expect(
+      find.text('Escolha se deseja mostrar conteúdos da Igreja.'),
+      findsOneWidget,
+    );
+    final showChurch = find.text('Sim, mostrar conteúdos da Igreja');
+    await tester.ensureVisible(showChurch);
+    await tester.tap(showChurch);
+    await tester.pump(const Duration(milliseconds: 150));
+    await _tapContinue(tester);
+
     expect(
       find.text('O espaço da Forastieri está pronto.'),
       findsOneWidget,
