@@ -45,6 +45,7 @@ ThemeData familyTheme({
       brightness: brightness,
     ),
     scaffoldBackgroundColor: surface,
+    visualDensity: VisualDensity.standard,
     textTheme: textTheme.apply(bodyColor: foreground, displayColor: foreground),
     cardTheme: CardThemeData(
       color: dark ? const Color(0xff3a2023) : const Color(0xfffffdf8),
@@ -96,6 +97,16 @@ ThemeData familyTheme({
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(Size(0, familyFieldHeight)),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 12),
+        ),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(

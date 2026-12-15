@@ -30,6 +30,7 @@ ThemeData buildAppTheme({
     ),
     scaffoldBackgroundColor: palette.bgStart,
     useMaterial3: true,
+    visualDensity: VisualDensity.standard,
     textTheme: textTheme.apply(
       bodyColor: palette.foreground,
       displayColor: palette.foreground,
@@ -69,6 +70,18 @@ ThemeData buildAppTheme({
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(
+          Size(0, familyFieldHeight),
+        ),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 12),
+        ),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
