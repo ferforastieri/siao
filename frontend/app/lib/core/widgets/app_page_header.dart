@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'app_brand.dart';
 import 'package:family_ui/family_ui.dart';
 
 class AppHeaderActionsScope extends InheritedWidget {
@@ -85,12 +86,29 @@ class AppPageHeader extends StatelessWidget {
                 icon: const Icon(FamilyIcons.chevronLeft),
                 tooltip: 'Voltar',
               )
-            : _PageIconBubble(icon: icon, palette: palette, desktop: desktop);
+            : desktop
+                ? _PageIconBubble(
+                    icon: icon,
+                    palette: palette,
+                    desktop: desktop,
+                  )
+                : const _AppHeaderLogo();
         final titleRow = Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             leading,
             const SizedBox(width: 12),
+            if (!desktop && mobileActions != null) ...[
+              AppHeaderIconButton(
+                onPressed: mobileActions.onNotifications,
+                icon: _HeaderBadge(
+                  count: mobileActions.notificationCount,
+                  child: const Icon(FamilyIcons.notificationsOutlined),
+                ),
+                tooltip: 'Notificações',
+              ),
+              const SizedBox(width: 10),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,22 +143,12 @@ class AppPageHeader extends StatelessWidget {
             ),
             if (!desktop) ...[
               const SizedBox(width: 10),
-              if (mobileActions != null) ...[
-                AppHeaderIconButton(
-                  onPressed: mobileActions.onNotifications,
-                  icon: _HeaderBadge(
-                    count: mobileActions.notificationCount,
-                    child: const Icon(FamilyIcons.notificationsOutlined),
-                  ),
-                  tooltip: 'Notificações',
-                ),
-                const SizedBox(width: 6),
+              if (mobileActions != null)
                 AppHeaderIconButton(
                   onPressed: mobileActions.onProfile,
                   icon: const Icon(FamilyIcons.personOutline),
                   tooltip: 'Perfil',
                 ),
-              ],
             ],
           ],
         );
@@ -176,6 +184,34 @@ class AppPageHeader extends StatelessWidget {
           child: content,
         );
       },
+    );
+  }
+}
+
+class _AppHeaderLogo extends StatelessWidget {
+  const _AppHeaderLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Semantics(
+      image: true,
+      label: 'Sião',
+      child: Container(
+        width: 44,
+        height: 44,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: palette.card.withValues(alpha: .92),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: palette.primary.withValues(alpha: .22),
+          ),
+        ),
+        child: const ClipOval(
+          child: AppBrandLogo(fit: BoxFit.cover),
+        ),
+      ),
     );
   }
 }
