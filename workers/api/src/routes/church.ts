@@ -405,6 +405,27 @@ function parseAllowedPdfUrl(raw: string | undefined): URL {
   return target;
 }
 
+function parseAllowedImageUrl(raw: string | undefined): URL {
+  const value = (raw ?? '').trim();
+  let target: URL;
+  try {
+    target = new URL(value);
+  } catch {
+    throw badRequest('Endereço de imagem inválido.');
+  }
+  if (target.protocol !== 'https:' || target.username || target.password) {
+    throw badRequest('Endereço de imagem inválido.');
+  }
+  if (
+    target.hostname.toLowerCase() !== 'www.churchofjesuschrist.org' ||
+    !target.pathname.startsWith('/imgs/')
+  ) {
+    throw badRequest('Endereço de imagem inválido.');
+  }
+  target.hash = '';
+  return target;
+}
+
 function parseAllowedReadUrl(raw: string | undefined): URL {
   const value = (raw ?? '').trim();
   let target: URL;
@@ -449,7 +470,11 @@ function rewriteChurchPageHtml(
 ): string {
   const withoutScripts = rawHtml
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<script\b[^>]*\/>/gi, '');
+    .replace(/<script\b[^>]*\/>/gi, '')
+    .replace(/<platform-header\b[^>]*>[\s\S]*?<\/platform-header>/gi, '')
+    .replace(/<platform-header\b[^>]*\/>/gi, '')
+    .replace(/<platform-footer\b[^>]*>[\s\S]*?<\/platform-footer>/gi, '')
+    .replace(/<platform-footer\b[^>]*\/>/gi, '');
   const withProxyLinks = withoutScripts.replace(/<a\b[^>]*>/gi, (tag) => {
     let updated = tag.replace(
       /\bhref\s*=\s*(["'])(.*?)\1/i,
@@ -489,7 +514,13 @@ function rewriteChurchPageHtml(
   const baseTag = `<base href="${pageUrl.origin}/">`;
   const viewportTag =
     '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">';
-  const extras = `${baseTag}${viewportTag}`;
+  const readerStyle =
+    '<style id="siao-reader-style">' +
+    'platform-header,platform-footer,[data-testid="top-bar"]{display:none!important;}' +
+    'body{padding-top:0!important;margin-top:0!important;}' +
+    'main{padding-top:0!important;margin-top:0!important;}' +
+    '</style>';
+  const extras = `${baseTag}${viewportTag}${readerStyle}`;
   if (/<head\b[^>]*>/i.test(withProxyLinks)) {
     return withProxyLinks.replace(/<head\b[^>]*>/i, (match) => `${match}${extras}`);
   }
@@ -755,10 +786,46 @@ churchRoutes.get('/pdf', async (c) => {
   });
 });
 
+churchRoutes.get('/image', async (c) => {
+  const target = parseAllowedImageUrl(c.req.query('url'));
+  const cache = (caches as unknown as { default: Cache }).default;
+  const cacheKey = new Request(
+    `${new URL(c.req.url).origin}/api/church/_cache/church-image-v1-${encodeURIComponent(target.toString())}`,
+    { method: 'GET' },
+  );
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+  let upstream: Response;
+  try {
+    upstream = await fetch(target.toString(), {
+      headers: {
+        accept: 'image/avif,image/webp,image/*,*/*;q=0.8',
+        'user-agent': 'Mozilla/5.0 (compatible; Siao/1.0; +https://siao.fer.tec.br)',
+      },
+    });
+  } catch {
+    throw unavailable('Não foi possível carregar a imagem agora.');
+  }
+  if (!upstream.ok) {
+    throw unavailable('Não foi possível carregar a imagem agora.');
+  }
+  const headers = new Headers();
+  headers.set(
+    'content-type',
+    upstream.headers.get('content-type') ?? 'image/jpeg',
+  );
+  headers.set('cache-control', 'public, max-age=86400');
+  const response = new Response(upstream.body, { status: 200, headers });
+  c.executionCtx.waitUntil(
+    cache.put(cacheKey, response.clone()).catch(() => undefined),
+  );
+  return response;
+});
+
 churchRoutes.get('/read', async (c) => {
   const target = parseAllowedReadUrl(c.req.query('url'));
   const origin = new URL(c.req.url).origin;
-  const cacheKey = `church-read-v1-${encodeURIComponent(origin)}-${encodeURIComponent(target.toString())}`;
+  const cacheKey = `church-read-v2-${encodeURIComponent(origin)}-${encodeURIComponent(target.toString())}`;
   try {
     const html = await getCachedText(c, cacheKey, 30 * 60, async () => {
       const upstream = await fetch(target.toString(), {

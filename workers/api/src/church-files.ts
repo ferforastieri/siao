@@ -56,11 +56,10 @@ export const churchFiles: ChurchFile[] = [
   {
     id: 'vem-e-segue-me-2026',
     title: 'Vem, e Segue-Me — Velho Testamento 2026',
-    description: 'Manual de estudo para uso em casa e na igreja, em PDF.',
+    description: 'Manual de estudo para uso em casa e na igreja.',
     category: 'estudo',
-    type: 'pdf',
-    url: 'https://assets.churchofjesuschrist.org/72/nq/72nq3dq17qhwdj13f0nfc7wd8fhao3vwey98133t/2026_come_follow_me_for_home_and_church_old_testament.pdf',
-    sizeLabel: '52,6 MB',
+    type: 'link',
+    url: 'https://www.churchofjesuschrist.org/study/manual/come-follow-me-for-home-and-church-old-testament-2026?lang=por',
   },
   {
     id: 'vem-e-segue-me-2027',

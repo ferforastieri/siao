@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/church/church_models.dart';
 import '../../../core/church/hymn_audio_controller.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
 import '../../../core/widgets/app_infinite_loader.dart';
@@ -456,7 +457,7 @@ class _HymnPlayerCard extends StatelessWidget {
                   height: 52,
                   child: thumbnail != null && thumbnail.isNotEmpty
                       ? Image.network(
-                          thumbnail,
+                          _hymnImageUrl(thumbnail),
                           fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) =>
                               _HymnCoverFallback(palette: palette),
@@ -764,7 +765,7 @@ class _HymnTile extends StatelessWidget {
                     children: [
                       if (thumbnail != null && thumbnail.isNotEmpty)
                         Image.network(
-                          thumbnail,
+                          _hymnImageUrl(thumbnail),
                           fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => fallback,
                         )
@@ -1257,6 +1258,17 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
       ],
     );
   }
+}
+
+String _hymnImageUrl(String source) {
+  if (source.isEmpty) return source;
+  if (source.startsWith('/api/church/image') ||
+      source.contains('/api/church/image?')) {
+    return source;
+  }
+  return AppConfig.apiUri(
+    '/church/image?url=${Uri.encodeQueryComponent(source)}',
+  ).toString();
 }
 
 String _formatHymnClock(num seconds) {
