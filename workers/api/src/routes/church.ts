@@ -8,6 +8,7 @@ import {
   loadScriptureCatalog,
   loadScriptureChapter,
 } from '../scriptures';
+import { loadStudyPage } from '../study-reader';
 
 const MUSIC_API = 'https://www.churchofjesuschrist.org/media/music/api';
 const MUSIC_WEB = 'https://www.churchofjesuschrist.org/media/music/songs';
@@ -821,6 +822,22 @@ churchRoutes.get('/scriptures/chapter', async (c) => {
     return envelope(c, data);
   } catch {
     throw unavailable('Não foi possível carregar o capítulo agora.');
+  }
+});
+
+churchRoutes.get('/study', async (c) => {
+  const target = parseAllowedReadUrl(c.req.query('url'));
+  const key = `study-page-v1-${encodeURIComponent(target.toString())}`;
+  try {
+    const page = await getCachedJson(
+      c,
+      key,
+      12 * 60 * 60,
+      () => loadStudyPage(target.toString()),
+    );
+    return envelope(c, page);
+  } catch {
+    throw unavailable('Não foi possível carregar este conteúdo agora.');
   }
 });
 

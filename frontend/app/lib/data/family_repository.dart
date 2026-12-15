@@ -789,6 +789,14 @@ class FamilyRepository {
     return ScriptureChapter.fromJson(Map<String, dynamic>.from(data));
   }
 
+  Future<StudyPage> getStudyPage(String url) async {
+    final data = await api.get<Map<String, dynamic>>(
+      '/church/study',
+      query: {'url': url.trim()},
+    );
+    return StudyPage.fromJson(Map<String, dynamic>.from(data));
+  }
+
   Future<ChurchFilesCatalog> listChurchFiles({
     int page = 1,
     int limit = 6,

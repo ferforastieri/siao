@@ -23,6 +23,7 @@ import '../../../data/family_repository.dart';
 import '../../../data/models.dart';
 import 'church_file_viewer_page.dart';
 import '../../scriptures/presentation/scripture_reader_page.dart';
+import '../../scriptures/presentation/study_reader_page.dart';
 
 class ResourcePage extends StatefulWidget {
   const ResourcePage({
@@ -185,6 +186,15 @@ class _ResourcePageState extends State<ResourcePage> {
       page = ScriptureReaderPage(
         repository: widget.repository,
         volumeId: volumeId,
+        initialTitle: file.title,
+      );
+    } else if (reader == 'study' || reader.startsWith('study:')) {
+      final url = reader == 'study'
+          ? file.url
+          : reader.substring('study:'.length).trim();
+      page = StudyReaderPage(
+        repository: widget.repository,
+        url: url,
         initialTitle: file.title,
       );
     } else {
