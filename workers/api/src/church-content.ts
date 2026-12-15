@@ -1,6 +1,5 @@
 import type { Env } from './env';
-import { execute, now, queryOne } from './db';
-import { churchFileCategories, churchFiles, type ChurchFile } from './church-files';
+import { execute, now, queryAll, queryOne } from './db';
 
 const SYNC_KEY = 'church-content';
 const SYNC_INTERVAL_MS = 12 * 60 * 60 * 1000;
@@ -60,9 +59,19 @@ function extractMetaContent(html: string, key: string): string | null {
 }
 
 function extractPageTitle(html: string): string | null {
-  const title =
+  const raw =
     extractMetaContent(html, 'og:title') ??
     stripTags(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? '');
+  const title = raw
+    .replace(
+      /\s+[—–-]\s+A Igreja de Jesus Cristo dos Santos dos Últimos Dias.*$/i,
+      '',
+    )
+    .replace(
+      /\s+[—–-]\s*The Church of Jesus Christ of Latter-day Saints.*$/i,
+      '',
+    )
+    .trim();
   if (!title || title.length < 3 || title.length > 140) return null;
   if (/^(churchofjesuschrist\.org|the church of jesus christ)/i.test(title)) {
     return null;
@@ -119,7 +128,19 @@ function sanitizeOfficialUrl(raw: string): string | null {
   }
 }
 
-async function checkChurchSource(file: ChurchFile): Promise<ChurchSourceCheck> {
+interface ChurchContentRow {
+  id: string;
+  title: string;
+  description: string;
+  album_id: string;
+  type: 'pdf' | 'link';
+  url: string;
+  size_label: string | null;
+}
+
+async function checkChurchSource(
+  file: Pick<ChurchContentRow, 'type' | 'url'>,
+): Promise<ChurchSourceCheck> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
   try {
@@ -275,61 +296,20 @@ export async function maybeSyncChurchContent(env: Env): Promise<void> {
 
 export async function syncChurchContent(
   env: Env,
-): Promise<{ albums: number; files: number }> {
-  const timestamp = now();
-  const albumStatements = churchFileCategories.map((category, index) =>
-    env.DB.prepare(
-      `INSERT INTO church_albums (id, label, sort_order, active, created_at, updated_at)
-       VALUES (?, ?, ?, 1, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         label = excluded.label,
-         sort_order = excluded.sort_order,
-         active = 1,
-         updated_at = excluded.updated_at`,
-    ).bind(
-      category.id,
-      category.label,
-      (index + 1) * 10,
-      timestamp,
-      timestamp,
-    ),
+): Promise<{ files: number }> {
+  const rows = await queryAll<ChurchContentRow>(
+    env.DB,
+    `SELECT id, title, description, album_id, type, url, size_label
+     FROM church_files
+     WHERE active = 1
+     ORDER BY sort_order ASC, title ASC`,
   );
-  const fileStatements = churchFiles.map((file, index) =>
-    env.DB.prepare(
-      `INSERT INTO church_files
-         (id, title, description, album_id, type, url, size_label, sort_order, active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         title = excluded.title,
-         description = excluded.description,
-         album_id = excluded.album_id,
-         type = excluded.type,
-         url = excluded.url,
-         size_label = COALESCE(excluded.size_label, church_files.size_label),
-         sort_order = excluded.sort_order,
-         active = 1,
-         updated_at = excluded.updated_at`,
-    ).bind(
-      file.id,
-      file.title,
-      file.description,
-      file.category,
-      file.type,
-      file.url,
-      file.sizeLabel ?? null,
-      (index + 1) * 10,
-      timestamp,
-      timestamp,
-    ),
-  );
-  await env.DB.batch([...albumStatements, ...fileStatements]);
-
-  const checks = await mapWithConcurrency(churchFiles, 4, async (file) => ({
-    file,
-    check: await checkChurchSource(file),
+  const checks = await mapWithConcurrency(rows, 4, async (row) => ({
+    row,
+    check: await checkChurchSource(row),
   }));
   const checkedAt = now();
-  const refreshStatements = checks.map(({ file, check }) => {
+  const refreshStatements = checks.map(({ row, check }) => {
     const updates = [
       'last_checked_at = ?',
       'last_status = ?',
@@ -358,7 +338,7 @@ export async function syncChurchContent(
       updates.push('url = ?');
       params.push(check.url);
     }
-    params.push(file.id);
+    params.push(row.id);
     return env.DB.prepare(
       `UPDATE church_files SET ${updates.join(', ')} WHERE id = ?`,
     ).bind(...params);
@@ -366,5 +346,5 @@ export async function syncChurchContent(
   if (refreshStatements.length) {
     await env.DB.batch(refreshStatements);
   }
-  return { albums: churchFileCategories.length, files: churchFiles.length };
+  return { files: rows.length };
 }
