@@ -223,14 +223,11 @@ class _HomePageState extends State<HomePage> {
             if (!mobile) return content;
             return Column(
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(18, 10, 18, 0),
-                  child: AppPageHeader(
-                    title: 'Sião',
-                    subtitle: 'Memórias da nossa família.',
-                    icon: FamilyIcons.favoriteOutline,
-                    showBackButton: false,
-                  ),
+                const AppPageHeader(
+                  title: 'Sião',
+                  subtitle: 'Memórias da nossa família.',
+                  icon: FamilyIcons.favoriteOutline,
+                  showBackButton: false,
                 ),
                 Expanded(child: content),
               ],

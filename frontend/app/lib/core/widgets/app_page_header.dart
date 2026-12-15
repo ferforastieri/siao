@@ -41,7 +41,6 @@ class AppPageHeader extends StatelessWidget {
     this.onBack,
     this.inlineAction = false,
     this.showBackButton = true,
-    this.mobileSurface = false,
   });
 
   final String title;
@@ -53,7 +52,6 @@ class AppPageHeader extends StatelessWidget {
   final VoidCallback? onBack;
   final bool inlineAction;
   final bool showBackButton;
-  final bool mobileSurface;
 
   @override
   Widget build(BuildContext context) {
@@ -158,13 +156,16 @@ class AppPageHeader extends StatelessWidget {
                     ],
                   );
 
-        if (!desktop && mobileSurface) {
+        if (!desktop) {
           return Container(
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
             decoration: BoxDecoration(
               color: palette.card,
               borderRadius: const BorderRadius.vertical(
                 bottom: Radius.circular(22),
+              ),
+              border: Border(
+                bottom: BorderSide(color: palette.border),
               ),
               boxShadow: [
                 BoxShadow(

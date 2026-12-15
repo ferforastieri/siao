@@ -278,7 +278,6 @@ class _ChatPageState extends State<ChatPage> {
                                 : widget.chat.active?.title ?? 'Chat',
                             subtitle: null,
                             icon: FamilyIcons.chatBubbleOutline,
-                            mobileSurface: true,
                           ),
                           Expanded(child: messages),
                         ],
@@ -486,7 +485,6 @@ class _ConversationListState extends State<_ConversationList> {
         const AppPageHeader(
           title: 'Conversas',
           icon: FamilyIcons.chatBubbleOutline,
-          mobileSurface: true,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
