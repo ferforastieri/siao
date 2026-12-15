@@ -1,3 +1,5 @@
+import 'package:family_ui/family_ui.dart'
+    show familyFieldContentPadding, familyFieldHeight;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -113,7 +115,8 @@ ThemeData buildAppTheme({
     ),
     inputDecorationTheme: InputDecorationTheme(
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      contentPadding: familyFieldContentPadding,
+      constraints: const BoxConstraints(minHeight: familyFieldHeight),
       filled: true,
       fillColor: palette.card.withValues(alpha: .78),
       border: OutlineInputBorder(

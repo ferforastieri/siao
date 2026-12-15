@@ -5,13 +5,15 @@ import '../theme/app_theme.dart';
 class AppSegmentOption<T> {
   const AppSegmentOption({
     required this.value,
-    required this.label,
+    this.label = '',
     this.icon,
+    this.tooltip,
   });
 
   final T value;
   final String label;
   final IconData? icon;
+  final String? tooltip;
 }
 
 class AppSegmentedToggle<T> extends StatelessWidget {
@@ -47,43 +49,48 @@ class AppSegmentedToggle<T> extends StatelessWidget {
                       ? palette.primary
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    onTap: () => onChanged(option.value),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 11,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (option.icon != null) ...[
-                            Icon(
-                              option.icon,
-                              size: 18,
-                              color: option.value == selected
-                                  ? Colors.white
-                                  : palette.muted,
-                            ),
-                            const SizedBox(width: 7),
-                          ],
-                          Flexible(
-                            child: Text(
-                              option.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
+                  child: Tooltip(
+                    message: option.tooltip ?? option.label,
+                    child: InkWell(
+                      onTap: () => onChanged(option.value),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 11,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (option.icon != null) ...[
+                              Icon(
+                                option.icon,
+                                size: 18,
                                 color: option.value == selected
                                     ? Colors.white
-                                    : palette.foreground,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w900,
+                                    : palette.muted,
                               ),
-                            ),
-                          ),
-                        ],
+                              if (option.label.isNotEmpty)
+                                const SizedBox(width: 7),
+                            ],
+                            if (option.label.isNotEmpty)
+                              Flexible(
+                                child: Text(
+                                  option.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: option.value == selected
+                                        ? Colors.white
+                                        : palette.foreground,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

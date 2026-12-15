@@ -179,22 +179,42 @@ fotosRoutes.get('/', async (c) => {
 
 fotosRoutes.get('/albums', async (c) => {
   const principal = c.get('principal');
-  const rows = await queryAll<{ album: string | null; count: number }>(
-    c.env.DB,
-    'SELECT album, COUNT(*) AS count FROM fotos WHERE tenant_id = ? GROUP BY album',
-    [principal.tenantId],
-  );
+  const [rows, churchAlbums] = await Promise.all([
+    queryAll<{ album: string | null; count: number }>(
+      c.env.DB,
+      'SELECT album, COUNT(*) AS count FROM fotos WHERE tenant_id = ? GROUP BY album',
+      [principal.tenantId],
+    ),
+    queryAll<{ id: string; label: string; count: number }>(
+      c.env.DB,
+      `SELECT a.id, a.label, COUNT(f.id) AS count
+       FROM church_albums a
+       LEFT JOIN church_files f ON f.album_id = a.id AND f.active = 1
+       WHERE a.active = 1
+       GROUP BY a.id, a.label, a.sort_order
+       ORDER BY a.sort_order ASC, a.label ASC`,
+    ),
+  ]);
   const counts = new Map<string, number>();
   for (const row of rows) {
     const album = row.album?.trim() || 'Geral';
     counts.set(album, (counts.get(album) ?? 0) + row.count);
   }
-  return envelope(
-    c,
-    [...counts.entries()]
-      .map(([album, count]) => ({ album, count }))
-      .sort((a, b) => a.album.localeCompare(b.album, 'pt-BR')),
-  );
+  const personal = [...counts.entries()]
+    .map(([album, count]) => ({
+      album,
+      label: album,
+      count,
+      kind: 'personal',
+    }))
+    .sort((a, b) => a.album.localeCompare(b.album, 'pt-BR'));
+  const church = churchAlbums.map((row) => ({
+    album: row.id,
+    label: row.label,
+    count: row.count,
+    kind: 'church',
+  }));
+  return envelope(c, [...personal, ...church]);
 });
 
 fotosRoutes.get('/file-url', async (c) => {

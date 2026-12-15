@@ -2,7 +2,8 @@ export type JobMessage =
   | { type: 'notification.send'; tenantId: string; title: string; body?: string; url?: string; excludeUserIds?: string[] }
   | { type: 'notification.scheduled'; tenantId: string; scheduledNotificationId: string }
   | { type: 'session.cleanup' }
-  | { type: 'demo.cleanup' };
+  | { type: 'demo.cleanup' }
+  | { type: 'church.sync' };
 
 export interface Env {
   DB: D1Database;

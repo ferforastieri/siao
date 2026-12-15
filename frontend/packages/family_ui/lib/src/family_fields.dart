@@ -2,6 +2,15 @@ import 'package:flutter/material.dart';
 import 'family_icons.dart';
 import 'package:flutter/services.dart';
 
+/// Altura padrão de campos de texto, selects e seletores de data.
+const double familyFieldHeight = 48;
+
+/// Espaçamento interno padrão dos campos para manter todos com a mesma altura.
+const EdgeInsets familyFieldContentPadding = EdgeInsets.symmetric(
+  horizontal: 14,
+  vertical: 12,
+);
+
 class FamilySelectOption<T> {
   const FamilySelectOption({required this.value, required this.label});
 
@@ -112,7 +121,8 @@ class FamilyTextField extends StatelessWidget {
       autocorrect: autocorrect,
       enableSuggestions: enableSuggestions,
       autofocus: autofocus,
-      decoration: decoration ??
+      decoration:
+          decoration ??
           InputDecoration(
             labelText: label,
             hintText: hint,
@@ -146,7 +156,12 @@ class FamilySelect<T> extends StatelessWidget {
     return DropdownButtonFormField<T>(
       initialValue: value,
       isExpanded: true,
-      decoration: InputDecoration(labelText: label, hintText: hint),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        contentPadding: familyFieldContentPadding,
+        constraints: const BoxConstraints(minHeight: familyFieldHeight),
+      ),
       items: [
         for (final option in options)
           DropdownMenuItem<T>(
@@ -215,8 +230,8 @@ class FamilyDateField extends StatelessWidget {
     final formatted = value == null
         ? 'Selecionar data'
         : '${value!.day.toString().padLeft(2, '0')}/'
-            '${value!.month.toString().padLeft(2, '0')}/'
-            '${value!.year}';
+              '${value!.month.toString().padLeft(2, '0')}/'
+              '${value!.year}';
     return InkWell(
       onTap: enabled
           ? () async {
@@ -235,6 +250,8 @@ class FamilyDateField extends StatelessWidget {
         decoration: InputDecoration(
           labelText: label,
           enabled: enabled,
+          contentPadding: familyFieldContentPadding,
+          constraints: const BoxConstraints(minHeight: familyFieldHeight),
           suffixIcon: const Icon(FamilyIcons.calendarTodayOutlined, size: 18),
         ),
         child: Text(formatted),

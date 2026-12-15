@@ -3,6 +3,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'src/family_fields.dart';
+
 export 'src/family_button.dart';
 export 'src/family_buttons.dart';
 export 'src/family_checkbox.dart';
@@ -53,7 +55,10 @@ ThemeData familyTheme({
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
+      isDense: true,
       filled: true,
+      contentPadding: familyFieldContentPadding,
+      constraints: const BoxConstraints(minHeight: familyFieldHeight),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
     ),
     filledButtonTheme: FilledButtonThemeData(

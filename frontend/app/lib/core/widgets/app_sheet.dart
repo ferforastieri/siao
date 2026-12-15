@@ -23,7 +23,6 @@ class AppSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final theme = Theme.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     return SafeArea(
       child: Padding(
@@ -58,20 +57,9 @@ class AppSheet extends StatelessWidget {
                 ),
               ),
               Flexible(
-                child: Theme(
-                  data: theme.copyWith(
-                    inputDecorationTheme: theme.inputDecorationTheme.copyWith(
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
-                      ),
-                    ),
-                  ),
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: child,
-                  ),
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: child,
                 ),
               ),
             ],
@@ -176,4 +164,3 @@ class AppSheetActions extends StatelessWidget {
     );
   }
 }
-

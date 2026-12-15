@@ -55,7 +55,7 @@ class _ResourcePageState extends State<ResourcePage> {
   int requestId = 0;
 
   String _filesQuery = '';
-  String? selectedAlbum;
+  String? _selectedAlbumKey;
   bool _filesTwoColumns = true;
   int _churchRequestId = 0;
   Timer? _filesSearchDebounce;
@@ -71,13 +71,33 @@ class _ResourcePageState extends State<ResourcePage> {
   bool get hasMore => page < pages;
   bool get _hasMoreChurch => _churchPage < _churchPages;
 
-  bool get _usesChurch => selectedAlbum == null;
+  PhotoAlbumSummary? get _selectedAlbum {
+    final key = _selectedAlbumKey;
+    if (key == null) return null;
+    for (final album in albums) {
+      if (album.key == key) return album;
+    }
+    return null;
+  }
 
-  bool get _filesHasMore => hasMore || (_usesChurch && _hasMoreChurch);
+  bool get _usesPersonal {
+    final selected = _selectedAlbum;
+    return selected == null || !selected.isChurch;
+  }
 
-  bool get _filesLoading => loading || _churchLoading;
+  bool get _usesChurch {
+    final selected = _selectedAlbum;
+    return selected == null || selected.isChurch;
+  }
 
-  bool get _filesLoadingMore => loadingMore || _churchLoadingMore;
+  bool get _filesHasMore =>
+      (_usesPersonal && hasMore) || (_usesChurch && _hasMoreChurch);
+
+  bool get _filesLoading =>
+      (_usesPersonal && loading) || (_usesChurch && _churchLoading);
+
+  bool get _filesLoadingMore =>
+      (_usesPersonal && loadingMore) || (_usesChurch && _churchLoadingMore);
 
   @override
   void initState() {
@@ -124,9 +144,11 @@ class _ResourcePageState extends State<ResourcePage> {
       }
     });
     try {
+      final selected = _selectedAlbum;
       final catalog = await widget.repository.listChurchFiles(
         page: reset ? 1 : _churchPage + 1,
         limit: 8,
+        category: selected != null && selected.isChurch ? selected.album : null,
         query: _filesQuery,
       );
       if (!mounted || request != _churchRequestId) return;
@@ -161,6 +183,21 @@ class _ResourcePageState extends State<ResourcePage> {
   }
 
   Future<void> _load({required bool reset}) async {
+    if (widget.resource == 'fotos' && !_usesPersonal) {
+      if (reset && mounted) {
+        requestId++;
+        setState(() {
+          loading = false;
+          loadingMore = false;
+          error = null;
+          items = const [];
+          page = 0;
+          pages = 0;
+          total = 0;
+        });
+      }
+      return;
+    }
     if (!reset && (loadingMore || !hasMore)) return;
     final request = reset ? ++requestId : requestId;
     setState(() {
@@ -181,11 +218,12 @@ class _ResourcePageState extends State<ResourcePage> {
           reset && widget.resource == 'fotos' && _filesQuery.trim().isEmpty
               ? widget.repository.listPhotoAlbums()
               : Future.value(albums);
+      final selected = widget.resource == 'fotos' ? _selectedAlbum : null;
       final resultFuture = widget.repository.listPage(
         widget.resource,
         reset ? 1 : page + 1,
         _pageLimit,
-        album: widget.resource == 'fotos' ? selectedAlbum : null,
+        album: selected != null && !selected.isChurch ? selected.album : null,
         query: widget.resource == 'fotos' ? _filesQuery : null,
       );
       final loadedAlbums = await nextAlbums;
@@ -193,9 +231,9 @@ class _ResourcePageState extends State<ResourcePage> {
       if (!mounted || request != requestId) return;
       if (reset &&
           widget.resource == 'fotos' &&
-          selectedAlbum != null &&
-          !loadedAlbums.any((album) => album.album == selectedAlbum)) {
-        selectedAlbum = null;
+          _selectedAlbumKey != null &&
+          !loadedAlbums.any((album) => album.key == _selectedAlbumKey)) {
+        _selectedAlbumKey = null;
         unawaited(_load(reset: true));
         unawaited(_loadChurch(reset: true));
         return;
@@ -224,10 +262,10 @@ class _ResourcePageState extends State<ResourcePage> {
   }
 
   void _selectAlbum(String? value) {
-    final album = (value == null || value.trim().isEmpty) ? null : value.trim();
-    if (selectedAlbum == album) return;
+    final key = (value == null || value.trim().isEmpty) ? null : value.trim();
+    if (_selectedAlbumKey == key) return;
     _filesSearchDebounce?.cancel();
-    setState(() => selectedAlbum = album);
+    setState(() => _selectedAlbumKey = key);
     unawaited(_load(reset: true));
     if (widget.resource == 'fotos') {
       unawaited(_loadChurch(reset: true));
@@ -256,11 +294,24 @@ class _ResourcePageState extends State<ResourcePage> {
     }
   }
 
+  void _clearFilesFilters() {
+    _filesSearchDebounce?.cancel();
+    _filesSearch.clear();
+    setState(() {
+      _filesQuery = '';
+      _selectedAlbumKey = null;
+    });
+    unawaited(_load(reset: true));
+    if (widget.resource == 'fotos') {
+      unawaited(_loadChurch(reset: true));
+    }
+  }
+
   void _loadMoreFiles() {
-    if (hasMore) {
+    if (_usesPersonal && hasMore) {
       unawaited(_load(reset: false));
     }
-    if (_hasMoreChurch) {
+    if (_usesChurch && _hasMoreChurch) {
       unawaited(_loadChurch(reset: false));
     }
   }
@@ -345,7 +396,7 @@ class _ResourcePageState extends State<ResourcePage> {
   }
 
   List<Widget> _buildFileCards() {
-    final personal = items;
+    final personal = _usesPersonal ? items : const <FamilyItem>[];
     final church = _usesChurch ? _churchItems : const <ChurchFileItem>[];
     final cards = <Widget>[];
     var personalIndex = 0;
@@ -388,13 +439,8 @@ class _ResourcePageState extends State<ResourcePage> {
         items.isEmpty &&
         _churchItems.isEmpty &&
         (error != null || _churchError != null);
-    final hasActiveSearch = _filesQuery.trim().isNotEmpty;
-    final albumNames = <String>[
-      for (final album in albums) album.album,
-      if (selectedAlbum != null &&
-          !albums.any((album) => album.album == selectedAlbum))
-        selectedAlbum!,
-    ];
+    final hasActiveFilters =
+        _filesQuery.trim().isNotEmpty || _selectedAlbumKey != null;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LoveBackground(
@@ -427,18 +473,26 @@ class _ResourcePageState extends State<ResourcePage> {
               children: [
                 Expanded(
                   child: _AlbumFilterButton(
-                    albums: albumNames,
-                    selectedAlbum: selectedAlbum,
+                    albums: albums,
+                    selectedKey: _selectedAlbumKey,
                     onSelected: _selectAlbum,
                   ),
                 ),
                 const SizedBox(width: 10),
                 SizedBox(
-                  width: 136,
+                  width: 104,
                   child: AppSegmentedToggle<bool>(
                     options: const [
-                      AppSegmentOption(value: true, label: '2x2'),
-                      AppSegmentOption(value: false, label: '1x1'),
+                      AppSegmentOption(
+                        value: true,
+                        icon: Icons.grid_view_rounded,
+                        tooltip: 'Grade 2x2',
+                      ),
+                      AppSegmentOption(
+                        value: false,
+                        icon: Icons.view_agenda_outlined,
+                        tooltip: 'Grade 1x1',
+                      ),
                     ],
                     selected: _filesTwoColumns,
                     onChanged: (value) {
@@ -470,7 +524,7 @@ class _ResourcePageState extends State<ResourcePage> {
               )
             else ...[
               if (cards.isEmpty)
-                hasActiveSearch
+                hasActiveFilters
                     ? FamilyCard(
                         padding: const EdgeInsets.all(24),
                         child: Column(
@@ -488,8 +542,12 @@ class _ResourcePageState extends State<ResourcePage> {
                             ),
                             const SizedBox(height: 10),
                             FamilyOutlinedButton(
-                              onPressed: _clearFilesSearch,
-                              child: const Text('Limpar busca'),
+                              onPressed: _clearFilesFilters,
+                              child: Text(
+                                _selectedAlbumKey != null
+                                    ? 'Limpar filtros'
+                                    : 'Limpar busca',
+                              ),
                             ),
                           ],
                         ),
@@ -861,17 +919,24 @@ class _EmptyResourceState extends StatelessWidget {
 class _AlbumFilterButton extends StatelessWidget {
   const _AlbumFilterButton({
     required this.albums,
-    required this.selectedAlbum,
+    required this.selectedKey,
     required this.onSelected,
   });
 
-  final List<String> albums;
-  final String? selectedAlbum;
+  final List<PhotoAlbumSummary> albums;
+  final String? selectedKey;
   final ValueChanged<String?> onSelected;
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
+    PhotoAlbumSummary? selected;
+    for (final album in albums) {
+      if (album.key == selectedKey) {
+        selected = album;
+        break;
+      }
+    }
     return AppDropdown<String>(
       tooltip: 'Filtrar por álbum',
       actions: [
@@ -882,14 +947,16 @@ class _AlbumFilterButton extends StatelessWidget {
         ),
         for (final album in albums)
           AppDropdownAction(
-            value: album,
-            label: album,
-            icon: Icons.folder_outlined,
+            value: album.key,
+            label: album.label,
+            icon: album.isChurch
+                ? FamilyIcons.autoStoriesOutlined
+                : Icons.folder_outlined,
           ),
       ],
       onSelected: (value) => onSelected(value.isEmpty ? null : value),
       child: Container(
-        height: 48,
+        height: familyFieldHeight,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: palette.card.withValues(alpha: .78),
@@ -899,7 +966,9 @@ class _AlbumFilterButton extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              FamilyIcons.photoAlbumOutlined,
+              selected?.isChurch == true
+                  ? FamilyIcons.autoStoriesOutlined
+                  : FamilyIcons.photoAlbumOutlined,
               size: 20,
               color: palette.primary,
             ),
@@ -920,7 +989,7 @@ class _AlbumFilterButton extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    selectedAlbum ?? 'Todos os álbuns',
+                    selected?.label ?? 'Todos os álbuns',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

@@ -2,6 +2,7 @@ import type { Env, JobMessage } from './env';
 import { execute, now, queryAll, queryOne } from './db';
 import { broadcastToTenant } from './realtime-service';
 import { sendPushToTenant } from './push';
+import { maybeSyncChurchContent, syncChurchContent } from './church-content';
 
 interface NotificationRow {
   id: string;
@@ -95,6 +96,17 @@ export async function handleJob(env: Env, message: JobMessage): Promise<void> {
     case 'demo.cleanup':
       await cleanupDemos(env);
       return;
+    case 'church.sync': {
+      const summary = await syncChurchContent(env);
+      console.log(
+        JSON.stringify({
+          level: 'info',
+          message: 'Conteúdo da Igreja sincronizado por job',
+          ...summary,
+        }),
+      );
+      return;
+    }
     default:
       return;
   }
@@ -145,6 +157,17 @@ export async function handleScheduled(env: Env): Promise<void> {
   }
   await purgeExpired(env);
   await cleanupDemos(env);
+  try {
+    await maybeSyncChurchContent(env);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'Falha ao verificar sincronização de conteúdo da Igreja',
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
 }
 
 export async function purgeExpired(env: Env): Promise<void> {

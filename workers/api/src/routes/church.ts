@@ -2,10 +2,7 @@ import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
 import { authMiddleware } from '../auth';
 import { badRequest, envelope, queryInt, unavailable } from '../http';
-import {
-  churchFileCategories,
-  churchFiles,
-} from '../church-files';
+import { queryAll } from '../db';
 
 const MUSIC_API = 'https://www.churchofjesuschrist.org/media/music/api';
 const MUSIC_WEB = 'https://www.churchofjesuschrist.org/media/music/songs';
@@ -709,13 +706,49 @@ churchRoutes.get('/hymns/:slug', async (c) => {
   });
 });
 
-churchRoutes.get('/files', (c) => {
+churchRoutes.get('/files', async (c) => {
   const page = queryInt(c.req.query('page'), 1, 100000);
   const limit = queryInt(c.req.query('limit'), 6, 24);
   const category = (c.req.query('category') ?? '').trim();
   const query = normalizeSearch(c.req.query('q') ?? '');
+  const [albums, rows] = await Promise.all([
+    queryAll<{ id: string; label: string }>(
+      c.env.DB,
+      `SELECT id, label FROM church_albums
+       WHERE active = 1
+       ORDER BY sort_order ASC, label ASC`,
+    ),
+    queryAll<{
+      id: string;
+      title: string;
+      description: string;
+      album_id: string;
+      type: 'pdf' | 'link';
+      url: string;
+      size_label: string | null;
+    }>(
+      c.env.DB,
+      `SELECT id, title, description, album_id, type, url, size_label
+       FROM church_files
+       WHERE active = 1
+       ORDER BY sort_order ASC, title ASC`,
+    ),
+  ]);
+  const categories = albums.map((album) => ({
+    id: album.id,
+    label: album.label,
+  }));
+  const churchFiles = rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    category: row.album_id,
+    type: row.type,
+    url: row.url,
+    ...(row.size_label ? { sizeLabel: row.size_label } : {}),
+  }));
   const categoryLabels = new Map(
-    churchFileCategories.map((item) => [item.id, item.label]),
+    categories.map((item) => [item.id, item.label]),
   );
   const filtered = churchFiles.filter((file) => {
     if (category && category !== 'todos' && file.category !== category) {
@@ -733,7 +766,7 @@ churchRoutes.get('/files', (c) => {
   const start = (safePage - 1) * limit;
   const items = filtered.slice(start, start + limit);
   return envelope(c, {
-    categories: churchFileCategories,
+    categories,
     items,
     page: safePage,
     limit,

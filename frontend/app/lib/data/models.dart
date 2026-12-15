@@ -141,16 +141,29 @@ class PhotoAlbumSummary {
   const PhotoAlbumSummary({
     required this.album,
     required this.count,
-  });
+    String? label,
+    this.kind = 'personal',
+  }) : label = label ?? album;
 
   final String album;
+  final String label;
   final int count;
+  final String kind;
+
+  bool get isChurch => kind == 'church';
+
+  String get key => '$kind:$album';
 
   factory PhotoAlbumSummary.fromJson(Map<String, dynamic> json) {
-    final value = (json['album'] ?? 'Geral').toString().trim();
+    final rawValue = (json['album'] ?? 'Geral').toString().trim();
+    final value = rawValue.isEmpty ? 'Geral' : rawValue;
+    final rawLabel = (json['label'] ?? value).toString().trim();
+    final kind = (json['kind'] ?? 'personal').toString();
     return PhotoAlbumSummary(
-      album: value.isEmpty ? 'Geral' : value,
+      album: value,
+      label: rawLabel.isEmpty ? value : rawLabel,
       count: (json['count'] as num?)?.toInt() ?? 0,
+      kind: kind == 'church' ? 'church' : 'personal',
     );
   }
 }
