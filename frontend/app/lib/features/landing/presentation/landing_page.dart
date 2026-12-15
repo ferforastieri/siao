@@ -205,21 +205,21 @@ class _LandingPageState extends State<LandingPage>
                     onOpen: _openApp,
                   ),
                   SizedBox(height: sectionGap),
-                  const LandingRoseDivider(),
+                  const LandingDivider(),
                   SizedBox(height: sectionGap),
                   Container(
                     key: _explanationKey,
                     child: const LandingExplanation(),
                   ),
                   SizedBox(height: sectionGap),
-                  const LandingRoseDivider(),
+                  const LandingDivider(),
                   SizedBox(height: sectionGap),
                   Container(
                     key: _faqKey,
                     child: const LandingFaqSection(),
                   ),
                   SizedBox(height: sectionGap),
-                  const LandingRoseDivider(),
+                  const LandingDivider(),
                   SizedBox(height: sectionGap),
                   Container(
                     key: _pricingKey,
@@ -335,6 +335,9 @@ class _LandingHeader extends StatelessWidget {
           final ctaLabel = loggedIn
               ? (wide ? 'Abrir o Sião' : 'Abrir')
               : (wide ? 'Criar família' : 'Criar');
+          final compactButtonStyle = RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          );
           final ctaStyle = FilledButton.styleFrom(
             elevation: 2,
             shadowColor: palette.primary.withValues(alpha: .35),
@@ -342,10 +345,11 @@ class _LandingHeader extends StatelessWidget {
               color: palette.primaryDark.withValues(alpha: .38),
             ),
             minimumSize: const Size(0, 48),
-            padding: EdgeInsets.symmetric(horizontal: wide ? 18 : 10),
+            padding: EdgeInsets.symmetric(horizontal: wide ? 18 : 6),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: compactButtonStyle,
             textStyle: TextStyle(
-              fontSize: wide ? 14 : 12,
+              fontSize: wide ? 14 : 11,
               fontWeight: FontWeight.w800,
             ),
           );
@@ -357,7 +361,7 @@ class _LandingHeader extends StatelessWidget {
                     loggedIn
                         ? FamilyIcons.homeOutlined
                         : FamilyIcons.personAddAlt1Outlined,
-                    size: 18,
+                    size: 19,
                   ),
                   label: Text(ctaLabel),
                 )
@@ -421,11 +425,13 @@ class _HeaderLink extends StatelessWidget {
           width: 1.2,
         ),
         minimumSize: const Size(0, 48),
-        padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 14),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 18),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: const StadiumBorder(),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
         textStyle: TextStyle(
-          fontSize: compact ? 11 : 13.5,
+          fontSize: compact ? 11 : 14,
           fontWeight: FontWeight.w800,
         ),
       ),

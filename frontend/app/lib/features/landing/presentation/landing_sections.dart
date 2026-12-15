@@ -213,20 +213,6 @@ class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
             clipBehavior: Clip.none,
             children: [
               Positioned(
-                left: -mainWidth * .05,
-                bottom: mainHeight * .015,
-                width: mainWidth * .45,
-                child: IgnorePointer(
-                  child: ExcludeSemantics(
-                    child: Image.asset(
-                      floralRoseCluster,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
                 right: -thumbWidth * .12,
                 top: -mainHeight * .015,
                 width: thumbWidth,

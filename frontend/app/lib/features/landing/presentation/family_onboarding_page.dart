@@ -1015,17 +1015,6 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Center(
-          child: ExcludeSemantics(
-            child: Image.asset(
-              'assets/brand/landing/rose-cluster-v2.png',
-              width: 148,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-            ),
-          ),
-        ),
-        const SizedBox(height: 2),
         Center(child: const LandingKicker('Tudo pronto')),
         const SizedBox(height: 10),
         Center(
@@ -1269,15 +1258,6 @@ class _FamilyNamePreview extends StatelessWidget {
       color: palette.card.withValues(alpha: .88),
       child: Row(
         children: [
-          ExcludeSemantics(
-            child: Image.asset(
-              'assets/brand/landing/rose-cluster-v2.png',
-              width: 62,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-            ),
-          ),
-          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

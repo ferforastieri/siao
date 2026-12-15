@@ -15,32 +15,15 @@ class LandingKicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final color = light ? Colors.white : palette.primary;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ExcludeSemantics(
-          child: Image.asset(
-            'assets/brand/landing/rose-cluster-v2.png',
-            width: 30,
-            height: 21,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            label.toUpperCase(),
-            style: TextStyle(
-              color: color,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.15,
-              height: 1.2,
-            ),
-          ),
-        ),
-      ],
+    return Text(
+      label.toUpperCase(),
+      style: TextStyle(
+        color: color,
+        fontSize: 11.5,
+        fontWeight: FontWeight.w900,
+        letterSpacing: 1.15,
+        height: 1.2,
+      ),
     );
   }
 }
@@ -118,10 +101,8 @@ class LandingSectionHeading extends StatelessWidget {
   }
 }
 
-class LandingRoseDivider extends StatelessWidget {
-  const LandingRoseDivider({super.key, this.width = 92});
-
-  final double width;
+class LandingDivider extends StatelessWidget {
+  const LandingDivider({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -129,32 +110,9 @@ class LandingRoseDivider extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 540),
-        child: Row(
-          children: [
-            Expanded(
-              child: Divider(
-                color: palette.border.withValues(alpha: .55),
-                height: 1,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: ExcludeSemantics(
-                child: Image.asset(
-                  'assets/brand/landing/rose-cluster-v2.png',
-                  width: width,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.medium,
-                ),
-              ),
-            ),
-            Expanded(
-              child: Divider(
-                color: palette.border.withValues(alpha: .55),
-                height: 1,
-              ),
-            ),
-          ],
+        child: Divider(
+          color: palette.border.withValues(alpha: .55),
+          height: 1,
         ),
       ),
     );
