@@ -31,13 +31,39 @@ tenantRoutes.get('/', async (c) => {
   return envelope(c, await findTenantById(c.env, principal.tenantId));
 });
 
+const familyIconKeys = [
+  'heart',
+  'home',
+  'people',
+  'star',
+  'flower',
+  'book',
+  'music',
+  'camera',
+] as const;
+
 tenantRoutes.patch('/', requireTenantAdmin, demoRestricted, async (c) => {
-  const body = await parseBody(c, z.object({ name: z.string().max(120).optional() }));
+  const body = await parseBody(
+    c,
+    z.object({
+      name: z.string().max(120).optional(),
+      familyIcon: z.enum(familyIconKeys).nullable().optional(),
+    }),
+  );
   const principal = c.get('principal');
+  const current =
+    body.familyIcon === undefined
+      ? null
+      : await findTenantById(c.env, principal.tenantId);
+  const theme =
+    body.familyIcon === undefined || !current
+      ? undefined
+      : { ...current.theme, familyIcon: body.familyIcon };
   return envelope(
     c,
     await updateTenant(c.env, principal.tenantId, {
       ...(body.name?.trim() ? { name: body.name.trim() } : {}),
+      ...(theme ? { theme } : {}),
     }),
   );
 });

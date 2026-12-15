@@ -2737,9 +2737,10 @@ class _AdminCheckRow extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
-                Checkbox(
+                FamilyCheckbox(
                   value: value,
-                  onChanged: (checked) => onChanged(checked ?? false),
+                  onChanged: (checked) => onChanged(checked),
+                  semanticLabel: label,
                 ),
               ],
             ),

@@ -676,8 +676,9 @@ class _ListOptionTile extends StatelessWidget {
       subtitle: description == null || description.isEmpty
           ? null
           : Text(description, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing:
-          selected ? Icon(FamilyIcons.checkCircle, color: palette.primary) : null,
+      trailing: selected
+          ? Icon(FamilyIcons.checkCircle, color: palette.primary)
+          : null,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     );
   }
@@ -701,7 +702,11 @@ class _ListItemRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
-          Checkbox(value: item.checked, onChanged: (_) => onToggle()),
+          FamilyCheckbox(
+            value: item.checked,
+            onChanged: (_) => onToggle(),
+            semanticLabel: item.text,
+          ),
           Expanded(
             child: Text(
               item.text,

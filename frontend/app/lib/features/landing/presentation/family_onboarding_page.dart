@@ -13,6 +13,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/toast/toast_controller.dart';
 import '../../../core/widgets/app_sheet.dart';
+import '../../../core/widgets/family_icon.dart';
 import '../../../core/widgets/home_scene.dart';
 import '../../../core/widgets/love_background.dart';
 import '../../../data/family_repository.dart';
@@ -70,6 +71,7 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
   int _colorIndex = 0;
   AppFontChoice _font = AppFontChoice.moderna;
   HomeScene _scene = HomeScene.flowers;
+  String? _familyIcon;
   late final AnimationController _ambient;
   late final AnimationController _stepAnim;
 
@@ -259,7 +261,11 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
       }
 
       await widget.auth.register(personName, email, _password.text);
-      await widget.repository.updateTenantName(familyName);
+      await widget.repository.updateTenant(
+        name: familyName,
+        familyIcon: _familyIcon,
+        updateFamilyIcon: true,
+      );
 
       await widget.theme.setPrimary(_colorOption.color);
       await widget.theme.setFont(_font);
@@ -288,6 +294,7 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
           key,
           jsonEncode({
             'familyName': familyName,
+            'familyIcon': _familyIcon,
             'memberCount': _memberCount,
             'invitedCount': sent,
             'color': _colorOption.hex,
@@ -574,36 +581,46 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 30,
-              height: 30,
-              child: Checkbox(
-                value: _acceptedTerms,
-                onChanged: _saving
-                    ? null
-                    : (value) => setState(() {
-                          _acceptedTerms = value ?? false;
-                          _error = null;
-                        }),
-              ),
+            FamilyCheckbox(
+              value: _acceptedTerms,
+              size: 20,
+              semanticLabel: 'Aceito os Termos e a Política de privacidade',
+              onChanged: _saving
+                  ? null
+                  : (value) => setState(() {
+                        _acceptedTerms = value;
+                        _error = null;
+                      }),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Text('Li e aceito os ', style: TextStyle(fontSize: 13)),
-                  _InlineLink(
-                    label: 'Termos',
-                    onTap: () => context.push('/termos'),
-                  ),
-                  const Text(' e a ', style: TextStyle(fontSize: 13)),
-                  _InlineLink(
-                    label: 'Política de privacidade',
-                    onTap: () => context.push('/privacidade'),
-                  ),
-                  const Text('.', style: TextStyle(fontSize: 13)),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text(
+                      'Li e aceito os ',
+                      style: TextStyle(fontSize: 13, height: 1.4),
+                    ),
+                    _InlineLink(
+                      label: 'Termos',
+                      onTap: () => context.push('/termos'),
+                    ),
+                    const Text(
+                      ' e a ',
+                      style: TextStyle(fontSize: 13, height: 1.4),
+                    ),
+                    _InlineLink(
+                      label: 'Política de privacidade',
+                      onTap: () => context.push('/privacidade'),
+                    ),
+                    const Text(
+                      '.',
+                      style: TextStyle(fontSize: 13, height: 1.4),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -671,8 +688,45 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
           ),
         ),
         const SizedBox(height: 14),
-        _FamilyNamePreview(controller: _familyName),
+        _FamilyNamePreview(
+          controller: _familyName,
+          familyIcon: _familyIcon,
+        ),
         const SizedBox(height: 18),
+        Text(
+          'Ícone da família (opcional)',
+          style: TextStyle(
+            color: palette.foreground,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Escolha um símbolo para representar a família, se quiser.',
+          style: TextStyle(color: palette.muted, fontSize: 12.5),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FamilyChip(
+              label: 'Sem ícone',
+              icon: FamilyIcons.blockOutlined,
+              selected: _familyIcon == null,
+              onTap: () => setState(() => _familyIcon = null),
+            ),
+            for (final option in familyIconOptions)
+              FamilyChip(
+                label: option.label,
+                icon: option.icon,
+                selected: _familyIcon == option.key,
+                onTap: () => setState(() => _familyIcon = option.key),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
         Text(
           'Esse nome aparece no topo do espaço de vocês.',
           style: TextStyle(color: palette.muted, fontSize: 12.5),
@@ -855,6 +909,7 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
           color: _colorOption,
           font: _font,
           scene: _scene,
+          familyIcon: _familyIcon,
           palette: palette,
         ),
         const SizedBox(height: 20),
@@ -1008,6 +1063,10 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
                 label: 'Família',
                 value: '${_familyName.text.trim()} · $_memberCount pessoa(s)',
               ),
+              _ReviewRow(
+                label: 'Ícone',
+                value: familyIconOption(_familyIcon)?.label ?? 'Sem ícone',
+              ),
               if (named.isNotEmpty)
                 _ReviewRow(
                   label: 'Membros',
@@ -1098,6 +1157,7 @@ class _InlineLink extends StatelessWidget {
         style: TextStyle(
           color: palette.primary,
           fontSize: 13,
+          height: 1.4,
           fontWeight: FontWeight.w800,
           decoration: TextDecoration.underline,
         ),
@@ -1191,14 +1251,19 @@ class _SetupHeader extends StatelessWidget {
 }
 
 class _FamilyNamePreview extends StatelessWidget {
-  const _FamilyNamePreview({required this.controller});
+  const _FamilyNamePreview({
+    required this.controller,
+    required this.familyIcon,
+  });
 
   final TextEditingController controller;
+  final String? familyIcon;
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final text = Theme.of(context).extension<AppTextThemes>()!;
+    final icon = familyIconOption(familyIcon)?.icon;
     return FamilyCard(
       padding: const EdgeInsets.all(16),
       color: palette.card.withValues(alpha: .88),
@@ -1252,11 +1317,12 @@ class _FamilyNamePreview extends StatelessWidget {
               ],
             ),
           ),
-          Icon(
-            FamilyIcons.favorite,
-            color: palette.primary.withValues(alpha: .5),
-            size: 20,
-          ),
+          if (icon != null)
+            Icon(
+              icon,
+              color: palette.primary.withValues(alpha: .62),
+              size: 22,
+            ),
         ],
       ),
     );
@@ -1404,12 +1470,14 @@ class _HomeConfigPreview extends StatelessWidget {
     required this.color,
     required this.font,
     required this.scene,
+    required this.familyIcon,
     required this.palette,
   });
 
   final ThemePrimaryOption color;
   final AppFontChoice font;
   final HomeScene scene;
+  final String? familyIcon;
   final AppPalette palette;
 
   @override
@@ -1418,6 +1486,7 @@ class _HomeConfigPreview extends StatelessWidget {
         ? GoogleFonts.cormorantGaramond
         : GoogleFonts.nunitoSans;
     final body = GoogleFonts.nunitoSans;
+    final icon = familyIconOption(familyIcon)?.icon;
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: SizedBox(
@@ -1483,20 +1552,22 @@ class _HomeConfigPreview extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: color.color.withValues(alpha: .15),
-                            borderRadius: BorderRadius.circular(10),
+                        if (icon != null) ...[
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: color.color.withValues(alpha: .15),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              icon,
+                              color: color.color,
+                              size: 18,
+                            ),
                           ),
-                          child: Icon(
-                            FamilyIcons.favoriteOutline,
-                            color: color.color,
-                            size: 18,
-                          ),
-                        ),
-                        const SizedBox(width: 9),
+                          const SizedBox(width: 9),
+                        ],
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,

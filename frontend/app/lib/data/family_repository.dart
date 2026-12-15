@@ -667,13 +667,27 @@ class FamilyRepository {
     return Map<String, dynamic>.from(data);
   }
 
-  Future<Map<String, dynamic>> updateTenantName(String name) async {
+  Future<Map<String, dynamic>> updateTenant({
+    String? name,
+    String? familyIcon,
+    bool updateFamilyIcon = false,
+  }) async {
+    final trimmedName = name?.trim();
     final data = await api.patch<Map<String, dynamic>>(
       '/tenant',
-      data: {'name': name.trim()},
+      data: {
+        if (trimmedName != null && trimmedName.isNotEmpty) 'name': trimmedName,
+        if (updateFamilyIcon) 'familyIcon': familyIcon,
+      },
     );
     return Map<String, dynamic>.from(data);
   }
+
+  Future<Map<String, dynamic>> updateTenantName(String name) =>
+      updateTenant(name: name);
+
+  Future<Map<String, dynamic>> updateTenantFamilyIcon(String? familyIcon) =>
+      updateTenant(familyIcon: familyIcon, updateFamilyIcon: true);
 
   Future<List<Map<String, dynamic>>> listTenantInvitations() async {
     final data = await api.get<List<dynamic>>('/tenant/invitations');

@@ -118,47 +118,47 @@ class _AuthSheetState extends State<AuthSheet> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: 30,
-                  height: 30,
-                  child: Checkbox(
-                    value: acceptedTerms,
-                    onChanged: loading
-                        ? null
-                        : (value) =>
-                            setState(() => acceptedTerms = value ?? false),
-                  ),
+                FamilyCheckbox(
+                  value: acceptedTerms,
+                  size: 20,
+                  semanticLabel: 'Aceito os Termos e a Política de privacidade',
+                  onChanged: loading
+                      ? null
+                      : (value) => setState(() => acceptedTerms = value),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      const Text('Li e aceito os '),
+                      const Text('Li e aceito os ',
+                          style: TextStyle(height: 1.4)),
                       InkWell(
                         onTap: () => _openLegal('termos'),
                         child: Text(
                           'Termos',
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.primary,
+                            height: 1.4,
                             fontWeight: FontWeight.w700,
                             decoration: TextDecoration.underline,
                           ),
                         ),
                       ),
-                      const Text(' e a '),
+                      const Text(' e a ', style: TextStyle(height: 1.4)),
                       InkWell(
                         onTap: () => _openLegal('privacidade'),
                         child: Text(
                           'Política de privacidade',
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.primary,
+                            height: 1.4,
                             fontWeight: FontWeight.w700,
                             decoration: TextDecoration.underline,
                           ),
                         ),
                       ),
-                      const Text('.'),
+                      const Text('.', style: TextStyle(height: 1.4)),
                     ],
                   ),
                 ),

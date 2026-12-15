@@ -13,9 +13,10 @@ enum FloralBackdropVariant { flow, landing }
 /// Shared blooming floral scene used by the public landing and by the family
 /// setup flow.
 ///
-/// [ambient] drives the continuous sway and drifting petals. [bloom] is a
-/// one-shot progress (0 -> 1) that makes the branches grow in and the roses
-/// bloom; callers can replay it whenever a new step or section is opened.
+/// [ambient] drives the continuous sway of the branches only. [bloom] is a
+/// one-shot progress (0 -> 1) that makes the branches grow in; callers can
+/// replay it whenever a new step or section is opened. The flowers and petals
+/// stay still.
 class FloralBackdrop extends StatelessWidget {
   const FloralBackdrop({
     super.key,
@@ -63,9 +64,6 @@ class FloralBackdrop extends StatelessWidget {
 
                   final leftReveal = reveal(0, .78);
                   final rightReveal = reveal(.12, .92);
-                  final topBloom = reveal(.2, .88, Curves.easeOutBack);
-                  final bottomBloom = reveal(.32, 1, Curves.easeOutBack);
-                  final sprigReveal = reveal(.42, 1);
 
                   Widget branchImage(String asset) => Image.asset(
                         asset,
@@ -110,18 +108,13 @@ class FloralBackdrop extends StatelessWidget {
                   }
 
                   Widget rose({
-                    required double bloomValue,
                     required double angle,
-                    required double waveValue,
-                    required double hideAngle,
                   }) {
                     return Transform.rotate(
-                      angle: angle +
-                          waveValue * .07 +
-                          (1 - bloomValue) * hideAngle,
+                      angle: angle,
                       alignment: Alignment.center,
                       child: Transform.scale(
-                        scale: bloomValue * (.94 + wave * .05),
+                        scale: .94,
                         child: branchImage(floralRoseCluster),
                       ),
                     );
@@ -129,29 +122,27 @@ class FloralBackdrop extends StatelessWidget {
 
                   Widget sprig({
                     required double angle,
-                    required double waveValue,
-                    required double hideAngle,
                     required bool show,
                   }) {
                     if (!show) return const SizedBox.shrink();
                     return Transform.rotate(
-                      angle: angle +
-                          waveValue * .09 +
-                          (1 - sprigReveal) * hideAngle,
+                      angle: angle,
                       child: Transform.scale(
-                        scale: sprigReveal * (.9 + waveB * .06),
+                        scale: .9,
                         child: branchImage(floralRoseCluster),
                       ),
                     );
                   }
 
                   final petals = Positioned.fill(
-                    child: CustomPaint(
-                      painter: _PetalPainter(
-                        t: animations ? t : .3,
-                        color: palette.primary,
-                        deepColor: palette.primaryDark,
-                        scale: (width / 390).clamp(.85, 1.55),
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _PetalPainter(
+                          t: .3,
+                          color: palette.primary,
+                          deepColor: palette.primaryDark,
+                          scale: (width / 390).clamp(.85, 1.55),
+                        ),
                       ),
                     ),
                   );
@@ -209,10 +200,7 @@ class FloralBackdrop extends StatelessWidget {
                             top: 18,
                             width: 200,
                             child: rose(
-                              bloomValue: topBloom,
                               angle: .06,
-                              waveValue: waveB,
-                              hideAngle: -.35,
                             ),
                           ),
                           Positioned(
@@ -220,10 +208,7 @@ class FloralBackdrop extends StatelessWidget {
                             bottom: 16,
                             width: 215,
                             child: rose(
-                              bloomValue: bottomBloom,
                               angle: -.06,
-                              waveValue: -wave,
-                              hideAngle: .35,
                             ),
                           ),
                           Positioned(
@@ -232,8 +217,6 @@ class FloralBackdrop extends StatelessWidget {
                             width: 92,
                             child: sprig(
                               angle: .18,
-                              waveValue: wave,
-                              hideAngle: .5,
                               show: true,
                             ),
                           ),
@@ -243,8 +226,6 @@ class FloralBackdrop extends StatelessWidget {
                             width: 104,
                             child: sprig(
                               angle: -.16,
-                              waveValue: -waveB,
-                              hideAngle: -.4,
                               show: true,
                             ),
                           ),
@@ -286,10 +267,7 @@ class FloralBackdrop extends StatelessWidget {
                             top: 42,
                             width: 112,
                             child: rose(
-                              bloomValue: topBloom,
                               angle: -.04,
-                              waveValue: waveB,
-                              hideAngle: -.35,
                             ),
                           ),
                           Positioned(
@@ -297,10 +275,7 @@ class FloralBackdrop extends StatelessWidget {
                             top: 42,
                             width: 112,
                             child: rose(
-                              bloomValue: topBloom,
                               angle: -.04,
-                              waveValue: waveB,
-                              hideAngle: -.35,
                             ),
                           ),
                         ],
@@ -365,10 +340,7 @@ class FloralBackdrop extends StatelessWidget {
                           top: 20,
                           width: roseTopWidth,
                           child: rose(
-                            bloomValue: topBloom,
                             angle: .06,
-                            waveValue: waveB,
-                            hideAngle: -.35,
                           ),
                         ),
                         Positioned(
@@ -376,10 +348,7 @@ class FloralBackdrop extends StatelessWidget {
                           bottom: 18,
                           width: roseBottomWidth,
                           child: rose(
-                            bloomValue: bottomBloom,
                             angle: -.06,
-                            waveValue: -wave,
-                            hideAngle: .35,
                           ),
                         ),
                         if (showSprigs) ...[
@@ -389,8 +358,6 @@ class FloralBackdrop extends StatelessWidget {
                             width: sprigWidth,
                             child: sprig(
                               angle: .18,
-                              waveValue: wave,
-                              hideAngle: .5,
                               show: true,
                             ),
                           ),
@@ -400,8 +367,6 @@ class FloralBackdrop extends StatelessWidget {
                             width: sprigWidth,
                             child: sprig(
                               angle: -.16,
-                              waveValue: -waveB,
-                              hideAngle: -.4,
                               show: true,
                             ),
                           ),

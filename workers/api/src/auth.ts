@@ -33,6 +33,12 @@ export type UserRole = (typeof userRoles)[number];
 
 export type MembershipRole = 'owner' | 'admin' | 'member';
 
+export interface TenantTheme {
+  primaryColor: string;
+  fontFamily: string;
+  familyIcon: string | null;
+}
+
 export interface TenantEntity {
   id: string;
   name: string;
@@ -42,7 +48,7 @@ export interface TenantEntity {
   subscriptionStatus: 'active' | 'past_due' | 'cancelled';
   billingInterval: 'monthly' | 'yearly' | null;
   accessUntil: string | null;
-  theme: { primaryColor: string; fontFamily: string };
+  theme: TenantTheme;
   isDemo: boolean;
   locationEnabled: boolean;
   hasLogo: boolean;
@@ -259,9 +265,10 @@ export async function loadPrincipal(
   if (row.tenant_status !== 'active') {
     throw forbidden('Este ambiente está indisponível.');
   }
-  let theme: { primaryColor: string; fontFamily: string } = {
+  let theme: TenantTheme = {
     primaryColor: '#9F4D4D',
     fontFamily: 'nunitoSans',
+    familyIcon: null,
   };
   try {
     theme = { ...theme, ...JSON.parse(row.theme) };

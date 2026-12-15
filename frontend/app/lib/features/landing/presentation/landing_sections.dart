@@ -409,23 +409,33 @@ class LandingExplanation extends StatelessWidget {
                       ? 2
                       : 1;
               const gap = 12.0;
-              final itemWidth =
-                  (constraints.maxWidth - gap * (columns - 1)) / columns;
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: [
-                  for (var i = 0; i < landingValues.length; i++)
-                    SizedBox(
-                      width: itemWidth,
-                      child: _ValueCard(
-                        value: landingValues[i],
-                        icon: _valueIcons[i],
-                        palette: palette,
-                        text: text,
+              final rows = (landingValues.length / columns).ceil();
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var column = 0; column < columns; column++) ...[
+                      if (column > 0) const SizedBox(width: gap),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            for (var row = 0; row < rows; row++) ...[
+                              if (row > 0) const SizedBox(height: gap),
+                              Expanded(
+                                child: _ValueCard(
+                                  value: landingValues[row * columns + column],
+                                  icon: _valueIcons[row * columns + column],
+                                  palette: palette,
+                                  text: text,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                    ),
-                ],
+                    ],
+                  ],
+                ),
               );
             },
           ),

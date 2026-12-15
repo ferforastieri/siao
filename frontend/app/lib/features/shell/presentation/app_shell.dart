@@ -175,80 +175,146 @@ class _DesktopMainNavigation extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 680),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _DesktopNavPill(
-            icon: FamilyIcons.homeOutlined,
-            selectedIcon: FamilyIcons.home,
-            label: 'Início',
-            selected: currentLocation == '/inicio',
-            onTap: () => context.openAppRoute('/inicio'),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                _DesktopNavPill(
+                  icon: FamilyIcons.homeOutlined,
+                  selectedIcon: FamilyIcons.home,
+                  label: 'Início',
+                  selected: currentLocation == '/inicio',
+                  onTap: () => context.openAppRoute('/inicio'),
+                ),
+                _DesktopNavPill(
+                  icon: FamilyIcons.photoLibraryOutlined,
+                  selectedIcon: FamilyIcons.photoLibrary,
+                  label: 'Memórias',
+                  selected: hasMemories &&
+                      (_isSelected('/atalhos/memorias', currentLocation) ||
+                          currentLocation == '/galeria' ||
+                          currentLocation == '/playlist' ||
+                          currentLocation == '/carta-de-amor' ||
+                          currentLocation == '/nossa-historia'),
+                  onTap: () {
+                    if (user == null) {
+                      onLogin();
+                    } else if (hasMemories) {
+                      context.openAppRoute('/atalhos/memorias');
+                    }
+                  },
+                ),
+              ],
+            ),
           ),
-          _DesktopNavPill(
-            icon: FamilyIcons.photoLibraryOutlined,
-            selectedIcon: FamilyIcons.photoLibrary,
-            label: 'Memórias',
-            selected: hasMemories &&
-                (_isSelected('/atalhos/memorias', currentLocation) ||
-                    currentLocation == '/galeria' ||
-                    currentLocation == '/playlist' ||
-                    currentLocation == '/carta-de-amor' ||
-                    currentLocation == '/nossa-historia'),
-            onTap: () {
-              if (user == null) {
-                onLogin();
-              } else if (hasMemories) {
-                context.openAppRoute('/atalhos/memorias');
-              }
-            },
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: _DesktopChatLogo(
+              selected: _isSelected('/chat', currentLocation),
+              badgeCount: canChat ? chatUnreadCount : 0,
+              onTap: () {
+                if (user == null) {
+                  onLogin();
+                } else if (user.canAccess('chat')) {
+                  context.openAppRoute('/chat');
+                }
+              },
+            ),
           ),
-          _DesktopNavPill(
-            icon: FamilyIcons.chatBubbleOutline,
-            selectedIcon: FamilyIcons.chatBubbleOutline,
-            label: 'Chat',
-            selected: _isSelected('/chat', currentLocation),
-            badgeCount: canChat ? chatUnreadCount : 0,
-            onTap: () {
-              if (user == null) {
-                onLogin();
-              } else if (user.canAccess('chat')) {
-                context.openAppRoute('/chat');
-              }
-            },
-          ),
-          _DesktopNavPill(
-            icon: FamilyIcons.appsOutlined,
-            selectedIcon: FamilyIcons.apps,
-            label: 'Mais',
-            selected: hasMore &&
-                (_isSelected('/atalhos/mais', currentLocation) ||
-                    currentLocation == '/jogos' ||
-                    currentLocation == '/listas' ||
-                    currentLocation == '/notas' ||
-                    currentLocation == '/localizacao'),
-            onTap: () {
-              if (user == null) {
-                onLogin();
-              } else if (hasMore) {
-                context.openAppRoute('/atalhos/mais');
-              }
-            },
-          ),
-          _DesktopNavPill(
-            icon: FamilyIcons.personOutline,
-            selectedIcon: FamilyIcons.person,
-            label: 'Perfil',
-            selected: _isSelected('/perfil', currentLocation) ||
-                _isSelected('/admin', currentLocation),
-            onTap: () {
-              if (auth.user == null) {
-                onLogin();
-              } else {
-                context.openAppRoute('/perfil');
-              }
-            },
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
+                _DesktopNavPill(
+                  icon: FamilyIcons.appsOutlined,
+                  selectedIcon: FamilyIcons.apps,
+                  label: 'Mais',
+                  selected: hasMore &&
+                      (_isSelected('/atalhos/mais', currentLocation) ||
+                          currentLocation == '/jogos' ||
+                          currentLocation == '/listas' ||
+                          currentLocation == '/notas' ||
+                          currentLocation == '/localizacao'),
+                  onTap: () {
+                    if (user == null) {
+                      onLogin();
+                    } else if (hasMore) {
+                      context.openAppRoute('/atalhos/mais');
+                    }
+                  },
+                ),
+                _DesktopNavPill(
+                  icon: FamilyIcons.personOutline,
+                  selectedIcon: FamilyIcons.person,
+                  label: 'Perfil',
+                  selected: _isSelected('/perfil', currentLocation) ||
+                      _isSelected('/admin', currentLocation),
+                  onTap: () {
+                    if (auth.user == null) {
+                      onLogin();
+                    } else {
+                      context.openAppRoute('/perfil');
+                    }
+                  },
+                ),
+              ],
+            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DesktopChatLogo extends StatelessWidget {
+  const _DesktopChatLogo({
+    required this.selected,
+    required this.badgeCount,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final int badgeCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Tooltip(
+      message: 'Chat',
+      child: Semantics(
+        button: true,
+        label: 'Abrir chat',
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 64,
+            height: 64,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: palette.card,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected ? palette.primary : palette.border,
+                width: 2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: palette.primary.withValues(alpha: .16),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: _BadgeIcon(
+              count: badgeCount,
+              child: const AppBrandLogo(fit: BoxFit.contain),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -261,7 +327,6 @@ class _DesktopNavPill extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -269,7 +334,6 @@ class _DesktopNavPill extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -279,10 +343,7 @@ class _DesktopNavPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: FamilyTextButton.icon(
         onPressed: onTap,
-        icon: _BadgeIcon(
-          count: badgeCount,
-          child: Icon(selected ? selectedIcon : icon, size: 20),
-        ),
+        icon: Icon(selected ? selectedIcon : icon, size: 20),
         label: Text(label),
         style: TextButton.styleFrom(
           foregroundColor: color,

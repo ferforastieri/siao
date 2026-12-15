@@ -11,6 +11,7 @@ class AppUser {
     this.platformRole,
     this.primaryColor,
     this.tenantFont,
+    this.familyIcon,
     this.tenantKey,
     this.locationEnabled = true,
     this.locationSharing = true,
@@ -31,6 +32,7 @@ class AppUser {
   final String? platformRole;
   final String? primaryColor;
   final String? tenantFont;
+  final String? familyIcon;
   final String? tenantKey;
   final bool locationEnabled;
   final bool locationSharing;
@@ -57,6 +59,8 @@ class AppUser {
         primaryColor: ((json['tenant'] as Map?)?['theme']
             as Map?)?['primaryColor'] as String?,
         tenantFont: ((json['tenant'] as Map?)?['theme'] as Map?)?['fontFamily']
+            as String?,
+        familyIcon: ((json['tenant'] as Map?)?['theme'] as Map?)?['familyIcon']
             as String?,
         tenantKey:
             ((json['tenant'] as Map?)?['slug'] ?? json['tenantId'])?.toString(),

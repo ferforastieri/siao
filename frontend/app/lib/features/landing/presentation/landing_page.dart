@@ -341,10 +341,8 @@ class _LandingHeader extends StatelessWidget {
             side: BorderSide(
               color: palette.primaryDark.withValues(alpha: .38),
             ),
-            minimumSize: wide ? null : const Size(0, 38),
-            padding: wide
-                ? null
-                : const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            minimumSize: const Size(0, 48),
+            padding: EdgeInsets.symmetric(horizontal: wide ? 18 : 10),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             textStyle: TextStyle(
               fontSize: wide ? 14 : 12,
@@ -422,11 +420,8 @@ class _HeaderLink extends StatelessWidget {
           color: palette.primary.withValues(alpha: .34),
           width: 1.2,
         ),
-        minimumSize: compact ? const Size(0, 36) : Size.zero,
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 6 : 14,
-          vertical: compact ? 8 : 9,
-        ),
+        minimumSize: const Size(0, 48),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 14),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: const StadiumBorder(),
         textStyle: TextStyle(

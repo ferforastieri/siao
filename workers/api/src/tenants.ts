@@ -9,6 +9,7 @@ import {
   type MembershipRole,
   type Principal,
   type TenantEntity,
+  type TenantTheme,
   type UserAccessKey,
   type UserRole,
 } from './auth';
@@ -59,7 +60,11 @@ export interface MembershipRow {
 }
 
 export function tenantFromRow(row: TenantRow): TenantEntity {
-  let theme = { primaryColor: '#9F4D4D', fontFamily: 'nunitoSans' };
+  let theme: TenantTheme = {
+    primaryColor: '#9F4D4D',
+    fontFamily: 'nunitoSans',
+    familyIcon: null,
+  };
   try {
     theme = { ...theme, ...JSON.parse(row.theme) };
   } catch {
@@ -120,7 +125,7 @@ export async function createTenant(
       data.name,
       data.slug,
       data.isDemo ? 'demo' : 'free',
-      '{"primaryColor":"#9F4D4D","fontFamily":"nunitoSans"}',
+      '{"primaryColor":"#9F4D4D","fontFamily":"nunitoSans","familyIcon":null}',
       data.isDemo ? 1 : 0,
       data.expiresAt ? data.expiresAt.getTime() : null,
       timestamp,
@@ -136,7 +141,7 @@ export async function updateTenant(
   data: {
     name?: string;
     status?: string;
-    theme?: { primaryColor: string; fontFamily: string };
+    theme?: TenantTheme;
     locationEnabled?: boolean;
   },
 ): Promise<TenantEntity | null> {
