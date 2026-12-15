@@ -39,6 +39,7 @@ class MusicPlaybackController extends ChangeNotifier
   bool _showJoinPrompt = false;
   bool _requestingDuration = false;
   bool _needsResync = false;
+  bool _miniPlayerDismissed = false;
   String? _loadedItemId;
   String? _loadedYoutubeId;
   String? _endedGuardItemId;
@@ -57,6 +58,13 @@ class MusicPlaybackController extends ChangeNotifier
   bool get isPlaying => room.playing && room.hasTrack;
   bool get hasTrack => room.hasTrack;
   bool get hasPlayer => _player != null;
+  bool get miniPlayerDismissed => _miniPlayerDismissed;
+
+  void dismissMiniPlayer() {
+    if (_miniPlayerDismissed) return;
+    _miniPlayerDismissed = true;
+    notifyListeners();
+  }
 
   bool get canAccessPlaylist {
     final user = auth.user;
@@ -127,6 +135,7 @@ class MusicPlaybackController extends ChangeNotifier
     _loadedYoutubeId = null;
     _endedGuardItemId = null;
     _showJoinPrompt = false;
+    _miniPlayerDismissed = false;
     _joinPromptTimer?.cancel();
     _driftTimer?.cancel();
     _driftTimer = null;
@@ -185,6 +194,7 @@ class MusicPlaybackController extends ChangeNotifier
         _endedGuardItemId = null;
         _errorVideoId = null;
         _showJoinPrompt = false;
+        _miniPlayerDismissed = false;
         position.value = Duration(milliseconds: (expected * 1000).round());
         duration.value = Duration.zero;
         notifyListeners();
@@ -204,6 +214,7 @@ class MusicPlaybackController extends ChangeNotifier
       _endedGuardItemId = null;
       _errorVideoId = null;
       _showJoinPrompt = false;
+      _miniPlayerDismissed = false;
       _joinPromptTimer?.cancel();
       _driftTimer?.cancel();
       _driftTimer = null;

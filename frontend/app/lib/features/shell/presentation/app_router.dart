@@ -250,7 +250,7 @@ GoRouter buildRouter(
           GoRoute(
             path: '/galeria',
             pageBuilder: (context, state) => _page(ResourcePage(
-                title: 'Fotos e Documentos',
+                title: 'Arquivos',
                 resource: 'fotos',
                 repository: repository,
                 toast: toast)),

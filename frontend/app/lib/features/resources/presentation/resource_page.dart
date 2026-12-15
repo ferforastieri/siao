@@ -2351,7 +2351,7 @@ String _titleFor(String resource, String fallback) {
     'musicas' => 'Playlist do Nosso Amor',
     'cartas' => 'Cartas de Amor',
     'notas' => 'Notas',
-    'fotos' => 'Fotos e Documentos',
+    'fotos' => 'Arquivos',
     _ => fallback,
   };
 }
@@ -2368,7 +2368,7 @@ String _subtitleFor(String resource) {
     'musicas' => 'Nossa trilha de memórias.',
     'cartas' => 'Cartas para quem você ama.',
     'notas' => 'Ideias e lembretes da família.',
-    'fotos' => 'Fotos, vídeos e documentos da família.',
+    'fotos' => 'Fotos, vídeos e arquivos da família.',
     _ => '',
   };
 }

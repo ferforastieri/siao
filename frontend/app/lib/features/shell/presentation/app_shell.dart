@@ -74,10 +74,8 @@ class AppShell extends StatelessWidget {
                     child: _MobileBottomNavigation(
                       auth: auth,
                       chatUnreadCount: chat.unreadCount,
-                      notificationCount: notifications.badgeCount,
                       currentLocation: currentLocation,
                       onLogin: () => _openLogin(context),
-                      onNotifications: () => _openNotificationsSheet(context),
                     ),
                   ),
           );
@@ -210,7 +208,7 @@ class _DesktopMainNavigation extends StatelessWidget {
                   child: _DesktopNavPill(
                     icon: FamilyIcons.photoLibraryOutlined,
                     selectedIcon: FamilyIcons.photoLibrary,
-                    label: 'Fotos e Documentos',
+                    label: 'Arquivos',
                     selected: currentLocation == '/galeria',
                     onTap: () {
                       if (user == null) {
@@ -558,18 +556,14 @@ class _MobileBottomNavigation extends StatelessWidget {
   const _MobileBottomNavigation({
     required this.auth,
     required this.chatUnreadCount,
-    required this.notificationCount,
     required this.currentLocation,
     required this.onLogin,
-    required this.onNotifications,
   });
 
   final AuthController auth;
   final int chatUnreadCount;
-  final int notificationCount;
   final String currentLocation;
   final VoidCallback onLogin;
-  final VoidCallback onNotifications;
 
   @override
   Widget build(BuildContext context) {
@@ -583,8 +577,6 @@ class _MobileBottomNavigation extends StatelessWidget {
         user?.canAccess('listas') == true ||
         user?.canAccess('notas') == true ||
         user?.canAccess('localizacao') == true;
-    final notificationLabel =
-        notificationCount > 99 ? '99+' : notificationCount.toString();
     return SafeArea(
       top: false,
       child: ClipRRect(
@@ -616,7 +608,7 @@ class _MobileBottomNavigation extends StatelessWidget {
                 _MobileNavButton(
                   icon: FamilyIcons.photoLibraryOutlined,
                   selectedIcon: FamilyIcons.photoLibrary,
-                  label: 'Fotos e Documentos',
+                  label: 'Arquivos',
                   selected: currentLocation == '/galeria',
                   onTap: () {
                     if (user == null) {
@@ -627,114 +619,43 @@ class _MobileBottomNavigation extends StatelessWidget {
                   },
                 ),
                 Expanded(
-                  child: SizedBox(
-                    height: 76,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned(
-                          bottom: 1,
-                          child: InkWell(
-                            onTap: () {
-                              if (user == null) {
-                                onLogin();
-                              } else if (user.canAccess('chat')) {
-                                context.openAppRoute('/chat');
-                              }
-                            },
-                            customBorder: const CircleBorder(),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              width: 58,
-                              height: 58,
-                              padding: const EdgeInsets.all(7),
-                              decoration: BoxDecoration(
-                                color: palette.card,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: _isSelected('/chat', currentLocation)
-                                      ? palette.primary
-                                      : palette.border,
-                                  width: 2,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color:
-                                        palette.primary.withValues(alpha: .14),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: _BadgeIcon(
-                                count: chatUnreadCount,
-                                child: const AppBrandLogo(fit: BoxFit.contain),
-                              ),
-                            ),
+                  child: Center(
+                    child: InkWell(
+                      onTap: () {
+                        if (user == null) {
+                          onLogin();
+                        } else if (user.canAccess('chat')) {
+                          context.openAppRoute('/chat');
+                        }
+                      },
+                      customBorder: const CircleBorder(),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: 58,
+                        height: 58,
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: palette.card,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _isSelected('/chat', currentLocation)
+                                ? palette.primary
+                                : palette.border,
+                            width: 2,
                           ),
-                        ),
-                        Positioned(
-                          top: 0,
-                          child: Tooltip(
-                            message: 'Notificações',
-                            child: Semantics(
-                              button: true,
-                              label: notificationCount > 0
-                                  ? 'Notificações, $notificationLabel não lidas'
-                                  : 'Notificações',
-                              child: InkWell(
-                                onTap: onNotifications,
-                                customBorder: const StadiumBorder(),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: palette.card,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: palette.primary
-                                          .withValues(alpha: .28),
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: palette.primary
-                                            .withValues(alpha: .14),
-                                        blurRadius: 8,
-                                        offset: const Offset(0, 3),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        FamilyIcons.notificationsOutlined,
-                                        size: 14,
-                                        color: palette.primary,
-                                      ),
-                                      if (notificationCount > 0) ...[
-                                        const SizedBox(width: 3),
-                                        Text(
-                                          notificationLabel,
-                                          style: TextStyle(
-                                            color: palette.primary,
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.w900,
-                                            height: 1,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: palette.primary.withValues(alpha: .14),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
+                        child: _BadgeIcon(
+                          count: chatUnreadCount,
+                          child: const AppBrandLogo(fit: BoxFit.contain),
+                        ),
+                      ),
                     ),
                   ),
                 ),

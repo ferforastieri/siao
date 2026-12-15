@@ -20,7 +20,9 @@ class MusicHostLayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final music = MusicScope.maybeOf(context);
     if (music == null) return child;
-    final showMini = music.hasTrack && !currentLocation.startsWith('/playlist');
+    final showMini = music.hasTrack &&
+        !music.miniPlayerDismissed &&
+        !currentLocation.startsWith('/playlist');
     return Stack(
       children: [
         Positioned.fill(child: child),
@@ -188,6 +190,17 @@ class MusicMiniPlayer extends StatelessWidget {
                               onPressed: music.busy ? null : music.next,
                               tooltip: 'Próxima',
                               icon: const Icon(Icons.skip_next_rounded),
+                            ),
+                            IconButton(
+                              onPressed: music.dismissMiniPlayer,
+                              tooltip: 'Fechar player',
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints(
+                                minWidth: 34,
+                                minHeight: 34,
+                              ),
+                              padding: const EdgeInsets.all(4),
+                              icon: const Icon(Icons.close_rounded, size: 20),
                             ),
                           ],
                         ),

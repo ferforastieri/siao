@@ -276,14 +276,7 @@ class _LocationPageState extends State<LocationPage> {
           else
             Column(
               children: [
-                if (!kIsWeb) ...[
-                  _LocationActions(
-                    currentLocation: currentLocation,
-                    onSos: _sendSos,
-                    onCheckIn: _sendCheckIn,
-                  ),
-                  const SizedBox(height: 16),
-                ] else ...[
+                if (kIsWeb) ...[
                   const _LocationReadOnlyNote(),
                   const SizedBox(height: 16),
                 ],
@@ -291,6 +284,8 @@ class _LocationPageState extends State<LocationPage> {
                   locations: _locations,
                   places: _places,
                   canManage: !kIsWeb,
+                  onSos: kIsWeb ? null : _sendSos,
+                  onCheckIn: kIsWeb ? null : _sendCheckIn,
                   onCenterChanged: (center) => mapCenter = center,
                   onCreatePlace: () => _openPlaceSheet(_locations),
                   onEditPlace: (place) => _openPlaceSheet(
@@ -387,6 +382,8 @@ class _LocationMapPanel extends StatelessWidget {
     required this.onCenterChanged,
     required this.onCreatePlace,
     required this.onEditPlace,
+    this.onSos,
+    this.onCheckIn,
   });
 
   final List<LocationSnapshot> locations;
@@ -395,6 +392,8 @@ class _LocationMapPanel extends StatelessWidget {
   final ValueChanged<LatLng> onCenterChanged;
   final VoidCallback onCreatePlace;
   final ValueChanged<LocationPlace> onEditPlace;
+  final Future<void> Function()? onSos;
+  final Future<void> Function()? onCheckIn;
 
   @override
   Widget build(BuildContext context) {
@@ -421,86 +420,106 @@ class _LocationMapPanel extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             child: SizedBox(
               height: desktop ? 460 : 320,
-              child: RepaintBoundary(
-                child: FlutterMap(
-                  options: MapOptions(
-                    initialCenter: center,
-                    initialZoom: locations.isEmpty && places.isEmpty ? 4 : 14,
-                    minZoom: 3,
-                    maxZoom: 19,
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.drag |
-                          InteractiveFlag.pinchMove |
-                          InteractiveFlag.pinchZoom |
-                          InteractiveFlag.scrollWheelZoom |
-                          InteractiveFlag.doubleTapZoom,
-                    ),
-                    onPositionChanged: (camera, hasGesture) {
-                      if (hasGesture) onCenterChanged(camera.center);
-                    },
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          '${AppConfig.apiBaseUrl}/map/tiles/{z}/{x}/{y}',
-                      userAgentPackageName: 'com.siao.app',
-                    ),
-                    RichAttributionWidget(
-                      attributions: [
-                        TextSourceAttribution('OpenStreetMap contributors'),
-                      ],
-                    ),
-                    CircleLayer(
-                      circles: [
-                        for (final place in places)
-                          CircleMarker(
-                            point: LatLng(place.latitude, place.longitude),
-                            radius: place.radiusMeters.toDouble(),
-                            useRadiusInMeter: true,
-                            color: palette.primary.withValues(alpha: .12),
-                            borderColor: palette.primary.withValues(alpha: .55),
-                            borderStrokeWidth: 2,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: FlutterMap(
+                        options: MapOptions(
+                          initialCenter: center,
+                          initialZoom:
+                              locations.isEmpty && places.isEmpty ? 4 : 14,
+                          minZoom: 3,
+                          maxZoom: 19,
+                          interactionOptions: const InteractionOptions(
+                            flags: InteractiveFlag.drag |
+                                InteractiveFlag.pinchMove |
+                                InteractiveFlag.pinchZoom |
+                                InteractiveFlag.scrollWheelZoom |
+                                InteractiveFlag.doubleTapZoom,
                           ),
-                      ],
-                    ),
-                    MarkerLayer(
-                      markers: [
-                        for (final place in places)
-                          Marker(
-                            point: LatLng(place.latitude, place.longitude),
-                            width: 132,
-                            height: 76,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(FamilyIcons.homeWorkOutlined,
-                                    color: palette.primary, size: 32),
-                                _MapLabel(text: place.name),
-                              ],
-                            ),
+                          onPositionChanged: (camera, hasGesture) {
+                            if (hasGesture) onCenterChanged(camera.center);
+                          },
+                        ),
+                        children: [
+                          TileLayer(
+                            urlTemplate:
+                                '${AppConfig.apiBaseUrl}/map/tiles/{z}/{x}/{y}',
+                            userAgentPackageName: 'com.siao.app',
                           ),
-                        for (final location in locations)
-                          Marker(
-                            point:
-                                LatLng(location.latitude, location.longitude),
-                            width: 96,
-                            height: 74,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _MapLabel(
-                                  text: _shortName(location),
-                                  highlighted: true,
+                          RichAttributionWidget(
+                            attributions: [
+                              TextSourceAttribution(
+                                  'OpenStreetMap contributors'),
+                            ],
+                          ),
+                          CircleLayer(
+                            circles: [
+                              for (final place in places)
+                                CircleMarker(
+                                  point:
+                                      LatLng(place.latitude, place.longitude),
+                                  radius: place.radiusMeters.toDouble(),
+                                  useRadiusInMeter: true,
+                                  color: palette.primary.withValues(alpha: .12),
+                                  borderColor:
+                                      palette.primary.withValues(alpha: .55),
+                                  borderStrokeWidth: 2,
                                 ),
-                                Icon(FamilyIcons.locationOn,
-                                    color: palette.primary, size: 38),
-                              ],
-                            ),
+                            ],
                           ),
-                      ],
+                          MarkerLayer(
+                            markers: [
+                              for (final place in places)
+                                Marker(
+                                  point:
+                                      LatLng(place.latitude, place.longitude),
+                                  width: 132,
+                                  height: 76,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(FamilyIcons.homeWorkOutlined,
+                                          color: palette.primary, size: 32),
+                                      _MapLabel(text: place.name),
+                                    ],
+                                  ),
+                                ),
+                              for (final location in locations)
+                                Marker(
+                                  point: LatLng(
+                                      location.latitude, location.longitude),
+                                  width: 96,
+                                  height: 74,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _MapLabel(
+                                        text: _shortName(location),
+                                        highlighted: true,
+                                      ),
+                                      Icon(FamilyIcons.locationOn,
+                                          color: palette.primary, size: 38),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
-                ),
+                  ),
+                  if (onSos != null && onCheckIn != null)
+                    Positioned(
+                      top: 10,
+                      right: 10,
+                      child: _LocationQuickActions(
+                        onSos: onSos!,
+                        onCheckIn: onCheckIn!,
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -740,84 +759,69 @@ class _LocationReadOnlyNote extends StatelessWidget {
   }
 }
 
-class _LocationActions extends StatelessWidget {
-  const _LocationActions({
-    required this.currentLocation,
+class _LocationQuickActions extends StatelessWidget {
+  const _LocationQuickActions({
     required this.onSos,
     required this.onCheckIn,
   });
 
-  final LocationSnapshot? currentLocation;
   final Future<void> Function() onSos;
   final Future<void> Function() onCheckIn;
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final updated =
-        currentLocation == null ? null : _relative(currentLocation!.at);
-    return FamilyCard(
-      maxWidth: 1200,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: palette.primary.withValues(alpha: .14),
-                foregroundColor: palette.primary,
-                child: const Icon(FamilyIcons.shieldOutlined),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Sua segurança',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    Text(
-                      currentLocation == null
-                          ? 'Permita o acesso à localização para compartilhar com a família.'
-                          : 'Sua localização foi atualizada $updated.',
-                      style: TextStyle(
-                        color: palette.muted,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: FamilyFilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.red.shade700,
-                  ),
-                  onPressed: () => onSos(),
-                  icon: const Icon(FamilyIcons.sosOutlined),
-                  label: const Text('SOS'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FamilyOutlinedButton.icon(
-                  onPressed: () => onCheckIn(),
-                  icon: const Icon(FamilyIcons.checkCircleOutline),
-                  label: const Text('Check-in'),
-                ),
-              ),
-            ],
+    const compact = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(0, 34)),
+      padding: WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 10),
+      ),
+      textStyle: WidgetStatePropertyAll(
+        TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+      ),
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(10))),
+      ),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.card.withValues(alpha: .94),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .10),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
         ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FamilyFilledButton.icon(
+              style: compact.copyWith(
+                backgroundColor: WidgetStatePropertyAll(Colors.red.shade700),
+                foregroundColor: const WidgetStatePropertyAll(Colors.white),
+              ),
+              onPressed: () => onSos(),
+              icon: const Icon(FamilyIcons.sosOutlined, size: 16),
+              label: const Text('SOS'),
+            ),
+            const SizedBox(width: 5),
+            FamilyOutlinedButton.icon(
+              style: compact,
+              onPressed: () => onCheckIn(),
+              icon: const Icon(FamilyIcons.checkCircleOutline, size: 16),
+              label: const Text('Check-in'),
+            ),
+          ],
+        ),
       ),
     );
   }

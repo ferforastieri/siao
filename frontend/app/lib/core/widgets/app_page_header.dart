@@ -125,12 +125,22 @@ class AppPageHeader extends StatelessWidget {
             ),
             if (!desktop) ...[
               const SizedBox(width: 10),
-              if (mobileActions != null)
+              if (mobileActions != null) ...[
+                AppHeaderIconButton(
+                  onPressed: mobileActions.onNotifications,
+                  icon: _HeaderBadge(
+                    count: mobileActions.notificationCount,
+                    child: const Icon(FamilyIcons.notificationsOutlined),
+                  ),
+                  tooltip: 'Notificações',
+                ),
+                const SizedBox(width: 6),
                 AppHeaderIconButton(
                   onPressed: mobileActions.onProfile,
                   icon: const Icon(FamilyIcons.personOutline),
                   tooltip: 'Perfil',
                 ),
+              ],
             ],
           ],
         );
@@ -200,6 +210,60 @@ class _PageIconBubble extends StatelessWidget {
         border: Border.all(color: palette.primary.withValues(alpha: .18)),
       ),
       child: Icon(icon, color: palette.primary, size: desktop ? 23 : 22),
+    );
+  }
+}
+
+class _HeaderBadge extends StatelessWidget {
+  const _HeaderBadge({required this.count, required this.child});
+
+  final int count;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count <= 0) return child;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(
+          right: -8,
+          top: -8,
+          child: _BadgeLabel(count: count),
+        ),
+      ],
+    );
+  }
+}
+
+class _BadgeLabel extends StatelessWidget {
+  const _BadgeLabel({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = count > 99 ? '99+' : count.toString();
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Container(
+      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      decoration: BoxDecoration(
+        color: palette.primary,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white, width: 1.5),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 10,
+          fontWeight: FontWeight.w900,
+          height: 1,
+        ),
+      ),
     );
   }
 }
