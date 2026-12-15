@@ -36,6 +36,10 @@ interface MusicRoomState {
   ended: boolean;
 }
 
+type MusicRealtimeSession = RealtimeSession & { musicListening?: boolean };
+
+const MUSIC_EMPTY_GRACE_MS = 8000;
+
 const musicRoomKey = 'musicRoom';
 
 function emptyMusicRoom(timestamp: number): MusicRoomState {
@@ -103,7 +107,7 @@ export class TenantRealtime extends DurableObject<Env> {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server, [session.tenantId]);
-    server.serializeAttachment(session);
+    server.serializeAttachment({ ...session, musicListening: false });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -124,7 +128,12 @@ export class TenantRealtime extends DurableObject<Env> {
     const session = (ws.deserializeAttachment() ?? {}) as RealtimeSession;
     if (payload.event.startsWith('music.room.')) {
       try {
-        const result = await this.handleMusicEvent(session, payload.event, payload.data);
+        const result = await this.handleMusicEvent(
+          ws,
+          session,
+          payload.event,
+          payload.data,
+        );
         ws.send(
           JSON.stringify({
             id: payload.id,
@@ -178,11 +187,49 @@ export class TenantRealtime extends DurableObject<Env> {
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    this.setMusicListening(ws, false);
     try {
       ws.close(code, reason);
     } catch {
       // already closed
     }
+    try {
+      await this.ctx.storage.setAlarm(Date.now() + MUSIC_EMPTY_GRACE_MS);
+    } catch {
+      // Alarmos são apenas uma limpeza de apoio.
+    }
+  }
+
+  async alarm(): Promise<void> {
+    await this.clearMusicRoomIfNoListeners();
+  }
+
+  private setMusicListening(ws: WebSocket, listening: boolean): void {
+    const session = ws.deserializeAttachment() as MusicRealtimeSession | null;
+    if (!session || session.musicListening === listening) return;
+    ws.serializeAttachment({ ...session, musicListening: listening });
+  }
+
+  private countMusicListeners(): number {
+    let count = 0;
+    for (const ws of this.ctx.getWebSockets()) {
+      const session = ws.deserializeAttachment() as MusicRealtimeSession | null;
+      if (!session) continue;
+      if (!(session.isAdmin || session.access.includes('playlist'))) continue;
+      if (session.musicListening === true) count += 1;
+    }
+    return count;
+  }
+
+  private async clearMusicRoomIfNoListeners(): Promise<boolean> {
+    if (this.countMusicListeners() > 0) return false;
+    const stored = await this.readMusicRoom();
+    if (!stored) return false;
+    if (!stored.itemId && !stored.playing && !stored.ended) return false;
+    const empty = emptyMusicRoom(Date.now());
+    await this.writeMusicRoom(empty);
+    this.broadcast('music.room.updated', empty);
+    return true;
   }
 
   private async readMusicRoom(): Promise<MusicRoomState | null> {
@@ -219,6 +266,7 @@ export class TenantRealtime extends DurableObject<Env> {
   }
 
   private async handleMusicEvent(
+    ws: WebSocket,
     session: RealtimeSession,
     event: string,
     payload: unknown,
@@ -228,14 +276,37 @@ export class TenantRealtime extends DurableObject<Env> {
     }
     const stored = await this.readMusicRoom();
     const current = stored ?? emptyMusicRoom(Date.now());
+    const data = (payload ?? {}) as Record<string, unknown>;
     if (event === 'music.room.get') {
+      const listening =
+        typeof data.listening === 'boolean' ? data.listening : true;
+      this.setMusicListening(ws, listening);
+      if (this.countMusicListeners() === 0) {
+        const cleared = await this.clearMusicRoomIfNoListeners();
+        const latest = cleared ? await this.readMusicRoom() : null;
+        return {
+          data: latest ?? current,
+          message: 'Requisição concluída.',
+        };
+      }
       return { data: current, message: 'Requisição concluída.' };
     }
     if (event !== 'music.room.action') {
       throw new Error(`Evento não suportado: ${event}`);
     }
-    const data = (payload ?? {}) as Record<string, unknown>;
     const action = typeof data.action === 'string' ? data.action : '';
+    if (action === 'leave') {
+      this.setMusicListening(ws, false);
+      if (this.countMusicListeners() === 0) {
+        const cleared = await this.clearMusicRoomIfNoListeners();
+        if (cleared) {
+          const latest = (await this.readMusicRoom()) ?? emptyMusicRoom(Date.now());
+          return { data: latest, message: 'Você saiu da escuta.' };
+        }
+      }
+      return { data: current, message: 'Você saiu da escuta.' };
+    }
+    this.setMusicListening(ws, true);
     const allTracks = await this.loadPlaylistTracks(session.tenantId);
     const requestedPlaylistId =
       typeof data.playlistId === 'string' && data.playlistId.trim()

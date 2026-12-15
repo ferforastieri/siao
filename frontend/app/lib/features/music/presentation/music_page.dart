@@ -53,7 +53,6 @@ class _MusicPageState extends State<MusicPage> {
   bool _needsResync = false;
   bool _didHandleInitialTrack = false;
   bool _requestedRoom = false;
-  String? _lastRoomPlaylistId;
   int _loadRequest = 0;
 
   @override
@@ -76,14 +75,6 @@ class _MusicPageState extends State<MusicPage> {
       if (music != null && !_requestedRoom) {
         _requestedRoom = true;
         unawaited(music.refreshRoom());
-      }
-    }
-    final roomPlaylistId = music?.room.playlistId;
-    if (roomPlaylistId != null && roomPlaylistId != _lastRoomPlaylistId) {
-      _lastRoomPlaylistId = roomPlaylistId;
-      if (_playlists.any((item) => item.id == roomPlaylistId) &&
-          _selectedPlaylistId != roomPlaylistId) {
-        _selectedPlaylistId = roomPlaylistId;
       }
     }
     unawaited(_maybePlayInitialTrack());
@@ -117,14 +108,9 @@ class _MusicPageState extends State<MusicPage> {
       final tracks = result[1] as List<MusicTrack>;
       if (!mounted || request != _loadRequest) return;
       final currentSelected = _selectedPlaylistId;
-      final roomPlaylistId = _music?.room.playlistId;
       final selected = playlists.any((item) => item.id == currentSelected)
           ? currentSelected
-          : playlists.any((item) => item.id == roomPlaylistId)
-              ? roomPlaylistId
-              : playlists.isNotEmpty
-                  ? playlists.first.id
-                  : null;
+          : null;
       setState(() {
         _playlists = playlists;
         _selectedPlaylistId = selected;
@@ -178,8 +164,7 @@ class _MusicPageState extends State<MusicPage> {
         _playlists = playlists;
         _tracks = tracks;
         if (!playlists.any((item) => item.id == _selectedPlaylistId)) {
-          _selectedPlaylistId =
-              playlists.isNotEmpty ? playlists.first.id : null;
+          _selectedPlaylistId = null;
         }
       });
       await _music?.refreshRoom();
@@ -223,8 +208,7 @@ class _MusicPageState extends State<MusicPage> {
         _playlists = playlists;
         _tracks = _tracks.where((track) => track.playlistId != id).toList();
         if (_selectedPlaylistId == id) {
-          _selectedPlaylistId =
-              playlists.isNotEmpty ? playlists.first.id : null;
+          _selectedPlaylistId = null;
         }
       });
       return;
@@ -242,13 +226,27 @@ class _MusicPageState extends State<MusicPage> {
     setState(() => _playlists = playlists);
   }
 
-  MusicPlaylist? get _selectedPlaylist {
-    final id = _selectedPlaylistId;
+  MusicPlaylist? get _selectedPlaylist => _playlistById(_selectedPlaylistId);
+
+  MusicPlaylist? _playlistById(String? id) {
     if (id == null) return null;
     for (final playlist in _playlists) {
       if (playlist.id == id) return playlist;
     }
     return null;
+  }
+
+  bool _roomBelongsToPlaylist(
+      MusicPlaybackController music, String playlistId) {
+    if (!music.room.hasTrack) return false;
+    if (music.room.playlistId != null) {
+      return music.room.playlistId == playlistId;
+    }
+    final current = _trackById(music.room.itemId);
+    if (current != null) {
+      return _effectivePlaylistId(current) == playlistId;
+    }
+    return false;
   }
 
   String? _effectivePlaylistId(MusicTrack track) {
@@ -258,30 +256,11 @@ class _MusicPageState extends State<MusicPage> {
     return _playlists.isNotEmpty ? _playlists.first.id : null;
   }
 
-  List<MusicTrack> get _selectedTracks {
-    final selectedId = _selectedPlaylistId;
-    if (selectedId == null) return const [];
-    return _tracks
-        .where((track) => _effectivePlaylistId(track) == selectedId)
-        .toList();
-  }
-
   List<MusicTrack> _tracksForPlaylistId(String? playlistId) {
     if (playlistId == null) return const [];
     return _tracks
         .where((track) => _effectivePlaylistId(track) == playlistId)
         .toList();
-  }
-
-  bool _roomBelongsToSelectedPlaylist(MusicPlaybackController music) {
-    final selectedId = _selectedPlaylistId;
-    if (selectedId == null || !music.room.hasTrack) return false;
-    if (music.room.playlistId != null) {
-      return music.room.playlistId == selectedId;
-    }
-    final current = _trackById(music.room.itemId);
-    if (current != null) return _effectivePlaylistId(current) == selectedId;
-    return false;
   }
 
   Future<void> _maybePlayInitialTrack() async {
@@ -304,8 +283,6 @@ class _MusicPageState extends State<MusicPage> {
     }
     return null;
   }
-
-  bool get _hasPlayableTracks => _selectedTracks.any((track) => track.playable);
 
   MusicSharePayload? _currentSharePayload(
     MusicPlaybackController music,
@@ -353,30 +330,47 @@ class _MusicPageState extends State<MusicPage> {
     );
   }
 
-  void _playOrToggle(MusicPlaybackController music, MusicTrack track) {
+  void _playOrToggle(
+    MusicPlaybackController music,
+    MusicTrack track, {
+    String? playlistId,
+  }) {
     if (!track.playable) {
       widget.toast
           .error('Edite esta música e salve um link válido do YouTube.');
       return;
     }
     if (music.room.itemId == track.id && music.room.hasTrack) {
-      music.togglePlayback();
+      if (music.isTunedOut) {
+        unawaited(music.joinFamilyPlayback());
+      } else {
+        music.togglePlayback();
+      }
       return;
     }
-    music.playItem(track.id, playlistId: _effectivePlaylistId(track));
+    music.playItem(
+      track.id,
+      playlistId: playlistId ?? _effectivePlaylistId(track),
+    );
   }
 
-  void _togglePlayback(MusicPlaybackController music) {
-    if (_roomBelongsToSelectedPlaylist(music)) {
+  void _togglePlaylist(MusicPlaybackController music, MusicPlaylist playlist) {
+    final tracks = _tracksForPlaylistId(playlist.id);
+    final first = tracks.where((track) => track.playable).firstOrNull;
+    if (first == null) {
+      widget.toast.error('Adicione uma música à playlist para tocar.');
+      return;
+    }
+    final sameRoom = _roomBelongsToPlaylist(music, playlist.id);
+    if (sameRoom && music.isTunedOut) {
+      unawaited(music.joinFamilyPlayback());
+      return;
+    }
+    if (sameRoom) {
       music.togglePlayback();
       return;
     }
-    final first = _selectedTracks.where((track) => track.playable).firstOrNull;
-    if (first == null) {
-      widget.toast.error('Adicione uma música do YouTube à playlist.');
-      return;
-    }
-    music.playItem(first.id, playlistId: _selectedPlaylistId);
+    music.playItem(first.id, playlistId: playlist.id);
   }
 
   void _upsertTrack(MusicTrack track) {
@@ -399,12 +393,16 @@ class _MusicPageState extends State<MusicPage> {
     });
   }
 
-  Future<void> _openTrackSheet({MusicTrack? track}) async {
+  Future<void> _openTrackSheet({
+    MusicTrack? track,
+    String? playlistId,
+  }) async {
+    final targetPlaylistId = playlistId ?? _selectedPlaylistId;
     final saved = await showAppSheet<MusicTrack>(
       context: context,
       builder: (_) => _MusicFormSheet(
         initial: track,
-        playlistId: _selectedPlaylistId,
+        playlistId: targetPlaylistId,
         onSave: (data) async {
           final item = track == null
               ? await widget.repository.create('musicas', data)
@@ -415,11 +413,6 @@ class _MusicPageState extends State<MusicPage> {
       ),
     );
     if (saved != null) _upsertTrack(saved);
-  }
-
-  Future<void> _selectPlaylist(String id) async {
-    if (id == _selectedPlaylistId) return;
-    setState(() => _selectedPlaylistId = id);
   }
 
   Future<void> _openCreatePlaylist() async {
@@ -521,8 +514,7 @@ class _MusicPageState extends State<MusicPage> {
             .where((track) => _effectivePlaylistId(track) != playlist.id)
             .toList();
         if (_selectedPlaylistId == playlist.id) {
-          _selectedPlaylistId =
-              remaining.isNotEmpty ? remaining.first.id : null;
+          _selectedPlaylistId = null;
         }
       });
     } catch (error) {
@@ -569,686 +561,829 @@ class _MusicPageState extends State<MusicPage> {
     }
   }
 
+  String _listenerName(MusicRoomState room, {bool tunedOut = false}) {
+    final name = room.updatedByName?.trim() ?? '';
+    if (tunedOut) {
+      if (room.updatedBy != null && room.updatedBy == widget.auth.user?.id) {
+        return 'Alguém';
+      }
+      return name.isNotEmpty ? name : 'Alguém';
+    }
+    if (room.updatedBy != null && room.updatedBy == widget.auth.user?.id) {
+      return 'Você';
+    }
+    return name.isNotEmpty ? name : 'Alguém';
+  }
+
   @override
   Widget build(BuildContext context) {
     final music = MusicScope.maybeOf(context);
     final showingHymns = _view == 1;
+    final openedPlaylist = showingHymns ? null : _selectedPlaylist;
+    final openedTracks = openedPlaylist == null
+        ? const <MusicTrack>[]
+        : _tracksForPlaylistId(openedPlaylist.id);
+    final headerTitle =
+        showingHymns ? 'Hinos' : (openedPlaylist?.name ?? 'Músicas');
+    final headerSubtitle = showingHymns
+        ? 'Hinos e músicas da Igreja para a família.'
+        : openedPlaylist != null
+            ? '${openedTracks.length} ${openedTracks.length == 1 ? 'música' : 'músicas'} • Ouçam juntos'
+            : 'Playlists da família para ouvir juntos.';
+    final headerAction = showingHymns
+        ? null
+        : openedPlaylist != null
+            ? () => _openTrackSheet(playlistId: openedPlaylist.id)
+            : () => _openCreatePlaylist();
+    final headerActionLabel = showingHymns
+        ? null
+        : openedPlaylist != null
+            ? 'Adicionar música'
+            : 'Nova playlist';
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LoveBackground(
         child: AppFixedHeaderScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 112),
+          flushHeader: true,
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 112),
           header: AppPageHeader(
-            title: showingHymns ? 'Hinos' : 'Nossa Playlist',
-            subtitle: showingHymns
-                ? 'Hinos e músicas da Igreja para a família.'
-                : 'Ouçam juntos, de qualquer lugar.',
+            mobileSurface: true,
+            title: headerTitle,
+            subtitle: headerSubtitle,
             icon: FamilyIcons.musicNoteOutlined,
-            actionLabel: showingHymns ? null : 'Adicionar música',
+            actionLabel: headerActionLabel,
             actionIcon: FamilyIcons.add,
             inlineAction: true,
-            onAction: showingHymns ? null : () => _openTrackSheet(),
+            onAction: headerAction,
+            onBack: openedPlaylist != null
+                ? () => setState(() => _selectedPlaylistId = null)
+                : null,
           ),
           children: [
-            AppSegmentedToggle<int>(
-              selected: _view,
-              onChanged: (value) {
-                if (value == _view) return;
-                setState(() => _view = value);
-              },
-              options: const [
-                AppSegmentOption(
-                  value: 0,
-                  label: 'Nossa Playlist',
-                  icon: Icons.queue_music_rounded,
-                ),
-                AppSegmentOption(
-                  value: 1,
-                  label: 'Hinos',
-                  icon: Icons.menu_book_rounded,
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
+            if (openedPlaylist == null) ...[
+              AppSegmentedToggle<int>(
+                selected: _view,
+                onChanged: (value) {
+                  if (value == _view) return;
+                  setState(() => _view = value);
+                },
+                options: const [
+                  AppSegmentOption(
+                    value: 0,
+                    label: 'Playlists',
+                    icon: Icons.library_music_rounded,
+                  ),
+                  AppSegmentOption(
+                    value: 1,
+                    label: 'Hinos',
+                    icon: Icons.menu_book_rounded,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+            ],
             if (showingHymns)
               HymnsTab(
                 repository: widget.repository,
                 controller: _hymnAudio,
                 toast: widget.toast,
               )
-            else if (_loading && _tracks.isEmpty)
+            else if (_loading && _tracks.isEmpty && _playlists.isEmpty)
               const _MusicLoadingSkeleton()
-            else if (_error != null && _tracks.isEmpty)
+            else if (_error != null && _playlists.isEmpty && _tracks.isEmpty)
               _MusicErrorState(error: _error!, onRetry: _loadInitial)
             else if (music == null)
               const _MusicLoadingSkeleton()
+            else if (openedPlaylist != null)
+              _buildPlaylistDetail(context, music, openedPlaylist)
             else
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final wide = constraints.maxWidth >= 940;
-                  final player = _buildPlayerCard(context, music);
-                  final playlist = _buildPlaylistCard(context, music);
-                  if (!wide) {
-                    return Column(
-                      children: [
-                        player,
-                        const SizedBox(height: 16),
-                        playlist,
-                      ],
-                    );
-                  }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 6, child: player),
-                      const SizedBox(width: 20),
-                      Expanded(flex: 5, child: playlist),
-                    ],
-                  );
-                },
-              ),
+              _buildPlaylistLibrary(context, music),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildPlayerCard(
+  Widget _buildPlaylistLibrary(
     BuildContext context,
     MusicPlaybackController music,
   ) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final text = Theme.of(context).extension<AppTextThemes>()!;
+    final playableCount = _tracks.where((track) => track.playable).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (music.hasTrack) ...[
+          _buildNowPlayingCard(context, music),
+          const SizedBox(height: 18),
+        ],
+        Text(
+          'Playlists da família',
+          style: text.display.copyWith(
+            color: palette.foreground,
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '${_playlists.length} ${_playlists.length == 1 ? 'playlist' : 'playlists'} • '
+          '$playableCount ${playableCount == 1 ? 'música' : 'músicas'}',
+          style: TextStyle(
+            color: palette.muted,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 1100
+                ? 4
+                : constraints.maxWidth >= 720
+                    ? 3
+                    : 2;
+            const spacing = 14.0;
+            final itemWidth =
+                (constraints.maxWidth - spacing * (columns - 1)) / columns;
+            return GridView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: spacing,
+                mainAxisSpacing: spacing,
+                mainAxisExtent: itemWidth + 96,
+              ),
+              children: [
+                _CreatePlaylistCard(onTap: _openCreatePlaylist),
+                for (final playlist in _playlists)
+                  Builder(
+                    builder: (_) {
+                      final isRoom = _roomBelongsToPlaylist(music, playlist.id);
+                      final tunedOut = isRoom && music.isTunedOut;
+                      return _PlaylistCard(
+                        playlist: playlist,
+                        tracks: _tracksForPlaylistId(playlist.id),
+                        isListening: isRoom,
+                        playing: isRoom && music.room.playing,
+                        tunedOut: tunedOut,
+                        listenerName: _listenerName(
+                          music.room,
+                          tunedOut: tunedOut,
+                        ),
+                        onTap: () =>
+                            setState(() => _selectedPlaylistId = playlist.id),
+                      );
+                    },
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNowPlayingCard(
+    BuildContext context,
+    MusicPlaybackController music,
+  ) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
     final room = music.room;
-    final hasTrack = room.hasTrack;
+    final tunedOut = music.isTunedOut;
     final current = _trackById(room.itemId);
-    final selectedPlaylist = _selectedPlaylist;
-    final title = hasTrack
-        ? (room.title ?? current?.title ?? 'Música')
-        : (room.ended ? 'Playlist concluída' : 'Escolha uma música');
-    final artist = hasTrack
-        ? (room.artist ?? current?.artist ?? 'YouTube')
-        : (room.ended
-            ? 'Toque em play para ouvir a playlist de novo.'
-            : (_selectedTracks.isEmpty
-                ? 'Adicione uma música do YouTube para começar.'
-                : 'Toque em play para iniciar ${selectedPlaylist?.name ?? 'a playlist'}.'));
     final thumbnail =
-        hasTrack ? (room.thumbnailUrl ?? current?.displayThumbnail ?? '') : '';
-    final canToggle =
-        _roomBelongsToSelectedPlaylist(music) || _hasPlayableTracks;
-    final playing = room.playing;
+        (room.thumbnailUrl ?? current?.displayThumbnail ?? '').trim();
+    final title = room.title ?? current?.title ?? 'Música';
+    final artist = room.artist ?? current?.artist ?? 'YouTube';
+    final listenerName = _listenerName(room, tunedOut: tunedOut);
+    final roomPlaylistId = room.playlistId ??
+        (current != null ? _effectivePlaylistId(current) : null);
+    final canOpenPlaylist = roomPlaylistId != null &&
+        _playlists.any((playlist) => playlist.id == roomPlaylistId);
+    void openPlaylist() {
+      if (!canOpenPlaylist) return;
+      setState(() => _selectedPlaylistId = roomPlaylistId);
+    }
+
     return FamilyCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(12),
+      radius: 20,
       color: Color.lerp(palette.card, palette.primary, .04),
-      borderColor: palette.primary.withValues(alpha: .22),
-      radius: 22,
+      borderColor: palette.primary.withValues(alpha: .24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: palette.primary.withValues(alpha: .12),
-                  borderRadius: BorderRadius.circular(13),
+              InkWell(
+                onTap: canOpenPlaylist ? openPlaylist : null,
+                borderRadius: BorderRadius.circular(12),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: thumbnail.isNotEmpty
+                        ? Image.network(
+                            thumbnail,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => _fallbackArt(palette),
+                          )
+                        : _fallbackArt(palette),
+                  ),
                 ),
-                child: Icon(Icons.headphones_rounded, color: palette.primary),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Ouvindo com a família',
-                      style: text.display.copyWith(
-                        color: palette.foreground,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        height: 1.1,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      music.realtimeOffline
-                          ? 'Sem conexão em tempo real. Tentando reconectar...'
-                          : room.updatedByName?.trim().isNotEmpty == true
-                              ? 'Sincronizado por ${room.updatedByName}'
-                              : 'A playlist toca junta, em tempo real.',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: music.realtimeOffline
-                            ? Theme.of(context).colorScheme.error
-                            : palette.muted,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (music.realtimeOffline)
-                IconButton(
-                  onPressed: music.refreshRoom,
-                  tooltip: 'Tentar conectar',
-                  icon: const Icon(Icons.cloud_off_rounded),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.primary.withValues(alpha: .10),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: palette.primary.withValues(alpha: .20),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        playing
-                            ? Icons.graphic_eq_rounded
-                            : Icons.wifi_tethering_rounded,
-                        size: 13,
-                        color: palette.primary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        playing ? 'Ao vivo' : 'Sincronizado',
-                        style: TextStyle(
-                          color: palette.primary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 250),
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              palette.primaryDark.withValues(alpha: .92),
-                              palette.primary.withValues(alpha: .86),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (thumbnail.isNotEmpty)
-                        Image.network(
-                          thumbnail,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => _coverFallback(
-                            palette,
-                            hasTrack,
-                            room.ended,
-                          ),
-                        )
-                      else
-                        _coverFallback(palette, hasTrack, room.ended),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: .06),
-                              Colors.black.withValues(alpha: .48),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (!hasTrack)
-                        Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                room.ended
-                                    ? Icons.celebration_rounded
-                                    : Icons.music_note_rounded,
-                                color: Colors.white,
-                                size: 46,
-                              ),
-                              const SizedBox(height: 8),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: Text(
-                                  room.ended
-                                      ? 'Fim da playlist!'
-                                      : (_hasPlayableTracks
-                                          ? 'Pronto para ouvir com a família'
-                                          : 'Sua playlist está esperando músicas'),
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (hasTrack)
-                        Positioned(
-                          right: 10,
-                          top: 10,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: .46),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  playing
-                                      ? Icons.graphic_eq_rounded
-                                      : Icons.music_note_rounded,
-                                  size: 14,
-                                  color: Colors.white,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  playing ? 'Tocando' : 'Pausado',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      if (hasTrack && music.showJoinPrompt)
-                        _JoinPrompt(onJoin: music.joinFamilyPlayback),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.display.copyWith(
-                        color: palette.foreground,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        height: 1.15,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      artist,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: palette.muted,
-                        fontSize: 13,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (hasTrack)
-                IconButton(
-                  onPressed: () => _shareCurrent(music),
-                  tooltip: 'Compartilhar no chat',
-                  style: IconButton.styleFrom(
-                    backgroundColor: palette.primary.withValues(alpha: .10),
-                    foregroundColor: palette.primary,
-                  ),
-                  icon: const Icon(Icons.share_outlined),
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          _PlayerProgress(
-            position: music.position,
-            duration: music.duration,
-            enabled: hasTrack,
-            onSeek: music.seekTo,
-          ),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                onPressed: hasTrack && !music.busy ? music.previous : null,
-                tooltip: 'Anterior',
-                iconSize: 30,
-                icon: const Icon(Icons.skip_previous_rounded),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 64,
-                height: 64,
-                child: Tooltip(
-                  message: playing ? 'Pausar' : 'Tocar',
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      shape: const CircleBorder(),
-                      padding: EdgeInsets.zero,
-                      backgroundColor: palette.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 2,
-                    ),
-                    onPressed: music.busy || !canToggle
-                        ? null
-                        : () => _togglePlayback(music),
-                    child: music.busy
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.4,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Icon(
-                            playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            size: 38,
-                          ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              IconButton(
-                onPressed: hasTrack && !music.busy ? music.next : null,
-                tooltip: 'Próxima',
-                iconSize: 30,
-                icon: const Icon(Icons.skip_next_rounded),
-              ),
-            ],
-          ),
-          if (hasTrack && current != null)
-            Builder(
-              builder: (context) {
-                final playlistTracks = _tracksForPlaylistId(
-                  room.playlistId ?? _effectivePlaylistId(current),
-                );
-                final index = playlistTracks
-                    .indexWhere((track) => track.id == current.id);
-                if (index < 0 || playlistTracks.isEmpty) {
-                  return const SizedBox.shrink();
-                }
-                return Align(
-                  alignment: Alignment.center,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      'Música ${index + 1} de ${playlistTracks.length}',
-                      style: TextStyle(
-                        color: palette.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _coverFallback(AppPalette palette, bool hasTrack, bool ended) {
-    return Center(
-      child: Icon(
-        ended
-            ? Icons.celebration_rounded
-            : (hasTrack ? Icons.music_note_rounded : Icons.queue_music_rounded),
-        color: Colors.white.withValues(alpha: .88),
-        size: 64,
-      ),
-    );
-  }
-
-  Widget _buildPlaylistCard(
-    BuildContext context,
-    MusicPlaybackController music,
-  ) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final text = Theme.of(context).extension<AppTextThemes>()!;
-    final selectedPlaylist = _selectedPlaylist;
-    final selectedTracks = _selectedTracks;
-    final playableCount =
-        selectedTracks.where((track) => track.playable).length;
-    final totalPlayable = _tracks.where((track) => track.playable).length;
-    return FamilyCard(
-      padding: const EdgeInsets.all(16),
-      radius: 22,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Playlists da família',
-                      style: text.display.copyWith(
-                        color: palette.foreground,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _playlists.isEmpty
-                          ? 'Crie uma playlist para começar.'
-                          : '${_playlists.length} ${_playlists.length == 1 ? 'playlist' : 'playlists'} · $totalPlayable ${totalPlayable == 1 ? 'música' : 'músicas'}',
-                      style: TextStyle(
-                        color: palette.muted,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton.filledTonal(
-                onPressed: () => _openTrackSheet(),
-                tooltip: 'Adicionar música do YouTube',
-                icon: const Icon(Icons.add_rounded),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final playlist in _playlists)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FamilyChip(
-                      label: playlist.name,
-                      icon: playlist.isDefault
-                          ? FamilyIcons.musicNoteOutlined
-                          : FamilyIcons.playlistAddOutlined,
-                      selected: playlist.id == _selectedPlaylistId,
-                      onTap: () => _selectPlaylist(playlist.id),
-                    ),
-                  ),
-                FamilyChip(
-                  label: 'Nova playlist',
-                  icon: FamilyIcons.add,
-                  onTap: _openCreatePlaylist,
-                ),
-              ],
-            ),
-          ),
-          if (selectedPlaylist != null) ...[
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
+                child: InkWell(
+                  onTap: canOpenPlaylist ? openPlaylist : null,
+                  borderRadius: BorderRadius.circular(8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        selectedPlaylist.name,
+                        title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.foreground,
-                          fontSize: 16,
+                        style: const TextStyle(
                           fontWeight: FontWeight.w900,
+                          fontSize: 14.5,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        selectedTracks.isEmpty
-                            ? 'Nenhuma música adicionada.'
-                            : '$playableCount ${playableCount == 1 ? 'música' : 'músicas'} nesta playlist',
+                        tunedOut
+                            ? (room.playing
+                                ? '$listenerName está ouvindo agora'
+                                : '$listenerName pausou a música')
+                            : '$artist • ${room.playing ? 'tocando agora' : 'pausada'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: palette.muted,
-                          fontSize: 12.5,
+                          color: tunedOut ? palette.primary : palette.muted,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
                   ),
                 ),
-                PopupMenuButton<String>(
-                  tooltip: 'Opções da playlist',
-                  icon: const Icon(Icons.more_vert_rounded),
-                  onSelected: (value) {
-                    switch (value) {
-                      case 'rename':
-                        _openRenamePlaylist(selectedPlaylist);
-                      case 'delete':
-                        _deletePlaylist(selectedPlaylist);
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(
-                      value: 'rename',
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(FamilyIcons.editOutlined),
-                        title: Text('Renomear playlist'),
-                      ),
+              ),
+              if (tunedOut)
+                FilledButton.icon(
+                  onPressed: () => unawaited(music.joinFamilyPlayback()),
+                  icon: const Icon(Icons.headphones_rounded, size: 16),
+                  label: const Text('Entrar'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: palette.primary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    textStyle: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
                     ),
-                    if (!selectedPlaylist.isDefault)
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(FamilyIcons.deleteOutline),
-                          title: Text('Remover playlist'),
-                        ),
-                      ),
-                  ],
+                  ),
+                )
+              else ...[
+                IconButton(
+                  onPressed: music.busy ? null : music.previous,
+                  tooltip: 'Anterior',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.skip_previous_rounded),
+                ),
+                SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: IconButton.filled(
+                    onPressed: music.busy ? null : () => music.togglePlayback(),
+                    tooltip: room.playing ? 'Pausar' : 'Tocar',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 40,
+                      height: 40,
+                    ),
+                    style: IconButton.styleFrom(
+                      backgroundColor: palette.primary,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: Icon(
+                      room.playing
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      size: 24,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: music.busy ? null : music.next,
+                  tooltip: 'Próxima',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.skip_next_rounded),
+                ),
+              ],
+            ],
+          ),
+          if (!tunedOut) ...[
+            const SizedBox(height: 2),
+            _PlayerProgress(
+              position: music.position,
+              duration: music.duration,
+              enabled: room.hasTrack,
+              onSeek: music.seekTo,
+            ),
+            if (music.showJoinPrompt) ...[
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FamilyOutlinedButton.icon(
+                  onPressed: () => unawaited(music.joinFamilyPlayback()),
+                  icon: const Icon(Icons.headphones_rounded, size: 18),
+                  label: const Text('Entrar na escuta'),
+                ),
+              ),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    room.updatedByName?.trim().isNotEmpty == true
+                        ? 'Sincronizado por ${room.updatedByName!.trim()}'
+                        : 'A playlist toca junta, em tempo real.',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.muted,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => _shareCurrent(music),
+                  tooltip: 'Compartilhar no chat',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.share_outlined, size: 19),
                 ),
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPlaylistDetail(
+    BuildContext context,
+    MusicPlaybackController music,
+    MusicPlaylist playlist,
+  ) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    final text = Theme.of(context).extension<AppTextThemes>()!;
+    final tracks = _tracksForPlaylistId(playlist.id);
+    final sameRoom = _roomBelongsToPlaylist(music, playlist.id);
+    final tunedOut = sameRoom && music.isTunedOut;
+    final playing = sameRoom && music.room.playing;
+    final listenerName = _listenerName(music.room, tunedOut: tunedOut);
+    final String buttonLabel;
+    final IconData buttonIcon;
+    final VoidCallback buttonAction;
+    if (tunedOut) {
+      buttonLabel = 'Entrar na escuta';
+      buttonIcon = Icons.headphones_rounded;
+      buttonAction = () => unawaited(music.joinFamilyPlayback());
+    } else if (sameRoom) {
+      buttonLabel = playing ? 'Pausar' : 'Continuar';
+      buttonIcon = playing ? Icons.pause_rounded : Icons.play_arrow_rounded;
+      buttonAction = music.togglePlayback;
+    } else {
+      buttonLabel = 'Tocar';
+      buttonIcon = Icons.play_arrow_rounded;
+      buttonAction = () => _togglePlaylist(music, playlist);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (music.hasTrack) ...[
+          _buildNowPlayingCard(context, music),
+          const SizedBox(height: 18),
+        ],
+        Center(
+          child: SizedBox(
+            width: 164,
+            height: 164,
+            child: _PlaylistCover(
+              playlist: playlist,
+              tracks: tracks,
+              radius: 22,
+              showLiveBadge: sameRoom && playing,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          playlist.name,
+          textAlign: TextAlign.center,
+          style: text.display.copyWith(
+            color: palette.foreground,
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            height: 1.1,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '${tracks.length} ${tracks.length == 1 ? 'música' : 'músicas'}',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: palette.muted,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (sameRoom) ...[
           const SizedBox(height: 8),
-          if (selectedTracks.isEmpty)
-            _EmptyPlaylist(onAdd: () => _openTrackSheet())
-          else
-            for (var i = 0; i < selectedTracks.length; i++)
-              _TrackTile(
-                index: i,
-                track: selectedTracks[i],
-                active: selectedTracks[i].id == music.room.itemId,
-                playing: music.room.playing,
-                onTap: () => _playOrToggle(music, selectedTracks[i]),
-                onShare: () => _shareTrack(selectedTracks[i]),
-                onEdit: () => _openTrackSheet(track: selectedTracks[i]),
-                onDelete: () => _deleteTrack(selectedTracks[i]),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: palette.primary.withValues(alpha: playing ? .12 : .07),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: palette.primary.withValues(alpha: .22),
+                ),
               ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    playing
+                        ? Icons.graphic_eq_rounded
+                        : Icons.pause_circle_outline_rounded,
+                    size: 14,
+                    color: palette.primary,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    playing
+                        ? (tunedOut
+                            ? '$listenerName está ouvindo agora'
+                            : 'Você está ouvindo agora')
+                        : 'Pausada',
+                    style: TextStyle(
+                      color: palette.primary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: buttonAction,
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.primary,
+                foregroundColor: Colors.white,
+              ),
+              icon: Icon(buttonIcon),
+              label: Text(buttonLabel),
+            ),
+            if (!playlist.isDefault)
+              IconButton.filledTonal(
+                onPressed: () => _openRenamePlaylist(playlist),
+                tooltip: 'Renomear playlist',
+                icon: const Icon(Icons.edit_outlined),
+              ),
+            if (!playlist.isDefault)
+              IconButton.filledTonal(
+                onPressed: () => _deletePlaylist(playlist),
+                tooltip: 'Remover playlist',
+                icon: const Icon(Icons.delete_outline_rounded),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Músicas',
+                style: TextStyle(
+                  color: palette.foreground,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () => _openTrackSheet(playlistId: playlist.id),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Adicionar'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (tracks.isEmpty)
+          FamilyCard(
+            child: _EmptyPlaylist(
+              onAdd: () => _openTrackSheet(playlistId: playlist.id),
+            ),
+          )
+        else
+          for (var i = 0; i < tracks.length; i++)
+            _TrackTile(
+              index: i,
+              track: tracks[i],
+              active: tracks[i].id == music.room.itemId && music.room.hasTrack,
+              playing: music.room.playing && !music.isTunedOut,
+              onTap: () => _playOrToggle(
+                music,
+                tracks[i],
+                playlistId: playlist.id,
+              ),
+              onShare: () => _shareTrack(tracks[i]),
+              onEdit: () => _openTrackSheet(track: tracks[i]),
+              onDelete: () => _deleteTrack(tracks[i]),
+            ),
+      ],
+    );
+  }
+
+  Widget _fallbackArt(AppPalette palette) {
+    return ColoredBox(
+      color: palette.primary.withValues(alpha: .14),
+      child: Icon(
+        FamilyIcons.musicNoteOutlined,
+        color: palette.primary,
+        size: 22,
+      ),
+    );
+  }
+}
+
+class _PlaylistCard extends StatelessWidget {
+  const _PlaylistCard({
+    required this.playlist,
+    required this.tracks,
+    required this.isListening,
+    required this.playing,
+    required this.tunedOut,
+    required this.listenerName,
+    required this.onTap,
+  });
+
+  final MusicPlaylist playlist;
+  final List<MusicTrack> tracks;
+  final bool isListening;
+  final bool playing;
+  final bool tunedOut;
+  final String listenerName;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    final statusText = isListening
+        ? (playing
+            ? (tunedOut
+                ? '$listenerName está ouvindo agora'
+                : 'Você está ouvindo agora')
+            : 'Pausada')
+        : 'Ninguém ouvindo';
+    final statusColor =
+        isListening && playing ? palette.primary : palette.muted;
+    final statusIcon = isListening
+        ? (playing
+            ? Icons.graphic_eq_rounded
+            : Icons.pause_circle_outline_rounded)
+        : Icons.radio_button_unchecked_rounded;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: _PlaylistCover(
+              playlist: playlist,
+              tracks: tracks,
+              showLiveBadge: isListening && playing,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            playlist.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: palette.foreground,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              Icon(statusIcon, size: 13, color: statusColor),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  statusText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 1),
+          Text(
+            '${tracks.length} ${tracks.length == 1 ? 'música' : 'músicas'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: palette.muted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _JoinPrompt extends StatelessWidget {
-  const _JoinPrompt({required this.onJoin});
+class _CreatePlaylistCard extends StatelessWidget {
+  const _CreatePlaylistCard({required this.onTap});
 
-  final Future<void> Function() onJoin;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: Colors.black.withValues(alpha: .62),
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12),
-            child: Text(
-              'A família está ouvindo agora',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-                fontSize: 14,
+          AspectRatio(
+            aspectRatio: 1,
+            child: Container(
+              decoration: BoxDecoration(
+                color: palette.primary.withValues(alpha: .08),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: palette.primary.withValues(alpha: .28),
+                ),
+              ),
+              child: Icon(
+                Icons.playlist_add_rounded,
+                color: palette.primary,
+                size: 52,
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          FilledButton.icon(
-            onPressed: () => unawaited(onJoin()),
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: const Color(0xff7c3939),
+          const SizedBox(height: 8),
+          Text(
+            'Nova playlist',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: palette.foreground,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
             ),
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Entrar na escuta'),
           ),
+          const SizedBox(height: 2),
+          Text(
+            'Crie uma playlist da família',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: palette.muted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlaylistCover extends StatelessWidget {
+  const _PlaylistCover({
+    required this.playlist,
+    required this.tracks,
+    this.radius = 18,
+    this.showLiveBadge = false,
+  });
+
+  final MusicPlaylist playlist;
+  final List<MusicTrack> tracks;
+  final double radius;
+  final bool showLiveBadge;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    String thumbnail = '';
+    for (final track in tracks) {
+      final candidate = track.displayThumbnail.trim();
+      if (candidate.isNotEmpty) {
+        thumbnail = candidate;
+        break;
+      }
+    }
+    final fallback = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            palette.primary.withValues(alpha: .88),
+            palette.primaryDark.withValues(alpha: .88),
+          ],
+        ),
+      ),
+      child: Center(
+        child: Icon(
+          playlist.isDefault
+              ? Icons.music_note_rounded
+              : Icons.queue_music_rounded,
+          color: Colors.white,
+          size: 44,
+        ),
+      ),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (thumbnail.isNotEmpty)
+            Image.network(
+              thumbnail,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => fallback,
+            )
+          else
+            fallback,
+          if (showLiveBadge)
+            Positioned(
+              left: 10,
+              top: 10,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.primary,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.graphic_eq_rounded,
+                        color: Colors.white,
+                        size: 13,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'AO VIVO',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: .2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

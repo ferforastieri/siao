@@ -9,6 +9,7 @@ class AppFixedHeaderScrollView extends StatelessWidget {
     this.padding = const EdgeInsets.fromLTRB(18, 10, 18, 112),
     this.headerGap = 16,
     this.onEndReached,
+    this.flushHeader = false,
   });
 
   final Widget header;
@@ -17,6 +18,7 @@ class AppFixedHeaderScrollView extends StatelessWidget {
   final EdgeInsets padding;
   final double headerGap;
   final VoidCallback? onEndReached;
+  final bool flushHeader;
 
   Widget _list(Widget child) {
     return NotificationListener<ScrollNotification>(
@@ -58,15 +60,21 @@ class AppFixedHeaderScrollView extends StatelessWidget {
 
     return Column(
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            padding.left,
-            padding.top,
-            padding.right,
-            0,
+        if (flushHeader)
+          SizedBox(
+            width: double.infinity,
+            child: _flushHeader(header),
+          )
+        else
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              padding.left,
+              padding.top,
+              padding.right,
+              0,
+            ),
+            child: _bounded(header),
           ),
-          child: _bounded(header),
-        ),
         Expanded(
           child: _list(
             ListView(
@@ -90,6 +98,10 @@ class AppFixedHeaderScrollView extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Widget _flushHeader(Widget child) {
+    return child;
   }
 
   Widget _bounded(Widget child) {

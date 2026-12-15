@@ -16,6 +16,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
 import '../../../core/widgets/app_page_header.dart';
 import '../../../core/widgets/app_sheet.dart';
+import '../../../core/widgets/love_background.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../data/models.dart';
 
@@ -261,27 +262,23 @@ class _ChatPageState extends State<ChatPage> {
 
             if (!wide) {
               final mobileContent = showMobileConversationList
-                  ? Container(
-                      color: palette.bgStart,
+                  ? LoveBackground(
                       child: _ConversationList(
                         chat: widget.chat,
                         auth: widget.auth,
                         onConversationSelected: _openMobileConversation,
                       ),
                     )
-                  : Container(
-                      color: palette.bgStart,
+                  : LoveBackground(
                       child: Column(
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-                            child: AppPageHeader(
-                              title: widget.chat.active?.type == 'global'
-                                  ? 'Chat'
-                                  : widget.chat.active?.title ?? 'Chat',
-                              subtitle: null,
-                              icon: FamilyIcons.chatBubbleOutline,
-                            ),
+                          AppPageHeader(
+                            title: widget.chat.active?.type == 'global'
+                                ? 'Chat'
+                                : widget.chat.active?.title ?? 'Chat',
+                            subtitle: null,
+                            icon: FamilyIcons.chatBubbleOutline,
+                            mobileSurface: true,
                           ),
                           Expanded(child: messages),
                         ],
@@ -486,12 +483,10 @@ class _ConversationListState extends State<_ConversationList> {
       });
     return Column(
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(18, 10, 18, 0),
-          child: AppPageHeader(
-            title: 'Conversas',
-            icon: FamilyIcons.chatBubbleOutline,
-          ),
+        const AppPageHeader(
+          title: 'Conversas',
+          icon: FamilyIcons.chatBubbleOutline,
+          mobileSurface: true,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),

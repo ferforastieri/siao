@@ -2,6 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
+Color loveBackgroundBottomColor(BuildContext context) {
+  final palette = Theme.of(context).extension<AppPalette>()!;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return isDark
+      ? Color.lerp(palette.bgEnd, palette.primaryDark, .18)!
+      : palette.bgEnd;
+}
+
 class LoveBackground extends StatelessWidget {
   const LoveBackground({super.key, required this.child});
 

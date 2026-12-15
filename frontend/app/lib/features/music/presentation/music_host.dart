@@ -204,7 +204,7 @@ class MusicMiniPlayer extends StatelessWidget {
                           ),
                           IconButton(
                             onPressed: music.dismissMiniPlayer,
-                            tooltip: 'Fechar player',
+                            tooltip: 'Sair da escuta',
                             visualDensity: VisualDensity.compact,
                             constraints: const BoxConstraints(
                               minWidth: 34,

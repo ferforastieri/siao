@@ -128,6 +128,16 @@ function typeFilter(tipo?: string) {
   return { sql: '', params: [] as unknown[] };
 }
 
+function searchFilter(query?: string) {
+  const value = query?.trim().toLowerCase();
+  if (!value) return { sql: '', params: [] as unknown[] };
+  const like = `%${value}%`;
+  return {
+    sql: ` AND (LOWER(COALESCE(texto, '')) LIKE ? OR LOWER(COALESCE(album, '')) LIKE ? OR LOWER(COALESCE(file_name, '')) LIKE ?)`,
+    params: [like, like, like] as unknown[],
+  };
+}
+
 async function assertPhotoQuota(c: { env: AppEnv['Bindings'] }, principal: { tenantId: string; tenant: { planCode: string } }) {
   if (principal.tenant.planCode === 'monthly' || principal.tenant.planCode === 'yearly') {
     return;
@@ -148,8 +158,9 @@ fotosRoutes.get('/', async (c) => {
   const limit = Math.min(100, queryInt(c.req.query('limit'), 24, 100));
   const album = albumFilter(c.req.query('album'));
   const tipo = typeFilter(c.req.query('tipo'));
-  const filterSql = `${album.sql}${tipo.sql}`;
-  const filterParams = [...album.params, ...tipo.params];
+  const search = searchFilter(c.req.query('q'));
+  const filterSql = `${album.sql}${tipo.sql}${search.sql}`;
+  const filterParams = [...album.params, ...tipo.params, ...search.params];
   const [rows, total] = await Promise.all([
     queryAll<FotoRow>(
       c.env.DB,

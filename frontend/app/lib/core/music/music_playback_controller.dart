@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../auth/auth_controller.dart';
@@ -16,12 +17,15 @@ import 'music_room.dart';
 /// the app or minimizes it.
 class MusicPlaybackController extends ChangeNotifier
     with WidgetsBindingObserver {
+  static const _leftRoomKey = 'music.leftRoom';
+
   MusicPlaybackController(this.socket, this.auth, this.toast) {
     socket.on('music.room.updated', _handleRoomEvent);
     socket.on('connect', _handleSocketConnect);
     socket.on('disconnect', _handleSocketDisconnect);
     auth.addListener(_handleAuthChanged);
     WidgetsBinding.instance.addObserver(this);
+    _leftReady = _restoreLeftState();
   }
 
   final SocketClient socket;
@@ -39,7 +43,10 @@ class MusicPlaybackController extends ChangeNotifier
   bool _showJoinPrompt = false;
   bool _requestingDuration = false;
   bool _needsResync = false;
-  bool _miniPlayerDismissed = false;
+  bool _leftRoom = false;
+  bool _leftLoaded = false;
+  Future<void>? _leftReady;
+  MusicRoomState? _pendingRoom;
   String? _loadedItemId;
   String? _loadedYoutubeId;
   String? _endedGuardItemId;
@@ -58,12 +65,78 @@ class MusicPlaybackController extends ChangeNotifier
   bool get isPlaying => room.playing && room.hasTrack;
   bool get hasTrack => room.hasTrack;
   bool get hasPlayer => _player != null;
-  bool get miniPlayerDismissed => _miniPlayerDismissed;
+  bool get miniPlayerDismissed => _leftRoom;
+  bool get isTunedOut => _leftRoom;
+
+  Future<void> _restoreLeftState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _leftRoom = prefs.getBool(_leftRoomKey) ?? false;
+    } catch (_) {
+      //
+    }
+    _leftLoaded = true;
+    final pending = _pendingRoom;
+    _pendingRoom = null;
+    if (pending != null) _applyRoom(pending);
+  }
+
+  Future<void> _ensureLeftStateLoaded() async {
+    if (_leftLoaded) return;
+    await (_leftReady ??= _restoreLeftState());
+  }
+
+  Future<void> _persistLeftRoom(bool value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_leftRoomKey, value);
+    } catch (_) {
+      //
+    }
+  }
+
+  void _markJoined() {
+    if (!_leftRoom) return;
+    _leftRoom = false;
+    unawaited(_persistLeftRoom(false));
+    notifyListeners();
+  }
+
+  Future<void> leaveListening() async {
+    if (_leftRoom) return;
+    _leftRoom = true;
+    _syncToken++;
+    _showJoinPrompt = false;
+    _loadedItemId = null;
+    _loadedYoutubeId = null;
+    _endedGuardItemId = null;
+    _errorVideoId = null;
+    _driftTimer?.cancel();
+    _driftTimer = null;
+    _joinPromptTimer?.cancel();
+    _joinPromptTimer = null;
+    position.value = Duration.zero;
+    duration.value = Duration.zero;
+    playerState.value = PlayerState.unknown;
+    if (_player != null) {
+      unawaited(_player!.stopVideo().catchError((_) {}));
+    }
+    notifyListeners();
+    await _persistLeftRoom(true);
+    try {
+      final raw = await socket.emitAck<Map<String, dynamic>>(
+        'music.room.action',
+        {'action': 'leave'},
+      );
+      if (!_leftRoom) return;
+      _applyRoom(MusicRoomState.fromJson(raw));
+    } catch (_) {
+      // A saída local continua valendo; o servidor será avisado no próximo sync.
+    }
+  }
 
   void dismissMiniPlayer() {
-    if (_miniPlayerDismissed) return;
-    _miniPlayerDismissed = true;
-    notifyListeners();
+    unawaited(leaveListening());
   }
 
   bool get canAccessPlaylist {
@@ -99,8 +172,12 @@ class MusicPlaybackController extends ChangeNotifier
 
   Future<void> refreshRoom() async {
     if (!canAccessPlaylist) return;
+    await _ensureLeftStateLoaded();
     try {
-      final raw = await socket.emitAck<Map<String, dynamic>>('music.room.get');
+      final raw = await socket.emitAck<Map<String, dynamic>>(
+        'music.room.get',
+        {'listening': !_leftRoom},
+      );
       _realtimeOffline = false;
       _applyRoom(MusicRoomState.fromJson(raw));
     } catch (_) {
@@ -135,7 +212,9 @@ class MusicPlaybackController extends ChangeNotifier
     _loadedYoutubeId = null;
     _endedGuardItemId = null;
     _showJoinPrompt = false;
-    _miniPlayerDismissed = false;
+    _leftRoom = false;
+    _pendingRoom = null;
+    unawaited(_persistLeftRoom(false));
     _joinPromptTimer?.cancel();
     _driftTimer?.cancel();
     _driftTimer = null;
@@ -151,7 +230,12 @@ class MusicPlaybackController extends ChangeNotifier
   void _handleRoomEvent(dynamic data) {
     if (data is! Map || auth.user == null) return;
     _realtimeOffline = false;
-    _applyRoom(MusicRoomState.fromJson(Map<String, dynamic>.from(data)));
+    final next = MusicRoomState.fromJson(Map<String, dynamic>.from(data));
+    if (!_leftLoaded) {
+      _pendingRoom = next;
+      return;
+    }
+    _applyRoom(next);
   }
 
   bool _sameRoom(MusicRoomState a, MusicRoomState b) {
@@ -175,6 +259,29 @@ class MusicPlaybackController extends ChangeNotifier
     room = next;
     final anchor = DateTime.now();
     _roomAnchor = anchor;
+    if (next.hasTrack && _leftRoom) {
+      final hadLocalTrack = _loadedItemId != null;
+      _syncToken++;
+      _loadedItemId = null;
+      _loadedYoutubeId = null;
+      _endedGuardItemId = null;
+      _errorVideoId = null;
+      _showJoinPrompt = false;
+      _joinPromptTimer?.cancel();
+      _joinPromptTimer = null;
+      _driftTimer?.cancel();
+      _driftTimer = null;
+      if (hadLocalTrack) {
+        position.value = Duration.zero;
+        duration.value = Duration.zero;
+        playerState.value = PlayerState.unknown;
+        if (_player != null) {
+          unawaited(_player!.stopVideo().catchError((_) {}));
+        }
+      }
+      notifyListeners();
+      return;
+    }
     if (next.hasTrack) {
       final expected = next.positionAt(anchor);
       final sameTrack =
@@ -194,7 +301,6 @@ class MusicPlaybackController extends ChangeNotifier
         _endedGuardItemId = null;
         _errorVideoId = null;
         _showJoinPrompt = false;
-        _miniPlayerDismissed = false;
         position.value = Duration(milliseconds: (expected * 1000).round());
         duration.value = Duration.zero;
         notifyListeners();
@@ -209,12 +315,15 @@ class MusicPlaybackController extends ChangeNotifier
       }
     } else {
       final hadTrack = _loadedItemId != null;
+      if (_leftRoom) {
+        _leftRoom = false;
+        unawaited(_persistLeftRoom(false));
+      }
       _loadedItemId = null;
       _loadedYoutubeId = null;
       _endedGuardItemId = null;
       _errorVideoId = null;
       _showJoinPrompt = false;
-      _miniPlayerDismissed = false;
       _joinPromptTimer?.cancel();
       _driftTimer?.cancel();
       _driftTimer = null;
@@ -289,7 +398,7 @@ class MusicPlaybackController extends ChangeNotifier
 
   void _scheduleJoinPromptCheck() {
     _joinPromptTimer?.cancel();
-    if (!room.playing || !room.hasTrack) {
+    if (_leftRoom || !room.playing || !room.hasTrack) {
       if (_showJoinPrompt) {
         _showJoinPrompt = false;
         notifyListeners();
@@ -432,6 +541,7 @@ class MusicPlaybackController extends ChangeNotifier
   void togglePlayback({String? fallbackItemId}) {
     if (_busy) return;
     if (room.hasTrack) {
+      _markJoined();
       final seconds = position.value.inMilliseconds / 1000;
       if (room.playing) {
         unawaited(
@@ -450,6 +560,7 @@ class MusicPlaybackController extends ChangeNotifier
 
   void playItem(String itemId, {String? playlistId}) {
     if (_busy) return;
+    _markJoined();
     unawaited(
       _sendRoomAction('playItem', extra: {
         'itemId': itemId,
@@ -461,6 +572,7 @@ class MusicPlaybackController extends ChangeNotifier
 
   void previous() {
     if (_busy || !room.hasTrack) return;
+    _markJoined();
     final seconds = position.value.inMilliseconds / 1000;
     unawaited(
       _sendRoomAction('prev', extra: {'positionSeconds': seconds}),
@@ -469,11 +581,13 @@ class MusicPlaybackController extends ChangeNotifier
 
   void next() {
     if (_busy || !room.hasTrack) return;
+    _markJoined();
     unawaited(_sendRoomAction('next'));
   }
 
   void seekTo(double seconds) {
     if (!room.hasTrack) return;
+    _markJoined();
     position.value = Duration(milliseconds: (seconds * 1000).round());
     if (_player != null) {
       unawaited(
@@ -486,22 +600,33 @@ class MusicPlaybackController extends ChangeNotifier
   }
 
   Future<void> joinFamilyPlayback() async {
-    if (!room.hasTrack || _player == null) return;
-    final expected = room.positionAt(_roomAnchor);
+    if (!room.hasTrack) return;
+    final current = room;
+    final expected = current.positionAt(_roomAnchor);
+    _markJoined();
+    ensurePlayer();
+    _loadedItemId = current.itemId;
+    _loadedYoutubeId = current.youtubeId;
+    _endedGuardItemId = null;
+    _errorVideoId = null;
+    _showJoinPrompt = false;
+    _joinPromptTimer?.cancel();
+    _driftTimer ??= Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => _correctDrift(),
+    );
+    position.value = Duration(milliseconds: (expected * 1000).round());
+    duration.value = Duration.zero;
+    notifyListeners();
     try {
-      await _player!.seekTo(seconds: expected, allowSeekAhead: true);
-      if (room.playing) {
-        await _player!.playVideo();
-      } else {
-        await _player!.pauseVideo();
-      }
-      if (_showJoinPrompt) {
-        _showJoinPrompt = false;
-        notifyListeners();
-      }
+      await socket.emitAck<Map<String, dynamic>>(
+        'music.room.get',
+        {'listening': true},
+      );
     } catch (_) {
       //
     }
+    await _loadAndSync(current, expected);
   }
 
   void clearError() {

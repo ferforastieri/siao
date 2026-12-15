@@ -13,6 +13,7 @@ import '../../../core/widgets/app_fixed_header_scroll_view.dart';
 import '../../../core/widgets/app_page_header.dart';
 import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/home_scene.dart';
+import '../../../core/widgets/love_background.dart';
 import 'package:family_ui/family_ui.dart';
 import '../../auth/presentation/auth_sheet.dart';
 import '../../notifications/presentation/notifications_sheet.dart';
@@ -63,14 +64,8 @@ class AppShell extends StatelessWidget {
             ),
             bottomNavigationBar: wide
                 ? null
-                : DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [palette.bgStart, palette.bgEnd],
-                      ),
-                    ),
+                : ColoredBox(
+                    color: loveBackgroundBottomColor(context),
                     child: _MobileBottomNavigation(
                       auth: auth,
                       chatUnreadCount: chat.unreadCount,
