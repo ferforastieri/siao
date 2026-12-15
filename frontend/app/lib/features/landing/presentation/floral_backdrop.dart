@@ -2,14 +2,17 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
+
 const floralBranchLeft = 'assets/brand/landing/branch-left-v2.png';
 const floralBranchRight = 'assets/brand/landing/branch-right-v2.png';
 
 enum FloralBackdropVariant { flow, landing }
 
 /// Shared floral scene used by the public landing and by the family setup
-/// flow. Only the branches are rendered: they sway with [ambient] and grow in
-/// with the one-shot [bloom] progress. No flowers or petals are drawn.
+/// flow. Only the branches (and still petals) are rendered: branches sway with
+/// [ambient] and grow in with the one-shot [bloom] progress. Roses are not
+/// drawn.
 class FloralBackdrop extends StatelessWidget {
   const FloralBackdrop({
     super.key,
@@ -26,11 +29,13 @@ class FloralBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
     return IgnorePointer(
       child: ExcludeSemantics(
         child: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
+            final height = constraints.maxHeight;
             return RepaintBoundary(
               child: AnimatedBuilder(
                 animation: Listenable.merge([ambient, bloom]),
@@ -97,6 +102,34 @@ class FloralBackdrop extends StatelessWidget {
                     );
                   }
 
+                  Widget sprig({
+                    required String asset,
+                    required double angle,
+                    required bool show,
+                  }) {
+                    if (!show) return const SizedBox.shrink();
+                    return Transform.rotate(
+                      angle: angle,
+                      child: Transform.scale(
+                        scale: .9,
+                        child: branchImage(asset),
+                      ),
+                    );
+                  }
+
+                  final petals = Positioned.fill(
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _PetalPainter(
+                          t: .3,
+                          color: palette.primary,
+                          deepColor: palette.primaryDark,
+                          scale: (width / 390).clamp(.85, 1.55),
+                        ),
+                      ),
+                    ),
+                  );
+
                   if (variant == FloralBackdropVariant.flow) {
                     final wide = width >= 900;
                     final branchWidth = wide ? 360.0 : 236.0;
@@ -111,6 +144,7 @@ class FloralBackdrop extends StatelessWidget {
                     return Stack(
                       clipBehavior: Clip.hardEdge,
                       children: [
+                        petals,
                         if (wide) ...[
                           Positioned(
                             left: edge,
@@ -142,6 +176,26 @@ class FloralBackdrop extends StatelessWidget {
                               waveValue: waveB,
                               hideAngle: .16,
                               alignment: Alignment.topRight,
+                            ),
+                          ),
+                          Positioned(
+                            left: edge + branchWidth * .6,
+                            top: 270,
+                            width: 92,
+                            child: sprig(
+                              asset: floralBranchLeft,
+                              angle: .18,
+                              show: true,
+                            ),
+                          ),
+                          Positioned(
+                            right: edge + branchWidth * .55,
+                            bottom: 250,
+                            width: 104,
+                            child: sprig(
+                              asset: floralBranchRight,
+                              angle: -.16,
+                              show: true,
                             ),
                           ),
                         ] else ...[
@@ -188,9 +242,13 @@ class FloralBackdrop extends StatelessWidget {
                     final sideSpace = math.max((width - maxContent) / 2, 0.0);
                     final branchWidth = (sideSpace + 60).clamp(190.0, 340.0);
                     final branchLeft = sideSpace - branchWidth - 10;
+                    final sprigWidth = (sideSpace * .45).clamp(64.0, 104.0);
+                    final sprigInset = sideSpace - sprigWidth - 26;
+                    final showSprigs = sideSpace >= 160;
                     return Stack(
                       clipBehavior: Clip.hardEdge,
                       children: [
+                        petals,
                         Positioned(
                           left: branchLeft,
                           top: 22,
@@ -223,6 +281,28 @@ class FloralBackdrop extends StatelessWidget {
                             alignment: Alignment.topRight,
                           ),
                         ),
+                        if (showSprigs) ...[
+                          Positioned(
+                            left: sprigInset,
+                            top: height * .48,
+                            width: sprigWidth,
+                            child: sprig(
+                              asset: floralBranchLeft,
+                              angle: .18,
+                              show: true,
+                            ),
+                          ),
+                          Positioned(
+                            right: sprigInset,
+                            bottom: height * .28,
+                            width: sprigWidth,
+                            child: sprig(
+                              asset: floralBranchRight,
+                              angle: -.16,
+                              show: true,
+                            ),
+                          ),
+                        ],
                       ],
                     );
                   }
@@ -234,6 +314,7 @@ class FloralBackdrop extends StatelessWidget {
                   return Stack(
                     clipBehavior: Clip.hardEdge,
                     children: [
+                      petals,
                       Positioned(
                         left: edge,
                         bottom: 2,
@@ -275,5 +356,78 @@ class FloralBackdrop extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _PetalPainter extends CustomPainter {
+  const _PetalPainter({
+    required this.t,
+    required this.color,
+    required this.deepColor,
+    required this.scale,
+  });
+
+  final double t;
+  final Color color;
+  final Color deepColor;
+  final double scale;
+
+  static const _petals = <({
+    double x,
+    double start,
+    double phase,
+    double size,
+    double sway,
+    double spin,
+  })>[
+    (x: .08, start: .14, phase: .02, size: 8.0, sway: 22, spin: -.5),
+    (x: .19, start: .63, phase: .27, size: 5.5, sway: 16, spin: .35),
+    (x: .31, start: .38, phase: .61, size: 6.5, sway: 18, spin: -.25),
+    (x: .46, start: .85, phase: .14, size: 5.0, sway: 14, spin: .4),
+    (x: .57, start: .22, phase: .49, size: 7.0, sway: 20, spin: -.35),
+    (x: .69, start: .71, phase: .82, size: 5.0, sway: 15, spin: .3),
+    (x: .81, start: .47, phase: .33, size: 8.0, sway: 21, spin: -.45),
+    (x: .92, start: .05, phase: .7, size: 6.0, sway: 17, spin: .25),
+    (x: .13, start: .53, phase: .9, size: 5.0, sway: 16, spin: .5),
+    (x: .74, start: .93, phase: .56, size: 5.5, sway: 18, spin: -.3),
+    (x: .39, start: .29, phase: .18, size: 4.5, sway: 13, spin: .45),
+    (x: .63, start: .58, phase: .44, size: 4.5, sway: 14, spin: -.55),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (var i = 0; i < _petals.length; i++) {
+      final petal = _petals[i];
+      final progress = (t + petal.phase) % 1.0;
+      final y = size.height * 1.09 - progress * size.height * 1.22;
+      if (y < -size.height * .08) continue;
+      final drift =
+          math.sin((progress * 2 + petal.start) * math.pi * 2) * petal.sway;
+      final x = size.width * petal.x + drift;
+      final angle =
+          petal.spin + math.sin((progress + petal.start) * math.pi * 2) * .55;
+      final base = i.isEven ? color : deepColor;
+      final paint = Paint()
+        ..color = base.withValues(alpha: i.isEven ? .24 : .17);
+      final s = petal.size * scale;
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(angle);
+      final path = Path()
+        ..moveTo(0, -s)
+        ..quadraticBezierTo(s * .95, -s * .25, 0, s)
+        ..quadraticBezierTo(-s * .95, -s * .25, 0, -s)
+        ..close();
+      canvas.drawPath(path, paint);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PetalPainter oldDelegate) {
+    return oldDelegate.t != t ||
+        oldDelegate.color != color ||
+        oldDelegate.deepColor != deepColor ||
+        oldDelegate.scale != scale;
   }
 }

@@ -1015,6 +1015,33 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Center(
+          child: ExcludeSemantics(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Transform.flip(
+                  flipX: true,
+                  child: Image.asset(
+                    floralBranchLeft,
+                    width: 58,
+                    height: 74,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                  ),
+                ),
+                Image.asset(
+                  floralBranchRight,
+                  width: 58,
+                  height: 74,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
         Center(child: const LandingKicker('Tudo pronto')),
         const SizedBox(height: 10),
         Center(
@@ -1258,6 +1285,19 @@ class _FamilyNamePreview extends StatelessWidget {
       color: palette.card.withValues(alpha: .88),
       child: Row(
         children: [
+          ExcludeSemantics(
+            child: Transform.flip(
+              flipX: true,
+              child: Image.asset(
+                floralBranchLeft,
+                width: 34,
+                height: 54,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

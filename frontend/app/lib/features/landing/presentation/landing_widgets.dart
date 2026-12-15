@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
+import 'floral_backdrop.dart';
 
 const landingMaxWidth = 1040.0;
 
@@ -15,15 +16,32 @@ class LandingKicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final color = light ? Colors.white : palette.primary;
-    return Text(
-      label.toUpperCase(),
-      style: TextStyle(
-        color: color,
-        fontSize: 11.5,
-        fontWeight: FontWeight.w900,
-        letterSpacing: 1.15,
-        height: 1.2,
-      ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(
+          child: Image.asset(
+            floralBranchLeft,
+            width: 18,
+            height: 24,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            label.toUpperCase(),
+            style: TextStyle(
+              color: color,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.15,
+              height: 1.2,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -110,9 +128,45 @@ class LandingDivider extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 540),
-        child: Divider(
-          color: palette.border.withValues(alpha: .55),
-          height: 1,
+        child: Row(
+          children: [
+            Expanded(
+              child: Divider(
+                color: palette.border.withValues(alpha: .55),
+                height: 1,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ExcludeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.asset(
+                      floralBranchLeft,
+                      width: 30,
+                      height: 42,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.medium,
+                    ),
+                    Image.asset(
+                      floralBranchRight,
+                      width: 30,
+                      height: 42,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.medium,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: Divider(
+                color: palette.border.withValues(alpha: .55),
+                height: 1,
+              ),
+            ),
+          ],
         ),
       ),
     );
