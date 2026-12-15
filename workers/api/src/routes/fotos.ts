@@ -13,6 +13,7 @@ interface FotoRow {
   texto: string | null;
   album: string | null;
   tipo: string;
+  file_name: string | null;
   data: number | null;
   created_at: number;
   updated_at: number;
@@ -25,6 +26,7 @@ function fotoDto(row: FotoRow) {
     texto: row.texto,
     album: row.album,
     tipo: row.tipo,
+    fileName: row.file_name,
     data: iso(row.data),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -33,9 +35,10 @@ function fotoDto(row: FotoRow) {
 
 const fotoSchema = z.object({
   url: z.string(),
-  tipo: z.enum(['imagem', 'video']),
+  tipo: z.enum(['imagem', 'video', 'arquivo']),
   texto: z.string().optional(),
   album: z.string().optional(),
+  fileName: z.string().optional(),
   data: z.string().optional(),
 });
 
@@ -44,6 +47,18 @@ fotosRoutes.use('*', authMiddleware, requireAccess('memorias'));
 
 const allowedImage = /^image\/(jpeg|png|webp|gif)$/;
 const allowedVideo = /^video\/(mp4|webm)$/;
+const allowedDocument =
+  /^(application\/pdf|text\/plain|text\/csv|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document|application\/vnd\.ms-excel|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|application\/vnd\.ms-powerpoint|application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation|application\/zip)$/;
+
+function isAllowedUpload(mime: string): boolean {
+  return allowedImage.test(mime) || allowedVideo.test(mime) || allowedDocument.test(mime);
+}
+
+function maxUploadSize(mime: string): number {
+  if (mime.startsWith('video/')) return 100_000_000;
+  if (allowedDocument.test(mime)) return 50_000_000;
+  return 25_000_000;
+}
 
 function extensionFor(mime: string): string {
   switch (mime) {
@@ -59,6 +74,26 @@ function extensionFor(mime: string): string {
       return '.mp4';
     case 'video/webm':
       return '.webm';
+    case 'application/pdf':
+      return '.pdf';
+    case 'text/plain':
+      return '.txt';
+    case 'text/csv':
+      return '.csv';
+    case 'application/msword':
+      return '.doc';
+    case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+      return '.docx';
+    case 'application/vnd.ms-excel':
+      return '.xls';
+    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
+      return '.xlsx';
+    case 'application/vnd.ms-powerpoint':
+      return '.ppt';
+    case 'application/vnd.openxmlformats-officedocument.presentationml.presentation':
+      return '.pptx';
+    case 'application/zip':
+      return '.zip';
     default:
       return '';
   }
@@ -84,6 +119,15 @@ function albumFilter(album?: string) {
   return { sql: ' AND album = ?', params: [value] as unknown[] };
 }
 
+function typeFilter(tipo?: string) {
+  const value = tipo?.trim();
+  if (!value || value === 'todos') return { sql: '', params: [] as unknown[] };
+  if (value === 'imagem' || value === 'video' || value === 'arquivo') {
+    return { sql: ' AND tipo = ?', params: [value] as unknown[] };
+  }
+  return { sql: '', params: [] as unknown[] };
+}
+
 async function assertPhotoQuota(c: { env: AppEnv['Bindings'] }, principal: { tenantId: string; tenant: { planCode: string } }) {
   if (principal.tenant.planCode === 'monthly' || principal.tenant.planCode === 'yearly') {
     return;
@@ -102,18 +146,21 @@ fotosRoutes.get('/', async (c) => {
   const principal = c.get('principal');
   const page = queryInt(c.req.query('page'), 1, 100000);
   const limit = Math.min(100, queryInt(c.req.query('limit'), 24, 100));
-  const filter = albumFilter(c.req.query('album'));
+  const album = albumFilter(c.req.query('album'));
+  const tipo = typeFilter(c.req.query('tipo'));
+  const filterSql = `${album.sql}${tipo.sql}`;
+  const filterParams = [...album.params, ...tipo.params];
   const [rows, total] = await Promise.all([
     queryAll<FotoRow>(
       c.env.DB,
-      `SELECT * FROM fotos WHERE tenant_id = ?${filter.sql}
+      `SELECT * FROM fotos WHERE tenant_id = ?${filterSql}
        ORDER BY data DESC, created_at DESC LIMIT ? OFFSET ?`,
-      [principal.tenantId, ...filter.params, limit, (page - 1) * limit],
+      [principal.tenantId, ...filterParams, limit, (page - 1) * limit],
     ),
     queryOne<{ count: number }>(
       c.env.DB,
-      `SELECT COUNT(*) AS count FROM fotos WHERE tenant_id = ?${filter.sql}`,
-      [principal.tenantId, ...filter.params],
+      `SELECT COUNT(*) AS count FROM fotos WHERE tenant_id = ?${filterSql}`,
+      [principal.tenantId, ...filterParams],
     ),
   ]);
   return envelope(c, paginated(rows.map(fotoDto), total?.count ?? 0, page, limit));
@@ -167,10 +214,10 @@ fotosRoutes.post('/upload', async (c) => {
   const file = form.get('file');
   if (!(file instanceof File)) throw badRequest('Nenhum arquivo enviado');
   const mime = file.type.toLowerCase();
-  if (!allowedImage.test(mime) && !allowedVideo.test(mime)) {
+  if (!isAllowedUpload(mime)) {
     throw badRequest('Tipo de arquivo não permitido');
   }
-  const maxSize = mime.startsWith('video/') ? 100_000_000 : 25_000_000;
+  const maxSize = maxUploadSize(mime);
   if (file.size > maxSize) throw badRequest('Arquivo excede o limite permitido');
   const extension = extensionFor(mime);
   if (!extension) throw badRequest('Tipo de arquivo inválido');
@@ -189,7 +236,7 @@ fotosRoutes.post('/upload-url', async (c) => {
   await assertPhotoQuota(c, principal);
   const body = await parseBody(c, z.object({ contentType: z.string() }));
   const mime = body.contentType.toLowerCase();
-  if (!allowedImage.test(mime) && !allowedVideo.test(mime)) {
+  if (!isAllowedUpload(mime)) {
     throw badRequest('Tipo de arquivo não permitido');
   }
   const extension = extensionFor(mime);
@@ -253,8 +300,8 @@ fotosRoutes.post('/', async (c) => {
   if (body.data && Number.isNaN(data)) throw badRequest('Data inválida.');
   await execute(
     c.env.DB,
-    `INSERT INTO fotos (id, tenant_id, url, texto, album, tipo, data, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO fotos (id, tenant_id, url, texto, album, tipo, file_name, data, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       principal.tenantId,
@@ -262,13 +309,19 @@ fotosRoutes.post('/', async (c) => {
       body.texto?.trim() || null,
       body.album?.trim() || null,
       body.tipo,
+      body.fileName?.trim() || null,
       data,
       timestamp,
       timestamp,
     ],
   );
   const row = (await findFoto(c, id))!;
-  return envelope(c, { message: 'Memória salva com sucesso.', ...fotoDto(row) });
+  return envelope(c, {
+    message: body.tipo === 'arquivo'
+      ? 'Arquivo salvo com sucesso.'
+      : 'Memória salva com sucesso.',
+    ...fotoDto(row),
+  });
 });
 
 fotosRoutes.put('/:id', async (c) => {
@@ -291,6 +344,10 @@ fotosRoutes.put('/:id', async (c) => {
   if (body.album !== undefined) {
     sets.push('album = ?');
     params.push(body.album.trim() || null);
+  }
+  if (body.fileName !== undefined) {
+    sets.push('file_name = ?');
+    params.push(body.fileName.trim() || null);
   }
   if (body.data !== undefined) {
     const value = new Date(body.data).getTime();
@@ -322,7 +379,10 @@ fotosRoutes.delete('/:id', async (c) => {
   if (ok && row?.url?.startsWith(`tenants/${principal.tenantId}/`)) {
     await c.env.MEDIA.delete(row.url).catch(() => undefined);
   }
-  return envelope(c, { ok, message: 'Memória removida.' });
+  return envelope(c, {
+    ok,
+    message: row?.tipo === 'arquivo' ? 'Arquivo removido.' : 'Memória removida.',
+  });
 });
 
 const uploadsRoutes = new Hono<AppEnv>();
@@ -340,7 +400,7 @@ uploadsRoutes.put('/:key{.+}', async (c) => {
   const expected = await hmacHex(secret, `${key}:${expires}`);
   if (expected !== signature) throw badRequest('Assinatura inválida.');
   const mime = (c.req.header('content-type') ?? '').toLowerCase();
-  if (!allowedImage.test(mime) && !allowedVideo.test(mime)) {
+  if (!isAllowedUpload(mime)) {
     throw badRequest('Tipo de arquivo não permitido');
   }
   await c.env.MEDIA.put(key, c.req.raw.body, {

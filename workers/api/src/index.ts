@@ -19,6 +19,7 @@ import {
   musicasRoutes,
   notasRoutes,
 } from './routes/content';
+import { playlistsRoutes } from './routes/playlists';
 import { fotosRoutes, uploadsRoutes } from './routes/fotos';
 import { notificationsRoutes } from './routes/notifications';
 import { locationRoutes } from './routes/location';
@@ -146,6 +147,7 @@ app.route('/api/notas', notasRoutes);
 app.route('/api/cartas', cartaRoutes('letter', 'cartas'));
 app.route('/api/journey', cartaRoutes('journey', 'nossaHistoria'));
 app.route('/api/musicas', musicasRoutes);
+app.route('/api/playlists', playlistsRoutes);
 app.route('/api/lists', listsRoutes);
 app.route('/api/home/settings', homeRoutes);
 app.route('/api/fotos', fotosRoutes);

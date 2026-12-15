@@ -41,11 +41,14 @@ class MusicPage extends StatefulWidget {
 class _MusicPageState extends State<MusicPage> {
   MusicPlaybackController? _music;
   List<MusicTrack> _tracks = const [];
+  List<MusicPlaylist> _playlists = const [];
+  String? _selectedPlaylistId;
   bool _loading = true;
   Object? _error;
   bool _needsResync = false;
   bool _didHandleInitialTrack = false;
   bool _requestedRoom = false;
+  String? _lastRoomPlaylistId;
   int _loadRequest = 0;
 
   @override
@@ -53,6 +56,7 @@ class _MusicPageState extends State<MusicPage> {
     super.initState();
     final socket = widget.repository.socket;
     socket.on('musicas.changed', _handlePlaylistEvent);
+    socket.on('playlists.changed', _handlePlaylistsEvent);
     socket.on('connect', _handleSocketConnect);
     socket.on('disconnect', _handleSocketDisconnect);
     unawaited(_loadInitial());
@@ -69,6 +73,14 @@ class _MusicPageState extends State<MusicPage> {
         unawaited(music.refreshRoom());
       }
     }
+    final roomPlaylistId = music?.room.playlistId;
+    if (roomPlaylistId != null && roomPlaylistId != _lastRoomPlaylistId) {
+      _lastRoomPlaylistId = roomPlaylistId;
+      if (_playlists.any((item) => item.id == roomPlaylistId) &&
+          _selectedPlaylistId != roomPlaylistId) {
+        _selectedPlaylistId = roomPlaylistId;
+      }
+    }
     unawaited(_maybePlayInitialTrack());
   }
 
@@ -76,6 +88,7 @@ class _MusicPageState extends State<MusicPage> {
   void dispose() {
     final socket = widget.repository.socket;
     socket.off('musicas.changed', _handlePlaylistEvent);
+    socket.off('playlists.changed', _handlePlaylistsEvent);
     socket.off('connect', _handleSocketConnect);
     socket.off('disconnect', _handleSocketDisconnect);
     super.dispose();
@@ -90,9 +103,25 @@ class _MusicPageState extends State<MusicPage> {
       });
     }
     try {
-      final tracks = await _fetchTracks();
+      final result = await Future.wait([
+        _fetchPlaylists(),
+        _fetchTracks(),
+      ]);
+      final playlists = result[0] as List<MusicPlaylist>;
+      final tracks = result[1] as List<MusicTrack>;
       if (!mounted || request != _loadRequest) return;
+      final currentSelected = _selectedPlaylistId;
+      final roomPlaylistId = _music?.room.playlistId;
+      final selected = playlists.any((item) => item.id == currentSelected)
+          ? currentSelected
+          : playlists.any((item) => item.id == roomPlaylistId)
+              ? roomPlaylistId
+              : playlists.isNotEmpty
+                  ? playlists.first.id
+                  : null;
       setState(() {
+        _playlists = playlists;
+        _selectedPlaylistId = selected;
         _tracks = tracks;
         _loading = false;
         _error = null;
@@ -105,6 +134,13 @@ class _MusicPageState extends State<MusicPage> {
         _error = error;
       });
     }
+  }
+
+  Future<List<MusicPlaylist>> _fetchPlaylists() async {
+    final result = await widget.repository.listPage('playlists', 1, 100);
+    return result.items
+        .map((item) => MusicPlaylist.fromJson(item.data))
+        .toList();
   }
 
   Future<List<MusicTrack>> _fetchTracks() async {
@@ -125,9 +161,21 @@ class _MusicPageState extends State<MusicPage> {
 
   Future<void> _resync() async {
     try {
-      final tracks = await _fetchTracks();
+      final result = await Future.wait([
+        _fetchPlaylists(),
+        _fetchTracks(),
+      ]);
       if (!mounted) return;
-      setState(() => _tracks = tracks);
+      final playlists = result[0] as List<MusicPlaylist>;
+      final tracks = result[1] as List<MusicTrack>;
+      setState(() {
+        _playlists = playlists;
+        _tracks = tracks;
+        if (!playlists.any((item) => item.id == _selectedPlaylistId)) {
+          _selectedPlaylistId =
+              playlists.isNotEmpty ? playlists.first.id : null;
+        }
+      });
       await _music?.refreshRoom();
     } catch (_) {
       //
@@ -158,6 +206,78 @@ class _MusicPageState extends State<MusicPage> {
     setState(() => _tracks = tracks);
   }
 
+  void _handlePlaylistsEvent(dynamic data) {
+    if (!mounted || data is! Map) return;
+    final payload = Map<String, dynamic>.from(data);
+    final action = payload['action']?.toString();
+    if (action == 'deleted') {
+      final id = payload['id']?.toString();
+      final playlists = _playlists.where((item) => item.id != id).toList();
+      setState(() {
+        _playlists = playlists;
+        _tracks = _tracks.where((track) => track.playlistId != id).toList();
+        if (_selectedPlaylistId == id) {
+          _selectedPlaylistId =
+              playlists.isNotEmpty ? playlists.first.id : null;
+        }
+      });
+      return;
+    }
+    final item = payload['item'];
+    if (item is! Map) return;
+    final playlist = MusicPlaylist.fromJson(Map<String, dynamic>.from(item));
+    final playlists = [..._playlists];
+    final index = playlists.indexWhere((entry) => entry.id == playlist.id);
+    if (index >= 0) {
+      playlists[index] = playlist;
+    } else {
+      playlists.add(playlist);
+    }
+    setState(() => _playlists = playlists);
+  }
+
+  MusicPlaylist? get _selectedPlaylist {
+    final id = _selectedPlaylistId;
+    if (id == null) return null;
+    for (final playlist in _playlists) {
+      if (playlist.id == id) return playlist;
+    }
+    return null;
+  }
+
+  String? _effectivePlaylistId(MusicTrack track) {
+    if (track.playlistId != null && track.playlistId!.isNotEmpty) {
+      return track.playlistId;
+    }
+    return _playlists.isNotEmpty ? _playlists.first.id : null;
+  }
+
+  List<MusicTrack> get _selectedTracks {
+    final selectedId = _selectedPlaylistId;
+    if (selectedId == null) return const [];
+    return _tracks
+        .where((track) => _effectivePlaylistId(track) == selectedId)
+        .toList();
+  }
+
+  List<MusicTrack> _tracksForPlaylistId(String? playlistId) {
+    if (playlistId == null) return const [];
+    return _tracks
+        .where((track) => _effectivePlaylistId(track) == playlistId)
+        .toList();
+  }
+
+  bool _roomBelongsToSelectedPlaylist(MusicPlaybackController music) {
+    final selectedId = _selectedPlaylistId;
+    if (selectedId == null || !music.room.hasTrack) return false;
+    if (music.room.playlistId != null) {
+      return music.room.playlistId == selectedId;
+    }
+    final current = _trackById(music.room.itemId);
+    if (current != null) return _effectivePlaylistId(current) == selectedId;
+    return false;
+  }
+
   Future<void> _maybePlayInitialTrack() async {
     if (_didHandleInitialTrack) return;
     final id = widget.initialTrackId?.trim();
@@ -168,7 +288,7 @@ class _MusicPageState extends State<MusicPage> {
     if (track == null || !track.playable) return;
     _didHandleInitialTrack = true;
     if (music.room.itemId == track.id && music.room.playing) return;
-    music.playItem(track.id);
+    music.playItem(track.id, playlistId: _effectivePlaylistId(track));
   }
 
   MusicTrack? _trackById(String? id) {
@@ -179,7 +299,7 @@ class _MusicPageState extends State<MusicPage> {
     return null;
   }
 
-  bool get _hasPlayableTracks => _tracks.any((track) => track.playable);
+  bool get _hasPlayableTracks => _selectedTracks.any((track) => track.playable);
 
   MusicSharePayload? _currentSharePayload(
     MusicPlaybackController music,
@@ -237,20 +357,20 @@ class _MusicPageState extends State<MusicPage> {
       music.togglePlayback();
       return;
     }
-    music.playItem(track.id);
+    music.playItem(track.id, playlistId: _effectivePlaylistId(track));
   }
 
   void _togglePlayback(MusicPlaybackController music) {
-    if (music.room.hasTrack) {
+    if (_roomBelongsToSelectedPlaylist(music)) {
       music.togglePlayback();
       return;
     }
-    final first = _tracks.where((track) => track.playable).firstOrNull;
+    final first = _selectedTracks.where((track) => track.playable).firstOrNull;
     if (first == null) {
       widget.toast.error('Adicione uma música do YouTube à playlist.');
       return;
     }
-    music.playItem(first.id);
+    music.playItem(first.id, playlistId: _selectedPlaylistId);
   }
 
   void _upsertTrack(MusicTrack track) {
@@ -278,6 +398,7 @@ class _MusicPageState extends State<MusicPage> {
       context: context,
       builder: (_) => _MusicFormSheet(
         initial: track,
+        playlistId: _selectedPlaylistId,
         onSave: (data) async {
           final item = track == null
               ? await widget.repository.create('musicas', data)
@@ -288,6 +409,119 @@ class _MusicPageState extends State<MusicPage> {
       ),
     );
     if (saved != null) _upsertTrack(saved);
+  }
+
+  Future<void> _selectPlaylist(String id) async {
+    if (id == _selectedPlaylistId) return;
+    setState(() => _selectedPlaylistId = id);
+  }
+
+  Future<void> _openCreatePlaylist() async {
+    final created = await showAppSheet<MusicPlaylist>(
+      context: context,
+      builder: (_) => _PlaylistFormSheet(
+        title: 'Nova playlist',
+        subtitle: 'Dê um nome para a nova playlist da família.',
+        saveLabel: 'Criar playlist',
+        onSave: (name) async {
+          final item = await widget.repository.create(
+            'playlists',
+            {'name': name},
+          );
+          widget.toast.backendSuccess(widget.repository.takeMessage());
+          return MusicPlaylist.fromJson(item.data);
+        },
+      ),
+    );
+    if (created == null || !mounted) return;
+    setState(() {
+      final exists = _playlists.any((item) => item.id == created.id);
+      _playlists = exists
+          ? [
+              for (final item in _playlists)
+                item.id == created.id ? created : item,
+            ]
+          : [..._playlists, created];
+      _selectedPlaylistId = created.id;
+    });
+  }
+
+  Future<void> _openRenamePlaylist(MusicPlaylist playlist) async {
+    final updated = await showAppSheet<MusicPlaylist>(
+      context: context,
+      builder: (_) => _PlaylistFormSheet(
+        title: 'Renomear playlist',
+        subtitle: 'Atualize o nome da playlist.',
+        saveLabel: 'Salvar',
+        initialName: playlist.name,
+        onSave: (name) async {
+          final item = await widget.repository.update(
+            'playlists',
+            playlist.id,
+            {'name': name},
+          );
+          widget.toast.backendSuccess(widget.repository.takeMessage());
+          return MusicPlaylist.fromJson(item.data);
+        },
+      ),
+    );
+    if (updated == null || !mounted) return;
+    setState(() {
+      _playlists = [
+        for (final item in _playlists) item.id == updated.id ? updated : item,
+      ];
+    });
+  }
+
+  Future<void> _deletePlaylist(MusicPlaylist playlist) async {
+    final confirmed = await showAppSheet<bool>(
+      context: context,
+      builder: (sheetContext) => SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AppSheetHeader(
+              title: 'Remover playlist?',
+              subtitle: 'As músicas dessa playlist também serão removidas.',
+              icon: FamilyIcons.deleteOutline,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              playlist.name,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 18),
+            AppSheetActions(
+              onCancel: () => Navigator.pop(sheetContext, false),
+              onSave: () => Navigator.pop(sheetContext, true),
+              saveLabel: 'Remover',
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.repository.delete('playlists', playlist.id);
+      widget.toast.backendSuccess(widget.repository.takeMessage());
+      if (!mounted) return;
+      final remaining =
+          _playlists.where((item) => item.id != playlist.id).toList();
+      setState(() {
+        _playlists = remaining;
+        _tracks = _tracks
+            .where((track) => _effectivePlaylistId(track) != playlist.id)
+            .toList();
+        if (_selectedPlaylistId == playlist.id) {
+          _selectedPlaylistId =
+              remaining.isNotEmpty ? remaining.first.id : null;
+        }
+      });
+    } catch (error) {
+      widget.toast.error(error.toString());
+    }
   }
 
   Future<void> _deleteTrack(MusicTrack track) async {
@@ -393,6 +627,7 @@ class _MusicPageState extends State<MusicPage> {
     final room = music.room;
     final hasTrack = room.hasTrack;
     final current = _trackById(room.itemId);
+    final selectedPlaylist = _selectedPlaylist;
     final title = hasTrack
         ? (room.title ?? current?.title ?? 'Música')
         : (room.ended ? 'Playlist concluída' : 'Escolha uma música');
@@ -400,12 +635,13 @@ class _MusicPageState extends State<MusicPage> {
         ? (room.artist ?? current?.artist ?? 'YouTube')
         : (room.ended
             ? 'Toque em play para ouvir a playlist de novo.'
-            : (_tracks.isEmpty
+            : (_selectedTracks.isEmpty
                 ? 'Adicione uma música do YouTube para começar.'
-                : 'Toque em play para iniciar a playlist da família.'));
+                : 'Toque em play para iniciar ${selectedPlaylist?.name ?? 'a playlist'}.'));
     final thumbnail =
         hasTrack ? (room.thumbnailUrl ?? current?.displayThumbnail ?? '') : '';
-    final canToggle = hasTrack || _hasPlayableTracks;
+    final canToggle =
+        _roomBelongsToSelectedPlaylist(music) || _hasPlayableTracks;
     final playing = room.playing;
     return FamilyCard(
       padding: const EdgeInsets.all(18),
@@ -735,19 +971,31 @@ class _MusicPageState extends State<MusicPage> {
             ],
           ),
           if (hasTrack && current != null)
-            Align(
-              alignment: Alignment.center,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  'Música ${_tracks.indexOf(current) + 1} de ${_tracks.length}',
-                  style: TextStyle(
-                    color: palette.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+            Builder(
+              builder: (context) {
+                final playlistTracks = _tracksForPlaylistId(
+                  room.playlistId ?? _effectivePlaylistId(current),
+                );
+                final index = playlistTracks
+                    .indexWhere((track) => track.id == current.id);
+                if (index < 0 || playlistTracks.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                return Align(
+                  alignment: Alignment.center,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      'Música ${index + 1} de ${playlistTracks.length}',
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
         ],
       ),
@@ -772,7 +1020,11 @@ class _MusicPageState extends State<MusicPage> {
   ) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final text = Theme.of(context).extension<AppTextThemes>()!;
-    final playableCount = _tracks.where((track) => track.playable).length;
+    final selectedPlaylist = _selectedPlaylist;
+    final selectedTracks = _selectedTracks;
+    final playableCount =
+        selectedTracks.where((track) => track.playable).length;
+    final totalPlayable = _tracks.where((track) => track.playable).length;
     return FamilyCard(
       padding: const EdgeInsets.all(16),
       radius: 22,
@@ -786,7 +1038,7 @@ class _MusicPageState extends State<MusicPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Playlist da família',
+                      'Playlists da família',
                       style: text.display.copyWith(
                         color: palette.foreground,
                         fontSize: 21,
@@ -795,9 +1047,9 @@ class _MusicPageState extends State<MusicPage> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _tracks.isEmpty
-                          ? 'Nenhuma música adicionada.'
-                          : '$playableCount ${playableCount == 1 ? 'música' : 'músicas'} para ouvir juntos',
+                      _playlists.isEmpty
+                          ? 'Crie uma playlist para começar.'
+                          : '${_playlists.length} ${_playlists.length == 1 ? 'playlist' : 'playlists'} · $totalPlayable ${totalPlayable == 1 ? 'música' : 'músicas'}',
                       style: TextStyle(
                         color: palette.muted,
                         fontSize: 12.5,
@@ -815,19 +1067,112 @@ class _MusicPageState extends State<MusicPage> {
             ],
           ),
           const SizedBox(height: 12),
-          if (_tracks.isEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final playlist in _playlists)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FamilyChip(
+                      label: playlist.name,
+                      icon: playlist.isDefault
+                          ? FamilyIcons.musicNoteOutlined
+                          : FamilyIcons.playlistAddOutlined,
+                      selected: playlist.id == _selectedPlaylistId,
+                      onTap: () => _selectPlaylist(playlist.id),
+                    ),
+                  ),
+                FamilyChip(
+                  label: 'Nova playlist',
+                  icon: FamilyIcons.add,
+                  onTap: _openCreatePlaylist,
+                ),
+              ],
+            ),
+          ),
+          if (selectedPlaylist != null) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        selectedPlaylist.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: palette.foreground,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        selectedTracks.isEmpty
+                            ? 'Nenhuma música adicionada.'
+                            : '$playableCount ${playableCount == 1 ? 'música' : 'músicas'} nesta playlist',
+                        style: TextStyle(
+                          color: palette.muted,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Opções da playlist',
+                  icon: const Icon(Icons.more_vert_rounded),
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'rename':
+                        _openRenamePlaylist(selectedPlaylist);
+                      case 'delete':
+                        _deletePlaylist(selectedPlaylist);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'rename',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(FamilyIcons.editOutlined),
+                        title: Text('Renomear playlist'),
+                      ),
+                    ),
+                    if (!selectedPlaylist.isDefault)
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(FamilyIcons.deleteOutline),
+                          title: Text('Remover playlist'),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+          if (selectedTracks.isEmpty)
             _EmptyPlaylist(onAdd: () => _openTrackSheet())
           else
-            for (var i = 0; i < _tracks.length; i++)
+            for (var i = 0; i < selectedTracks.length; i++)
               _TrackTile(
                 index: i,
-                track: _tracks[i],
-                active: _tracks[i].id == music.room.itemId,
+                track: selectedTracks[i],
+                active: selectedTracks[i].id == music.room.itemId,
                 playing: music.room.playing,
-                onTap: () => _playOrToggle(music, _tracks[i]),
-                onShare: () => _shareTrack(_tracks[i]),
-                onEdit: () => _openTrackSheet(track: _tracks[i]),
-                onDelete: () => _deleteTrack(_tracks[i]),
+                onTap: () => _playOrToggle(music, selectedTracks[i]),
+                onShare: () => _shareTrack(selectedTracks[i]),
+                onEdit: () => _openTrackSheet(track: selectedTracks[i]),
+                onDelete: () => _deleteTrack(selectedTracks[i]),
               ),
         ],
       ),
@@ -1000,7 +1345,7 @@ class _EmptyPlaylist extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           const Text(
-            'A playlist da família ainda está vazia.',
+            'Esta playlist ainda está vazia.',
             textAlign: TextAlign.center,
             style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
           ),
@@ -1199,10 +1544,126 @@ class _TrackTile extends StatelessWidget {
   }
 }
 
+class _PlaylistFormSheet extends StatefulWidget {
+  const _PlaylistFormSheet({
+    required this.title,
+    required this.subtitle,
+    required this.saveLabel,
+    required this.onSave,
+    this.initialName,
+  });
+
+  final String title;
+  final String subtitle;
+  final String saveLabel;
+  final String? initialName;
+  final Future<MusicPlaylist> Function(String name) onSave;
+
+  @override
+  State<_PlaylistFormSheet> createState() => _PlaylistFormSheetState();
+}
+
+class _PlaylistFormSheetState extends State<_PlaylistFormSheet> {
+  late final TextEditingController name;
+  bool saving = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    name = TextEditingController(text: widget.initialName ?? '');
+  }
+
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final value = name.text.trim();
+    if (value.isEmpty) {
+      setState(() => error = 'Informe um nome para a playlist.');
+      return;
+    }
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      final playlist = await widget.onSave(value);
+      if (!mounted) return;
+      Navigator.of(context).pop(playlist);
+    } catch (exception) {
+      if (!mounted) return;
+      setState(() {
+        saving = false;
+        error = exception
+            .toString()
+            .replaceFirst('Exception: ', '')
+            .replaceFirst('Bad state: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 480,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSheetHeader(
+            title: widget.title,
+            subtitle: widget.subtitle,
+            icon: FamilyIcons.playlistAddOutlined,
+          ),
+          const SizedBox(height: 16),
+          FamilyTextField(
+            controller: name,
+            autofocus: true,
+            maxLength: 60,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) {
+              if (error != null) setState(() => error = null);
+            },
+            onSubmitted: (_) => _save(),
+            decoration: const InputDecoration(
+              labelText: 'Nome da playlist',
+              hintText: 'Ex.: Músicas do nosso casamento',
+              counterText: '',
+            ),
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+          const SizedBox(height: 18),
+          AppSheetActions(
+            onCancel: saving ? null : () => Navigator.of(context).pop(),
+            onSave: saving ? null : _save,
+            saveLabel: widget.saveLabel,
+            loading: saving,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MusicFormSheet extends StatefulWidget {
-  const _MusicFormSheet({this.initial, required this.onSave});
+  const _MusicFormSheet({
+    this.initial,
+    this.playlistId,
+    required this.onSave,
+  });
 
   final MusicTrack? initial;
+  final String? playlistId;
   final Future<MusicTrack> Function(Map<String, dynamic> data) onSave;
 
   @override
@@ -1258,6 +1719,8 @@ class _MusicFormSheetState extends State<_MusicFormSheet> {
         if (artist.text.trim().isNotEmpty) {
           data['artista'] = artist.text.trim();
         }
+      } else if (widget.playlistId != null) {
+        data['playlistId'] = widget.playlistId;
       }
       final saved = await widget.onSave(data);
       if (!mounted) return;

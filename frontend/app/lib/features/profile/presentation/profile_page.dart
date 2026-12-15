@@ -62,7 +62,8 @@ class ProfilePage extends StatelessWidget {
                     context: context,
                     builder: (_) => EditProfileSheet(auth: auth, toast: toast),
                   ),
-                  onAdmin: () => context.openAppRoute('/admin'),
+                  onAdminFamily: () => context.openAppRoute('/admin/familia'),
+                  onAdminSite: () => context.openAppRoute('/admin/site'),
                   onSignOut: () async {
                     await auth.signOut();
                     if (context.mounted) context.go('/');
@@ -81,7 +82,8 @@ class _SignedProfileCard extends StatefulWidget {
     required this.location,
     required this.toast,
     required this.onEditProfile,
-    required this.onAdmin,
+    required this.onAdminFamily,
+    required this.onAdminSite,
     required this.onSignOut,
   });
 
@@ -90,7 +92,8 @@ class _SignedProfileCard extends StatefulWidget {
   final LocationController location;
   final ToastController toast;
   final VoidCallback onEditProfile;
-  final VoidCallback onAdmin;
+  final VoidCallback onAdminFamily;
+  final VoidCallback onAdminSite;
   final Future<void> Function() onSignOut;
 
   @override
@@ -165,14 +168,24 @@ class _SignedProfileCardState extends State<_SignedProfileCard> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                _ProfileActionTile(
-                  icon: FamilyIcons.adminPanelSettingsOutlined,
-                  label: 'Administração',
-                  description: user.isPlatformAdmin
-                      ? 'Administre sua família e o site.'
-                      : 'Gerencie membros, conteúdo, jogos e Home.',
-                  onTap: widget.onAdmin,
-                ),
+                if (user.isAdmin) ...[
+                  _ProfileActionTile(
+                    icon: FamilyIcons.homeWorkOutlined,
+                    label: 'Administrar família',
+                    description:
+                        'Membros, convites, logo, notificações, jogos, estatísticas e Home.',
+                    onTap: widget.onAdminFamily,
+                  ),
+                  if (user.isPlatformAdmin) const SizedBox(height: 10),
+                ],
+                if (user.isPlatformAdmin)
+                  _ProfileActionTile(
+                    icon: FamilyIcons.adminPanelSettingsOutlined,
+                    label: 'Administrar site',
+                    description:
+                        'Famílias cadastradas, logo global, termos de uso e privacidade.',
+                    onTap: widget.onAdminSite,
+                  ),
                 const SizedBox(height: 18),
               ],
               Text(

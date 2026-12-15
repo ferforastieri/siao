@@ -1,0 +1,1 @@
+ALTER TABLE fotos ADD COLUMN file_name TEXT;

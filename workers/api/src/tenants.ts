@@ -174,6 +174,7 @@ export async function updateTenant(
 const tenantTables = [
   'fotos',
   'musicas',
+  'playlists',
   'cartas',
   'notas',
   'family_lists',

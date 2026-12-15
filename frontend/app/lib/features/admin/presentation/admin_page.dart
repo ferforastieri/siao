@@ -101,7 +101,7 @@ class _AdminPageState extends State<AdminPage> {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/admin');
+      context.go('/perfil');
     }
   }
 

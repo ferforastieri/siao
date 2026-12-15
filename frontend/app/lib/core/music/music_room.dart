@@ -38,6 +38,32 @@ String? parseYoutubeVideoId(String? input) {
 String youtubeThumbnailUrl(String videoId) =>
     'https://i.ytimg.com/vi/$videoId/hqdefault.jpg';
 
+class MusicPlaylist {
+  const MusicPlaylist({
+    required this.id,
+    required this.name,
+    this.trackCount = 0,
+    this.isDefault = false,
+    this.createdAt,
+  });
+
+  final String id;
+  final String name;
+  final int trackCount;
+  final bool isDefault;
+  final DateTime? createdAt;
+
+  factory MusicPlaylist.fromJson(Map<String, dynamic> json) {
+    return MusicPlaylist(
+      id: json['id'].toString(),
+      name: (json['name'] ?? json['titulo'] ?? 'Playlist').toString(),
+      trackCount: (json['trackCount'] as num?)?.toInt() ?? 0,
+      isDefault: json['isDefault'] == true,
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
+    );
+  }
+}
+
 class MusicTrack {
   const MusicTrack({
     required this.id,
@@ -45,6 +71,7 @@ class MusicTrack {
     required this.artist,
     required this.youtubeUrl,
     required this.youtubeId,
+    this.playlistId,
     this.thumbnailUrl,
     this.description,
     this.moment,
@@ -56,6 +83,7 @@ class MusicTrack {
   final String artist;
   final String youtubeUrl;
   final String? youtubeId;
+  final String? playlistId;
   final String? thumbnailUrl;
   final String? description;
   final String? moment;
@@ -84,6 +112,9 @@ class MusicTrack {
       artist: (json['artista'] ?? json['artist'] ?? 'YouTube').toString(),
       youtubeUrl: rawUrl,
       youtubeId: youtubeId,
+      playlistId: (json['playlistId']?.toString().trim().isEmpty ?? true)
+          ? null
+          : json['playlistId'].toString(),
       thumbnailUrl: json['thumbnailUrl']?.toString(),
       description: json['descricao']?.toString(),
       moment: json['momento']?.toString(),
@@ -107,6 +138,7 @@ class MusicRoomState {
     this.title,
     this.artist,
     this.thumbnailUrl,
+    this.playlistId,
     this.playing = false,
     this.positionSeconds = 0,
     this.updatedAt = 0,
@@ -120,6 +152,7 @@ class MusicRoomState {
   final String? title;
   final String? artist;
   final String? thumbnailUrl;
+  final String? playlistId;
   final bool playing;
   final double positionSeconds;
   final int updatedAt;
@@ -144,6 +177,9 @@ class MusicRoomState {
       title: json['title']?.toString(),
       artist: json['artist']?.toString(),
       thumbnailUrl: json['thumbnailUrl']?.toString(),
+      playlistId: (json['playlistId']?.toString().trim().isEmpty ?? true)
+          ? null
+          : json['playlistId'].toString(),
       playing: json['playing'] == true,
       positionSeconds: (json['positionSeconds'] as num?)?.toDouble() ?? 0,
       updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,

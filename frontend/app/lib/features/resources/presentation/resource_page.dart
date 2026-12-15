@@ -1,5 +1,7 @@
+import 'package:file_selector/file_selector.dart' as file_selector;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/auth/authenticated_media.dart';
@@ -44,6 +46,7 @@ class _ResourcePageState extends State<ResourcePage> {
   bool loading = true;
   bool loadingMore = false;
   String? selectedAlbum;
+  String _typeFilter = 'todos';
   Object? error;
   int requestId = 0;
 
@@ -83,6 +86,7 @@ class _ResourcePageState extends State<ResourcePage> {
         reset ? 1 : page + 1,
         _pageLimit,
         album: selectedAlbum,
+        tipo: widget.resource == 'fotos' ? _typeFilter : null,
       );
       final loadedAlbums = await nextAlbums;
       final result = await resultFuture;
@@ -113,6 +117,12 @@ class _ResourcePageState extends State<ResourcePage> {
   void _selectAlbum(String? album) {
     if (selectedAlbum == album) return;
     setState(() => selectedAlbum = album);
+    _load(reset: true);
+  }
+
+  void _selectType(String tipo) {
+    if (_typeFilter == tipo) return;
+    setState(() => _typeFilter = tipo);
     _load(reset: true);
   }
 
@@ -160,6 +170,11 @@ class _ResourcePageState extends State<ResourcePage> {
                 const SizedBox(height: 14),
               ],
               if (widget.resource == 'fotos') ...[
+                _TypeFilter(
+                  selected: _typeFilter,
+                  onSelected: _selectType,
+                ),
+                const SizedBox(height: 12),
                 _AlbumFilter(
                   albums: albums,
                   selectedAlbum: selectedAlbum,
@@ -171,7 +186,7 @@ class _ResourcePageState extends State<ResourcePage> {
                 _EmptyResourceState(
                   title: selectedAlbum == null
                       ? '${widget.title} ainda está vazio.'
-                      : 'Nenhuma memória nesse álbum.',
+                      : 'Nenhum item nesse álbum.',
                   actionLabel: _actionLabelFor(widget.resource),
                   onPressed: () => _openCreate(context),
                 )
@@ -252,7 +267,7 @@ class _ResourcePageState extends State<ResourcePage> {
   Future<void> _deleteItem(FamilyItem item) async {
     await widget.repository.delete(widget.resource, item.id);
     widget.toast.success(
-      widget.resource == 'fotos' ? 'Memória removida.' : 'Item removido.',
+      item.tipo == 'arquivo' ? 'Arquivo removido.' : 'Item removido.',
     );
     _reload();
   }
@@ -495,6 +510,41 @@ class _ResourceMetricCard extends StatelessWidget {
   }
 }
 
+class _TypeFilter extends StatelessWidget {
+  const _TypeFilter({required this.selected, required this.onSelected});
+
+  final String selected;
+  final ValueChanged<String> onSelected;
+
+  static const _options = [
+    (value: 'todos', label: 'Todos', icon: FamilyIcons.gridOnOutlined),
+    (value: 'imagem', label: 'Fotos', icon: FamilyIcons.photoLibraryOutlined),
+    (value: 'video', label: 'Vídeos', icon: FamilyIcons.videoLibraryOutlined),
+    (value: 'arquivo', label: 'Arquivos', icon: FamilyIcons.uploadFile),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final option in _options)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FamilyChip(
+                label: option.label,
+                icon: option.icon,
+                selected: selected == option.value,
+                onTap: () => onSelected(option.value),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AlbumFilter extends StatelessWidget {
   const _AlbumFilter({
     required this.albums,
@@ -551,7 +601,7 @@ class _AlbumFilter extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Filtrar por álbum',
+                          'Filtrar por álbum ou pasta',
                           style: TextStyle(
                             color: palette.muted,
                             fontSize: 12,
@@ -618,15 +668,15 @@ class _AlbumOptionsSheet extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const AppSheetHeader(
-          title: 'Escolher álbum',
-          subtitle: 'Filtre as memórias pelo álbum desejado.',
+          title: 'Escolher álbum ou pasta',
+          subtitle: 'Filtre fotos, vídeos e arquivos pelo álbum ou pasta.',
           icon: FamilyIcons.collectionsBookmarkOutlined,
         ),
         const SizedBox(height: 12),
         _OptionTile(
           icon: FamilyIcons.photoLibraryOutlined,
           title: 'Todos os álbuns',
-          subtitle: '$total memórias',
+          subtitle: '$total itens',
           selected: selectedAlbum == null,
           onTap: () => Navigator.pop(context, _AlbumFilter._allAlbumsValue),
         ),
@@ -634,7 +684,7 @@ class _AlbumOptionsSheet extends StatelessWidget {
           _OptionTile(
             icon: FamilyIcons.photoAlbumOutlined,
             title: album.album,
-            subtitle: '${album.count} memórias',
+            subtitle: '${album.count} itens',
             selected: selectedAlbum == album.album,
             onTap: () => Navigator.pop(context, album.album),
           ),
@@ -1289,6 +1339,9 @@ class _PhotoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
+    final isDocument = item.tipo == 'arquivo';
+    final fileName = _fileNameFor(item);
+    final description = item.subtitle.trim();
     return FamilyCard(
       padding: EdgeInsets.zero,
       child: ClipRRect(
@@ -1301,36 +1354,42 @@ class _PhotoCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    ColoredBox(
-                      color: palette.primary.withValues(alpha: .08),
-                      child: item.tipo == 'video'
-                          ? Icon(
-                              FamilyIcons.playCircleFill,
-                              color: palette.primary,
-                              size: 64,
-                            )
-                          : Image.network(
-                              _photoUrl(item),
-                              headers: authenticatedMediaHeaders(),
-                              fit: BoxFit.cover,
-                              loadingBuilder:
-                                  (context, child, loadingProgress) {
-                                if (loadingProgress == null) return child;
-                                return const Center(
-                                  child: SkeletonBox(
-                                    width: 120,
-                                    height: 120,
-                                    borderRadius: 18,
-                                  ),
-                                );
-                              },
-                              errorBuilder: (_, __, ___) => Icon(
-                                FamilyIcons.photo,
+                    if (isDocument)
+                      _DocumentPreview(
+                        fileName: fileName,
+                        palette: palette,
+                      )
+                    else
+                      ColoredBox(
+                        color: palette.primary.withValues(alpha: .08),
+                        child: item.tipo == 'video'
+                            ? Icon(
+                                FamilyIcons.playCircleFill,
                                 color: palette.primary,
-                                size: 48,
+                                size: 64,
+                              )
+                            : Image.network(
+                                _photoUrl(item),
+                                headers: authenticatedMediaHeaders(),
+                                fit: BoxFit.cover,
+                                loadingBuilder:
+                                    (context, child, loadingProgress) {
+                                  if (loadingProgress == null) return child;
+                                  return const Center(
+                                    child: SkeletonBox(
+                                      width: 120,
+                                      height: 120,
+                                      borderRadius: 18,
+                                    ),
+                                  );
+                                },
+                                errorBuilder: (_, __, ___) => Icon(
+                                  FamilyIcons.photo,
+                                  color: palette.primary,
+                                  size: 48,
+                                ),
                               ),
-                            ),
-                    ),
+                      ),
                     Positioned(
                       top: 10,
                       left: 10,
@@ -1365,19 +1424,39 @@ class _PhotoCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    item.subtitle.isEmpty
-                        ? 'Adicione uma descrição...'
-                        : item.subtitle,
+                    isDocument
+                        ? (fileName.isNotEmpty ? fileName : 'Arquivo')
+                        : (description.isEmpty
+                            ? 'Adicione uma descrição...'
+                            : description),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: palette.muted, height: 1.35),
+                    style: TextStyle(
+                      color: isDocument ? palette.foreground : palette.muted,
+                      fontWeight:
+                          isDocument ? FontWeight.w800 : FontWeight.normal,
+                      height: 1.35,
+                    ),
                   ),
+                  if (isDocument && description.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      description,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontSize: 12,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Row(
                     children: [
                       Expanded(
                         child: Text(
-                          item.tipo == 'video' ? 'Vídeo' : 'Foto',
+                          _fileTypeLabel(item),
                           style: TextStyle(
                             color: palette.primary,
                             fontWeight: FontWeight.w800,
@@ -1400,6 +1479,81 @@ class _PhotoCard extends StatelessWidget {
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DocumentPreview extends StatelessWidget {
+  const _DocumentPreview({required this.fileName, required this.palette});
+
+  final String fileName;
+  final AppPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final extension = _fileExtension(fileName);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            palette.primary.withValues(alpha: .16),
+            palette.primary.withValues(alpha: .05),
+          ],
+        ),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 74,
+              height: 88,
+              decoration: BoxDecoration(
+                color: palette.card,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: palette.primary.withValues(alpha: .28),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: palette.primary.withValues(alpha: .12),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Icon(
+                _iconForExtension(extension),
+                color: palette.primary,
+                size: 40,
+              ),
+            ),
+            if (extension.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: palette.primary.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  extension.toUpperCase(),
+                  style: TextStyle(
+                    color: palette.primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -1559,13 +1713,14 @@ class PhotoMemorySheet extends StatefulWidget {
   State<PhotoMemorySheet> createState() => _PhotoMemorySheetState();
 }
 
-enum _PickedMediaType { image, video }
+enum _PickedMediaType { image, video, document }
 
 class _PhotoMemorySheetState extends State<PhotoMemorySheet> {
   final texto = TextEditingController();
   final album = TextEditingController(text: 'Geral');
   DateTime? date;
   XFile? file;
+  _PickedMediaType? pickedType;
   bool saving = false;
 
   @override
@@ -1603,16 +1758,55 @@ class _PhotoMemorySheetState extends State<PhotoMemorySheet> {
               title: const Text('Vídeo da galeria'),
               onTap: () => Navigator.pop(context, _PickedMediaType.video),
             ),
+            ListTile(
+              leading: const Icon(FamilyIcons.uploadFile),
+              title: const Text('Documento ou arquivo'),
+              subtitle:
+                  const Text('PDF, Word, Excel, apresentação, texto ou ZIP'),
+              onTap: () => Navigator.pop(context, _PickedMediaType.document),
+            ),
           ],
         ),
       ),
     );
-    if (source == null) return;
-    final picked = source == _PickedMediaType.image
-        ? await picker.pickImage(source: ImageSource.gallery)
-        : await picker.pickVideo(source: ImageSource.gallery);
-    if (picked != null) {
-      setState(() => file = picked);
+    if (source == null || !mounted) return;
+    XFile? picked;
+    if (source == _PickedMediaType.document) {
+      picked = await file_selector.openFile(
+        acceptedTypeGroups: const [
+          file_selector.XTypeGroup(
+            label: 'Documentos',
+            extensions: [
+              'pdf',
+              'doc',
+              'docx',
+              'xls',
+              'xlsx',
+              'ppt',
+              'pptx',
+              'txt',
+              'csv',
+              'zip',
+            ],
+          ),
+        ],
+      );
+    } else if (source == _PickedMediaType.image) {
+      picked = await picker.pickImage(source: ImageSource.gallery);
+    } else {
+      picked = await picker.pickVideo(source: ImageSource.gallery);
+    }
+    if (picked != null && mounted) {
+      setState(() {
+        file = picked;
+        pickedType = source;
+        if (source == _PickedMediaType.document && album.text.trim().isEmpty) {
+          album.text = 'Documentos';
+        } else if (source == _PickedMediaType.document &&
+            album.text.trim() == 'Geral') {
+          album.text = 'Documentos';
+        }
+      });
     }
   }
 
@@ -1627,13 +1821,25 @@ class _PhotoMemorySheetState extends State<PhotoMemorySheet> {
       if (file != null) {
         url = await widget.repository.uploadPhotoFile(file!);
         final ext = file!.name.split('.').last.toLowerCase();
-        tipo = ['mp4', 'webm'].contains(ext) ? 'video' : 'imagem';
+        if (pickedType == _PickedMediaType.document) {
+          tipo = 'arquivo';
+        } else if (pickedType == _PickedMediaType.video ||
+            ['mp4', 'webm'].contains(ext)) {
+          tipo = 'video';
+        } else if (_documentExtensions.contains(ext)) {
+          tipo = 'arquivo';
+        } else {
+          tipo = 'imagem';
+        }
       }
+      final fileName = file?.name ?? widget.item?.data['fileName']?.toString();
       await widget.onSave({
         'url': url,
         'tipo': tipo,
         'texto': texto.text.trim(),
         'album': album.text.trim().isEmpty ? 'Geral' : album.text.trim(),
+        if (fileName != null && fileName.trim().isNotEmpty)
+          'fileName': fileName.trim(),
         if (date != null) 'data': _datePayload(date!),
       });
       if (mounted) Navigator.pop(context);
@@ -1655,7 +1861,7 @@ class _PhotoMemorySheetState extends State<PhotoMemorySheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              widget.item == null ? 'Adicionar memória' : 'Editar memória',
+              widget.item == null ? 'Adicionar item' : 'Editar item',
               style: TextStyle(
                 color: palette.primary,
                 fontWeight: FontWeight.w900,
@@ -1664,19 +1870,21 @@ class _PhotoMemorySheetState extends State<PhotoMemorySheet> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Escolha a mídia, organize por álbum e marque a data pelo calendário.',
+              'Escolha uma foto, vídeo ou documento, organize por álbum ou pasta e marque a data.',
               style: TextStyle(color: palette.muted, height: 1.35),
             ),
             const SizedBox(height: 16),
             FamilyOutlinedButton.icon(
               onPressed: saving ? null : _pickFile,
               icon: const Icon(FamilyIcons.uploadFile),
-              label: Text(file == null ? 'Escolher foto ou vídeo' : file!.name),
+              label: Text(
+                file == null ? 'Escolher foto, vídeo ou arquivo' : file!.name,
+              ),
             ),
             const SizedBox(height: 12),
             FamilyTextField(
               controller: album,
-              decoration: const InputDecoration(labelText: 'Álbum'),
+              decoration: const InputDecoration(labelText: 'Álbum ou pasta'),
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _save(),
             ),
@@ -1995,9 +2203,17 @@ class _PhotoViewer extends StatelessWidget {
 
   final FamilyItem item;
 
+  Future<void> _openFile() async {
+    final uri = Uri.tryParse(_photoUrl(item));
+    if (uri == null) return;
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
+    final isDocument = item.tipo == 'arquivo';
+    final fileName = _fileNameFor(item);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 760),
       child: Column(
@@ -2015,22 +2231,63 @@ class _PhotoViewer extends StatelessWidget {
           const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(18),
-            child: item.tipo == 'video'
+            child: isDocument
                 ? Container(
-                    height: 260,
+                    padding: const EdgeInsets.symmetric(vertical: 28),
                     color: palette.primary.withValues(alpha: .08),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      FamilyIcons.playCircleFill,
-                      color: palette.primary,
-                      size: 72,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _iconForExtension(_fileExtension(fileName)),
+                          color: palette.primary,
+                          size: 72,
+                        ),
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Text(
+                            fileName,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _fileTypeLabel(item),
+                          style: TextStyle(
+                            color: palette.muted,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        FamilyFilledButton.icon(
+                          onPressed: _openFile,
+                          icon: const Icon(FamilyIcons.openInNew, size: 18),
+                          label: const Text('Abrir arquivo'),
+                        ),
+                      ],
                     ),
                   )
-                : Image.network(
-                    _photoUrl(item),
-                    headers: authenticatedMediaHeaders(),
-                    fit: BoxFit.contain,
-                  ),
+                : item.tipo == 'video'
+                    ? Container(
+                        height: 260,
+                        color: palette.primary.withValues(alpha: .08),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          FamilyIcons.playCircleFill,
+                          color: palette.primary,
+                          size: 72,
+                        ),
+                      )
+                    : Image.network(
+                        _photoUrl(item),
+                        headers: authenticatedMediaHeaders(),
+                        fit: BoxFit.contain,
+                      ),
           ),
           if (item.subtitle.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -2045,12 +2302,56 @@ class _PhotoViewer extends StatelessWidget {
   }
 }
 
+String _fileNameFor(FamilyItem item) {
+  final stored = item.data['fileName']?.toString().trim() ?? '';
+  if (stored.isNotEmpty) return stored;
+  final url = item.url.split('/').last.trim();
+  return url.isEmpty ? 'Arquivo' : url;
+}
+
+String _fileExtension(String fileName) {
+  final value = fileName.trim();
+  final dot = value.lastIndexOf('.');
+  if (dot < 0 || dot == value.length - 1) return '';
+  return value.substring(dot + 1).toLowerCase();
+}
+
+String _fileTypeLabel(FamilyItem item) {
+  final extension = _fileExtension(_fileNameFor(item));
+  if (item.tipo == 'video') return 'Vídeo';
+  if (item.tipo != 'arquivo') return 'Foto';
+  return extension.isEmpty ? 'Arquivo' : 'Arquivo ${extension.toUpperCase()}';
+}
+
+IconData _iconForExtension(String extension) {
+  return switch (extension.toLowerCase()) {
+    'pdf' || 'doc' || 'docx' || 'txt' || 'odt' => FamilyIcons.menuBookOutlined,
+    'xls' || 'xlsx' || 'csv' => FamilyIcons.gridOnOutlined,
+    'ppt' || 'pptx' => FamilyIcons.collectionsBookmarkOutlined,
+    'zip' || 'rar' || '7z' => FamilyIcons.uploadFile,
+    _ => FamilyIcons.uploadFile,
+  };
+}
+
+const _documentExtensions = {
+  'pdf',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'txt',
+  'csv',
+  'zip',
+};
+
 String _titleFor(String resource, String fallback) {
   return switch (resource) {
     'musicas' => 'Playlist do Nosso Amor',
     'cartas' => 'Cartas de Amor',
     'notas' => 'Notas',
-    'fotos' => 'Nossa Galeria de Memórias',
+    'fotos' => 'Fotos e Documentos',
     _ => fallback,
   };
 }
@@ -2067,6 +2368,7 @@ String _subtitleFor(String resource) {
     'musicas' => 'Nossa trilha de memórias.',
     'cartas' => 'Cartas para quem você ama.',
     'notas' => 'Ideias e lembretes da família.',
+    'fotos' => 'Fotos, vídeos e documentos da família.',
     _ => '',
   };
 }
@@ -2076,7 +2378,7 @@ String _actionLabelFor(String resource) {
     'musicas' => 'Adicionar Nova Música',
     'cartas' => 'Escrever Nova Carta',
     'notas' => 'Nova Nota',
-    'fotos' => 'Adicionar Memória',
+    'fotos' => 'Adicionar item',
     _ => 'Adicionar',
   };
 }
@@ -2103,7 +2405,7 @@ String _resourceCountLabel(String resource) {
     'musicas' => 'Músicas',
     'cartas' => 'Cartas',
     'notas' => 'Notas',
-    'fotos' => 'Memórias',
+    'fotos' => 'Itens',
     _ => 'Itens',
   };
 }

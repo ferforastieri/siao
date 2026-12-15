@@ -151,6 +151,7 @@ class MusicPlaybackController extends ChangeNotifier
         a.title == b.title &&
         a.artist == b.artist &&
         a.thumbnailUrl == b.thumbnailUrl &&
+        a.playlistId == b.playlistId &&
         a.playing == b.playing &&
         a.positionSeconds == b.positionSeconds &&
         a.updatedAt == b.updatedAt &&
@@ -436,9 +437,15 @@ class MusicPlaybackController extends ChangeNotifier
     }
   }
 
-  void playItem(String itemId) {
+  void playItem(String itemId, {String? playlistId}) {
     if (_busy) return;
-    unawaited(_sendRoomAction('playItem', extra: {'itemId': itemId}));
+    unawaited(
+      _sendRoomAction('playItem', extra: {
+        'itemId': itemId,
+        if (playlistId != null && playlistId.isNotEmpty)
+          'playlistId': playlistId,
+      }),
+    );
   }
 
   void previous() {

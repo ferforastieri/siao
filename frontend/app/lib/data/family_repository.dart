@@ -41,6 +41,7 @@ class FamilyRepository {
     int page,
     int limit, {
     String? album,
+    String? tipo,
   }) async {
     final data = await api.get<dynamic>(
       '/$resource',
@@ -48,6 +49,7 @@ class FamilyRepository {
         'page': page,
         'limit': limit,
         if (album != null && album.trim().isNotEmpty) 'album': album.trim(),
+        if (tipo != null && tipo.trim().isNotEmpty) 'tipo': tipo.trim(),
       },
     );
     return _paginated(

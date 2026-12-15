@@ -6,6 +6,7 @@ import { badRequest, envelope, notFound, paginated, parseBody, queryInt } from '
 import { execute, iso, jsonArray, now, queryAll, queryOne } from '../db';
 import { sendNotification } from '../jobs';
 import { broadcastToTenant, syncTenantMusicRoom } from '../realtime-service';
+import { resolvePlaylistId } from './playlists';
 import {
   fetchYoutubeMetadata,
   parseYoutubeVideoId,
@@ -304,6 +305,7 @@ interface MusicaRow {
   link_spotify: string;
   descricao: string | null;
   momento: string;
+  playlist_id: string | null;
   data: number;
   created_at: number;
   updated_at: number;
@@ -322,6 +324,7 @@ function musicaDto(row: MusicaRow) {
     thumbnailUrl: youtubeId ? youtubeThumbnailUrl(youtubeId) : null,
     descricao: row.descricao,
     momento: row.momento,
+    playlistId: row.playlist_id,
     data: iso(row.data),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -335,6 +338,7 @@ const musicaSchema = z.object({
   linkSpotify: z.string().optional(),
   momento: z.string().optional(),
   descricao: z.string().optional(),
+  playlistId: z.string().optional(),
   data: z.string().optional(),
 });
 
@@ -353,16 +357,20 @@ const findMusica = async (c: Ctx, id: string) => {
 musicasRoutes.get('/', async (c) => {
   const principal = c.get('principal');
   const { page, limit } = pageParams(c, 100, 100);
+  const playlistId = c.req.query('playlistId')?.trim();
+  const filterSql = playlistId ? ' AND playlist_id = ?' : '';
+  const filterParams = playlistId ? [playlistId] : [];
   const [rows, total] = await Promise.all([
     queryAll<MusicaRow>(
       c.env.DB,
-      'SELECT * FROM musicas WHERE tenant_id = ? ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?',
-      [principal.tenantId, limit, (page - 1) * limit],
+      `SELECT * FROM musicas WHERE tenant_id = ?${filterSql}
+       ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?`,
+      [principal.tenantId, ...filterParams, limit, (page - 1) * limit],
     ),
     queryOne<{ count: number }>(
       c.env.DB,
-      'SELECT COUNT(*) AS count FROM musicas WHERE tenant_id = ?',
-      [principal.tenantId],
+      `SELECT COUNT(*) AS count FROM musicas WHERE tenant_id = ?${filterSql}`,
+      [principal.tenantId, ...filterParams],
     ),
   ]);
   return envelope(c, paginated(rows.map(musicaDto), total?.count ?? 0, page, limit));
@@ -387,12 +395,17 @@ musicasRoutes.post('/', async (c) => {
   const titulo = body.titulo?.trim() || metadata?.title || 'Música do YouTube';
   const artista = body.artista?.trim() || metadata?.artist || 'YouTube';
   const momento = body.momento?.trim() || 'Nossa playlist';
+  const playlistId = await resolvePlaylistId(
+    c.env,
+    principal.tenantId,
+    body.playlistId,
+  );
   const id = crypto.randomUUID();
   const timestamp = now();
   await execute(
     c.env.DB,
-    `INSERT INTO musicas (id, tenant_id, titulo, artista, link_spotify, descricao, momento, data, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO musicas (id, tenant_id, titulo, artista, link_spotify, descricao, momento, playlist_id, data, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       principal.tenantId,
@@ -401,6 +414,7 @@ musicasRoutes.post('/', async (c) => {
       youtubeWatchUrl(videoId),
       body.descricao?.trim() || null,
       momento,
+      playlistId,
       dateValue(body.data, timestamp),
       timestamp,
       timestamp,
@@ -461,6 +475,15 @@ musicasRoutes.put('/:id', async (c) => {
   if (body.descricao !== undefined) {
     sets.push('descricao = ?');
     params.push(body.descricao.trim() || null);
+  }
+  if (body.playlistId !== undefined) {
+    const playlistId = await resolvePlaylistId(
+      c.env,
+      principal.tenantId,
+      body.playlistId,
+    );
+    sets.push('playlist_id = ?');
+    params.push(playlistId);
   }
   if (body.data !== undefined) {
     sets.push('data = ?');

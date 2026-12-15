@@ -10,7 +10,6 @@ import '../../../core/navigation/app_navigation.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/toast/toast_controller.dart';
 import '../../../data/family_repository.dart';
-import '../../admin/presentation/admin_chooser_page.dart';
 import '../../admin/presentation/admin_page.dart';
 import '../../chat/presentation/chat_page.dart';
 import '../../content/presentation/editable_text_collection_page.dart';
@@ -76,11 +75,12 @@ GoRouter buildRouter(
         if (user?.isAdmin != true && user?.isPlatformAdmin != true) {
           return '/inicio';
         }
+        if (path == '/admin') return '/perfil';
         if (path == '/admin/familia' && user?.isAdmin != true) {
-          return '/admin';
+          return '/perfil';
         }
         if (path == '/admin/site' && user?.isPlatformAdmin != true) {
-          return '/admin';
+          return '/perfil';
         }
       }
       if (accessKey != null && auth.user?.canAccess(accessKey) != true) {
@@ -145,23 +145,13 @@ GoRouter buildRouter(
           ),
           GoRoute(
             path: '/atalhos/memorias',
+            redirect: (context, state) => '/galeria',
+          ),
+          GoRoute(
+            path: '/atalhos/mais',
             pageBuilder: (context, state) => _page(MobileOptionsPage(
-              title: 'Memórias',
+              title: 'Mais opções',
               items: [
-                if (auth.user?.canAccess('memorias') == true)
-                  const MobileOptionItem(
-                    label: 'Memórias em Fotos',
-                    description: 'Fotos, vídeos e álbuns da família.',
-                    path: '/galeria',
-                    icon: FamilyIcons.photoLibraryOutlined,
-                  ),
-                if (auth.user?.canAccess('playlist') == true)
-                  const MobileOptionItem(
-                    label: 'Nossa Playlist',
-                    description: 'Músicas que marcaram nossa história.',
-                    path: '/playlist',
-                    icon: FamilyIcons.musicNoteOutlined,
-                  ),
                 if (auth.user?.canAccess('cartas') == true)
                   const MobileOptionItem(
                     label: 'Carta de Amor',
@@ -177,14 +167,6 @@ GoRouter buildRouter(
                     path: '/nossa-historia',
                     icon: FamilyIcons.menuBookOutlined,
                   ),
-              ],
-            )),
-          ),
-          GoRoute(
-            path: '/atalhos/mais',
-            pageBuilder: (context, state) => _page(MobileOptionsPage(
-              title: 'Mais opções',
-              items: [
                 if (auth.user?.canAccess('jogos') == true)
                   const MobileOptionItem(
                     label: 'Jogos do Amor',
@@ -268,7 +250,7 @@ GoRouter buildRouter(
           GoRoute(
             path: '/galeria',
             pageBuilder: (context, state) => _page(ResourcePage(
-                title: 'Memórias em Fotos',
+                title: 'Fotos e Documentos',
                 resource: 'fotos',
                 repository: repository,
                 toast: toast)),
@@ -322,9 +304,7 @@ GoRouter buildRouter(
           ),
           GoRoute(
             path: '/admin',
-            pageBuilder: (context, state) => _page(
-              AdminChooserPage(auth: auth),
-            ),
+            redirect: (context, state) => '/perfil',
           ),
           GoRoute(
             path: '/admin/familia',

@@ -9,6 +9,7 @@ interface MusicTrackRow {
   titulo: string;
   artista: string;
   link_spotify: string;
+  playlist_id: string | null;
 }
 
 interface MusicTrack {
@@ -17,6 +18,7 @@ interface MusicTrack {
   title: string;
   artist: string;
   thumbnailUrl: string;
+  playlistId: string | null;
 }
 
 interface MusicRoomState {
@@ -25,6 +27,7 @@ interface MusicRoomState {
   title: string | null;
   artist: string | null;
   thumbnailUrl: string | null;
+  playlistId: string | null;
   playing: boolean;
   positionSeconds: number;
   updatedAt: number;
@@ -42,6 +45,7 @@ function emptyMusicRoom(timestamp: number): MusicRoomState {
     title: null,
     artist: null,
     thumbnailUrl: null,
+    playlistId: null,
     playing: false,
     positionSeconds: 0,
     updatedAt: timestamp,
@@ -192,7 +196,7 @@ export class TenantRealtime extends DurableObject<Env> {
   private async loadPlaylistTracks(tenantId: string): Promise<MusicTrack[]> {
     const rows = await queryAll<MusicTrackRow>(
       this.env.DB,
-      `SELECT id, titulo, artista, link_spotify
+      `SELECT id, titulo, artista, link_spotify, playlist_id
          FROM musicas
         WHERE tenant_id = ?
         ORDER BY created_at ASC, id ASC`,
@@ -208,6 +212,7 @@ export class TenantRealtime extends DurableObject<Env> {
         title: row.titulo,
         artist: row.artista,
         thumbnailUrl: youtubeThumbnailUrl(youtubeId),
+        playlistId: row.playlist_id ?? null,
       });
     }
     return tracks;
@@ -231,24 +236,36 @@ export class TenantRealtime extends DurableObject<Env> {
     }
     const data = (payload ?? {}) as Record<string, unknown>;
     const action = typeof data.action === 'string' ? data.action : '';
-    const tracks = await this.loadPlaylistTracks(session.tenantId);
+    const allTracks = await this.loadPlaylistTracks(session.tenantId);
+    const requestedPlaylistId =
+      typeof data.playlistId === 'string' && data.playlistId.trim()
+        ? data.playlistId.trim()
+        : null;
     const timestamp = Date.now();
     const actor = { updatedBy: session.userId, updatedByName: session.name };
     let next: MusicRoomState = current;
     let changed = false;
     const findTrack = (id: unknown) =>
-      typeof id === 'string' ? tracks.find((track) => track.id === id) ?? null : null;
+      typeof id === 'string'
+        ? allTracks.find((track) => track.id === id) ?? null
+        : null;
+    const tracksForPlaylist = (playlistId: string | null) =>
+      playlistId
+        ? allTracks.filter((track) => track.playlistId === playlistId)
+        : allTracks;
     const withTrack = (
       track: MusicTrack,
       playing: boolean,
       positionSeconds: number,
       ended = false,
+      playlistId = track.playlistId ?? current.playlistId ?? null,
     ): MusicRoomState => ({
       itemId: track.id,
       youtubeId: track.youtubeId,
       title: track.title,
       artist: track.artist,
       thumbnailUrl: track.thumbnailUrl,
+      playlistId,
       playing,
       positionSeconds,
       updatedAt: timestamp,
@@ -259,10 +276,17 @@ export class TenantRealtime extends DurableObject<Env> {
     switch (action) {
       case 'play':
       case 'playItem': {
+        const requestedTrack = findTrack(data.itemId);
+        const scopePlaylistId =
+          requestedTrack?.playlistId ??
+          (action === 'play' && current.itemId && !data.itemId
+            ? current.playlistId ?? requestedPlaylistId
+            : requestedPlaylistId ?? current.playlistId);
+        const scopedTracks = tracksForPlaylist(scopePlaylistId);
         const selected =
-          findTrack(data.itemId) ??
+          requestedTrack ??
           (action === 'play' && current.itemId ? findTrack(current.itemId) : null) ??
-          tracks[0] ??
+          scopedTracks[0] ??
           null;
         if (!selected) throw new Error('A playlist ainda não tem músicas para tocar.');
         const keepPosition =
@@ -274,6 +298,8 @@ export class TenantRealtime extends DurableObject<Env> {
             data.positionSeconds,
             keepPosition ? current.positionSeconds : 0,
           ),
+          false,
+          selected.playlistId ?? scopePlaylistId ?? null,
         );
         changed = true;
         break;
@@ -294,8 +320,13 @@ export class TenantRealtime extends DurableObject<Env> {
       case 'resume': {
         const selected = findTrack(current.itemId);
         if (!selected) {
-          if (!tracks.length) throw new Error('A playlist ainda não tem músicas para tocar.');
-          next = withTrack(tracks[0], true, 0);
+          const scopedTracks = tracksForPlaylist(
+            current.playlistId ?? requestedPlaylistId,
+          );
+          if (!scopedTracks.length) {
+            throw new Error('A playlist ainda não tem músicas para tocar.');
+          }
+          next = withTrack(scopedTracks[0], true, 0);
         } else {
           next = {
             ...current,
@@ -303,6 +334,7 @@ export class TenantRealtime extends DurableObject<Env> {
             title: selected.title,
             artist: selected.artist,
             thumbnailUrl: selected.thumbnailUrl,
+            playlistId: selected.playlistId ?? current.playlistId ?? null,
             playing: true,
             positionSeconds: parsePosition(data.positionSeconds, current.positionSeconds),
             updatedAt: timestamp,
@@ -331,6 +363,11 @@ export class TenantRealtime extends DurableObject<Env> {
         if (action === 'autoNext' && fromItemId && current.itemId !== fromItemId) {
           return { data: current, message: 'Requisição concluída.' };
         }
+        const activePlaylistId =
+          current.playlistId ??
+          allTracks.find((track) => track.id === current.itemId)?.playlistId ??
+          requestedPlaylistId;
+        const tracks = tracksForPlaylist(activePlaylistId);
         if (!tracks.length) {
           if (current.itemId || current.playing) {
             next = { ...emptyMusicRoom(timestamp), ...actor, ended: true };
@@ -351,14 +388,14 @@ export class TenantRealtime extends DurableObject<Env> {
             };
           } else {
             const targetIndex = currentIndex <= 0 ? 0 : currentIndex - 1;
-            next = withTrack(tracks[targetIndex], true, 0);
+            next = withTrack(tracks[targetIndex], true, 0, false, activePlaylistId);
           }
           changed = true;
           break;
         }
         const targetIndex = currentIndex + 1;
         if (targetIndex < tracks.length) {
-          next = withTrack(tracks[targetIndex], true, 0);
+          next = withTrack(tracks[targetIndex], true, 0, false, activePlaylistId);
         } else {
           next = { ...emptyMusicRoom(timestamp), ...actor, ended: true };
         }
@@ -399,11 +436,13 @@ export class TenantRealtime extends DurableObject<Env> {
       return;
     }
     if (current) {
+      const currentPlaylistId = current.playlistId ?? stored.playlistId ?? null;
       const metadataChanged =
         stored.youtubeId !== current.youtubeId ||
         stored.title !== current.title ||
         stored.artist !== current.artist ||
-        stored.thumbnailUrl !== current.thumbnailUrl;
+        stored.thumbnailUrl !== current.thumbnailUrl ||
+        stored.playlistId !== currentPlaylistId;
       if (!metadataChanged) return;
       const timestamp = Date.now();
       const positionSeconds = stored.playing
@@ -416,6 +455,7 @@ export class TenantRealtime extends DurableObject<Env> {
         title: current.title,
         artist: current.artist,
         thumbnailUrl: current.thumbnailUrl,
+        playlistId: currentPlaylistId,
         positionSeconds,
         updatedAt: timestamp,
       };
