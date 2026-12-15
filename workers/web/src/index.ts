@@ -42,7 +42,30 @@ export default {
 
     // Everything else is a static asset: the prerendered index.html, its
     // assets and the Flutter bundle.
-    return env.ASSETS.fetch(request);
+    const response = await env.ASSETS.fetch(request);
+    let cacheControl: string | null = null;
+    if (url.pathname === '/' || url.pathname === '/index.html') {
+      cacheControl = 'no-cache, must-revalidate';
+    } else if (
+      url.pathname === '/flutter_bootstrap.js' ||
+      url.pathname === '/flutter_service_worker.js'
+    ) {
+      cacheControl = 'no-cache, must-revalidate';
+    } else if (/^\/main\.dart\.[0-9a-f]{8,}\.js$/.test(url.pathname)) {
+      cacheControl = 'public, max-age=31536000, immutable';
+    } else if (url.pathname.startsWith('/assets/')) {
+      cacheControl = 'public, max-age=31536000, immutable';
+    }
+    if (cacheControl) {
+      const headers = new Headers(response.headers);
+      headers.set('Cache-Control', cacheControl);
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+    return response;
   },
   async queue(batch: MessageBatch<unknown>, env: Env, ctx: ExecutionContext): Promise<void> {
     return api.queue(batch, env);

@@ -40,12 +40,67 @@ Future<void> main(List<String> arguments) async {
     _shell(siteUrl),
     fallbackBefore: '<script src="web-push.js"></script>',
   );
+  final hashedAssets = await _hashedAssetMap(buildDir);
+  if (hashedAssets.isNotEmpty) {
+    final keys = hashedAssets.keys.toList()
+      ..sort((left, right) => right.length.compareTo(left.length));
+    for (final base in keys) {
+      html = html.replaceAll(base, hashedAssets[base]!);
+    }
+  }
   await index.writeAsString(html);
 
   await _versionFontAssets(buildDir);
+  await _patchBootstrap(buildDir);
   await File('${buildDir.path}/sitemap.xml').writeAsString(_sitemap(siteUrl));
   await File('${buildDir.path}/robots.txt').writeAsString(_robots(siteUrl));
   stdout.writeln('SEO prerender written to ${buildDir.path}.');
+}
+
+Future<Map<String, String>> _hashedAssetMap(Directory buildDir) async {
+  final manifest = File('${buildDir.path}/precache_manifest.json');
+  if (!await manifest.exists()) return const {};
+  try {
+    final decoded = jsonDecode(await manifest.readAsString());
+    if (decoded is! Map) return const {};
+    final entries = decoded['entries'];
+    if (entries is! List) return const {};
+    final map = <String, String>{};
+    for (final entry in entries) {
+      if (entry is! Map) continue;
+      final url = entry['url'];
+      if (url is! String || entry['urlHashed'] != true) continue;
+      final base = _unhashAssetUrl(url);
+      if (base != null) map[base] = url;
+    }
+    return map;
+  } catch (_) {
+    return const {};
+  }
+}
+
+String? _unhashAssetUrl(String path) {
+  final slash = path.lastIndexOf('/');
+  final directory = slash >= 0 ? path.substring(0, slash + 1) : '';
+  final filename = slash >= 0 ? path.substring(slash + 1) : path;
+  final dot = filename.lastIndexOf('.');
+  if (dot <= 0) return null;
+  final stem = filename.substring(0, dot);
+  final extension = filename.substring(dot);
+  final match = RegExp(r'^(.*)\.([0-9a-f]{8,16})$').firstMatch(stem);
+  if (match == null) return null;
+  return '$directory${match.group(1)}$extension';
+}
+
+Future<void> _patchBootstrap(Directory buildDir) async {
+  final bootstrap = File('${buildDir.path}/flutter_bootstrap.js');
+  if (!await bootstrap.exists()) return;
+  final original = await bootstrap.readAsString();
+  final cleaned = original.replaceAll(
+    RegExp(r'\n\s*serviceWorkerSettings:\s*\{[\s\S]*?\},?'),
+    '',
+  );
+  if (cleaned != original) await bootstrap.writeAsString(cleaned);
 }
 
 /// Adds a content hash to the Flutter web font manifest and font files.

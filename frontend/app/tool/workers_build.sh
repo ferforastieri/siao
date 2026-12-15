@@ -35,6 +35,7 @@ cd "$APP"
 flutter pub get
 flutter build web --release --base-href / \
   --no-wasm-dry-run \
+  --web-content-hash \
   --dart-define=API_BASE_URL="$API_BASE_URL" \
   --dart-define=SOCKET_URL="$SOCKET_URL" \
   --dart-define=LANDING_URL="$LANDING_URL" \

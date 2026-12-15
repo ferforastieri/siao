@@ -18,7 +18,6 @@ import 'core/toast/toast_overlay.dart';
 import 'core/update/update_checker.dart';
 import 'core/widgets/app_brand.dart';
 import 'core/widgets/app_scroll_behavior.dart';
-import 'core/widgets/skeleton.dart';
 import 'data/family_repository.dart';
 import 'features/shell/presentation/app_router.dart';
 
@@ -186,26 +185,6 @@ class _MyFamilyAppState extends State<MyFamilyApp> {
     return ListenableBuilder(
       listenable: Listenable.merge([auth, themes]),
       builder: (context, _) {
-        if (auth.loading) {
-          return MaterialApp(
-            title: 'Sião',
-            debugShowCheckedModeBanner: false,
-            scrollBehavior: const AppScrollBehavior(),
-            theme: buildAppTheme(
-              color: themes.color,
-              mode: themes.mode,
-              font: themes.font,
-              primary: themes.primary,
-            ),
-            builder: (context, child) => _AppTextScale(
-              child: child ?? const SizedBox.shrink(),
-            ),
-            home: ToastOverlay(
-              controller: toast,
-              child: const _SystemSafeArea(child: _BootSplash()),
-            ),
-          );
-        }
         return AppBrandScope(
           auth: auth,
           child: MusicScope(
@@ -233,38 +212,6 @@ class _MyFamilyAppState extends State<MyFamilyApp> {
           ),
         );
       },
-    );
-  }
-}
-
-class _BootSplash extends StatelessWidget {
-  const _BootSplash();
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return ColoredBox(
-      color: palette.bgStart,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset('assets/brand/family-logo.png', width: 96),
-            const SizedBox(height: 20),
-            const SkeletonBox(width: 120, height: 12, borderRadius: 999),
-            const SizedBox(height: 14),
-            Text(
-              'Conectando...',
-              style: TextStyle(
-                color: palette.muted,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                letterSpacing: .2,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

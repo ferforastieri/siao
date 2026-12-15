@@ -16,6 +16,35 @@
     <link rel="apple-touch-icon" href="icons/Icon-192.png">
     <link rel="manifest" href="manifest.json">
     <!-- SEO_HEAD_END -->
+    <script>
+      (function () {
+        var root = document.documentElement;
+        root.classList.add('siao-js');
+        try {
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistration().then(function (registration) {
+              if (!registration) return;
+              var workers = [
+                registration.installing,
+                registration.waiting,
+                registration.active,
+              ].filter(Boolean);
+              var legacyFlutter = workers.some(function (worker) {
+                return (worker.scriptURL || '').indexOf('flutter_service_worker.js') !== -1;
+              });
+              if (legacyFlutter) registration.unregister().catch(function () {});
+            }).catch(function () {});
+          }
+          if (window.caches && window.caches.keys) {
+            window.caches.keys().then(function (keys) {
+              keys.forEach(function (key) {
+                if (/flutter/i.test(key)) window.caches.delete(key);
+              });
+            }).catch(function () {});
+          }
+        } catch (_) {}
+      })();
+    </script>
     <style>
       :root {
         --siao-wine: #9f4d4d;
@@ -30,11 +59,12 @@
       html, body {
         margin: 0;
         min-height: 100%;
-        background: var(--siao-paper);
+        background: linear-gradient(180deg, var(--siao-paper) 0%, var(--siao-paper-deep) 100%) fixed;
         color: var(--siao-ink);
         font-family: "Nunito Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
         scrollbar-width: none;
       }
+      html.siao-js #seo-shell { display: none !important; }
       body::-webkit-scrollbar { display: none; }
       #seo-shell {
         position: relative;
@@ -265,24 +295,5 @@
     </div>
     <script src="web-push.js"></script>
     <script src="flutter_bootstrap.js" async></script>
-    <script>
-      (function () {
-        var shell = document.getElementById('seo-shell');
-        if (!shell) return;
-        var done = false;
-        function hideShell() {
-          if (done) return;
-          if (document.querySelector('flutter-view, flt-glass-pane')) {
-            done = true;
-            shell.setAttribute('aria-hidden', 'true');
-            shell.inert = true;
-            observer.disconnect();
-          }
-        }
-        var observer = new MutationObserver(hideShell);
-        observer.observe(document.body, { childList: true, subtree: true });
-        hideShell();
-      })();
-    </script>
   </body>
 </html>

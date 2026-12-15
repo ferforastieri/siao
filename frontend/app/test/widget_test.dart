@@ -11,7 +11,6 @@ import 'package:siao/core/socket/socket_client.dart';
 import 'package:siao/core/theme/app_theme.dart';
 import 'package:siao/core/theme/theme_controller.dart';
 import 'package:siao/core/toast/toast_controller.dart';
-import 'package:siao/core/widgets/skeleton.dart';
 import 'package:siao/data/family_repository.dart';
 import 'package:siao/features/shell/presentation/app_router.dart';
 import 'package:siao/main.dart';
@@ -29,9 +28,11 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('shows loading while auth bootstraps', (tester) async {
+  testWidgets('opens the landing immediately while auth bootstraps',
+      (tester) async {
     final socket = SocketClient();
     final auth = AuthController(socket);
+    addTearDown(auth.dispose);
     final repository = FamilyRepository(socket);
     await tester.pumpWidget(
       MyFamilyApp(
@@ -44,13 +45,18 @@ void main() {
         repository: repository,
       ),
     );
+    await tester.pump();
 
-    expect(find.byType(SkeletonBox), findsOneWidget);
-    expect(find.byType(Image), findsOneWidget);
-    expect(find.text('Conectando...'), findsOneWidget);
+    expect(find.text('Conectando...'), findsNothing);
+    expect(
+      find.text('Sua família não cabe em um grupo de mensagens.'),
+      findsOneWidget,
+    );
+    expect(find.text('Criar minha família'), findsWidgets);
   });
 
-  testWidgets('a cached user still waits on the splash', (tester) async {
+  testWidgets('a cached user goes straight into the app without a splash',
+      (tester) async {
     SharedPreferences.setMockInitialValues({
       'auth.cachedUser': jsonEncode(_cachedUser),
     });
@@ -71,10 +77,17 @@ void main() {
         repository: repository,
       ),
     );
+    await tester.pump();
 
-    expect(find.byType(SkeletonBox), findsOneWidget);
-    expect(find.text('Conectando...'), findsOneWidget);
+    expect(find.text('Conectando...'), findsNothing);
     expect(find.text('Criar minha família'), findsNothing);
+    expect(find.text('Início'), findsWidgets);
+
+    // Deixa as tentativas automáticas da Home terminarem antes de encerrar.
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
   });
 
   testWidgets('signed-out app opens the landing with app components',

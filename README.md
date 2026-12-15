@@ -147,6 +147,7 @@ Para Android, use o mesmo comando com um dispositivo ou emulador conectado.
 ```bash
 cd frontend/app
 flutter build web --release --base-href / \
+  --no-wasm-dry-run --web-content-hash \
   --dart-define=API_BASE_URL=http://localhost:8787/api \
   --dart-define=SOCKET_URL=http://localhost:8787
 dart run tool/prerender.dart http://localhost:8080

@@ -91,7 +91,7 @@ flutter run -d <device-id> \
 
 ```bash
 flutter analyze
-flutter build web --release --no-wasm-dry-run
+flutter build web --release --no-wasm-dry-run --web-content-hash
 flutter build apk --debug
 flutter build apk --release
 ```

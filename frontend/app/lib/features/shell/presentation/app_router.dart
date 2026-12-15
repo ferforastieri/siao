@@ -66,7 +66,9 @@ GoRouter buildRouter(
         ).toString();
       }
       if (path == '/login' || path == '/boas-vindas') return '/inicio';
-      if (path == '/') return null;
+      if (path == '/') {
+        return state.uri.queryParameters.isEmpty ? '/inicio' : null;
+      }
       if (path == '/criar-familia') return '/inicio';
       final accessKey = _accessForPath(path);
       final adminPath = path == '/admin' || path.startsWith('/admin/');
