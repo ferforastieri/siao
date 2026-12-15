@@ -1,5 +1,4 @@
 import 'dart:async';
-import '../../../core/widgets/app_brand.dart';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -230,7 +229,6 @@ class _HomePageState extends State<HomePage> {
                     title: 'Sião',
                     subtitle: 'Memórias da nossa família.',
                     icon: FamilyIcons.favoriteOutline,
-                    leading: _HomeLogoMark(),
                     showBackButton: false,
                   ),
                 ),
@@ -239,35 +237,6 @@ class _HomePageState extends State<HomePage> {
             );
           },
         ),
-      ),
-    );
-  }
-}
-
-class _HomeLogoMark extends StatelessWidget {
-  const _HomeLogoMark();
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Container(
-      width: 42,
-      height: 42,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: palette.card.withValues(alpha: .92),
-        shape: BoxShape.circle,
-        border: Border.all(color: palette.primary.withValues(alpha: .22)),
-        boxShadow: [
-          BoxShadow(
-            color: palette.primary.withValues(alpha: .14),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: ClipOval(
-        child: const AppBrandLogo(fit: BoxFit.cover),
       ),
     );
   }

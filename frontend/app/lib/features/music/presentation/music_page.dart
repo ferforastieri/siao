@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:family_ui/family_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/chat/chat_controller.dart';
+import '../../../core/music/music_playback_controller.dart';
 import '../../../core/music/music_room.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
@@ -40,105 +39,51 @@ class MusicPage extends StatefulWidget {
 }
 
 class _MusicPageState extends State<MusicPage> {
-  late final YoutubePlayerController _player;
-  StreamSubscription<YoutubePlayerValue>? _playerSub;
-  StreamSubscription<YoutubeVideoState>? _videoSub;
-  final _position = ValueNotifier<Duration>(Duration.zero);
-  final _duration = ValueNotifier<Duration>(Duration.zero);
-  final _playerState = ValueNotifier<PlayerState>(PlayerState.unknown);
-
+  MusicPlaybackController? _music;
   List<MusicTrack> _tracks = const [];
-  MusicRoomState _room = const MusicRoomState();
-  DateTime _roomAnchor = DateTime.now();
   bool _loading = true;
   Object? _error;
-  bool _realtimeOffline = false;
   bool _needsResync = false;
-  bool _busy = false;
   bool _didHandleInitialTrack = false;
-  String? _initialTrackId;
-  String? _loadedItemId;
-  String? _loadedYoutubeId;
-  String? _endedGuardItemId;
-  String? _errorVideoId;
-  bool _showJoinPrompt = false;
-  Timer? _driftTimer;
-  Timer? _joinPromptTimer;
-  int _syncToken = 0;
+  bool _requestedRoom = false;
   int _loadRequest = 0;
-  bool _requestingDuration = false;
 
   @override
   void initState() {
     super.initState();
-    _player = YoutubePlayerController(
-      params: const YoutubePlayerParams(
-        showControls: false,
-        showFullscreenButton: false,
-        enableKeyboard: false,
-        enableCaption: false,
-        interfaceLanguage: 'pt',
-        strictRelatedVideos: true,
-        playsInline: true,
-        privacyEnhancedMode: true,
-        videoStateUpdateInterval: 500,
-      ),
-    );
-    _playerSub = _player.stream.listen(_onPlayerValue);
-    _videoSub = _player.videoStateStream.listen(_onVideoState);
     final socket = widget.repository.socket;
-    socket.on('music.room.updated', _handleRoomEvent);
     socket.on('musicas.changed', _handlePlaylistEvent);
     socket.on('connect', _handleSocketConnect);
     socket.on('disconnect', _handleSocketDisconnect);
-    _driftTimer = Timer.periodic(
-      const Duration(seconds: 4),
-      (_) => _correctDrift(),
-    );
-    _initialTrackId = widget.initialTrackId?.trim();
-    unawaited(_loadAll());
+    unawaited(_loadInitial());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final music = MusicScope.maybeOf(context);
+    if (!identical(_music, music)) {
+      _music = music;
+      if (music != null && !_requestedRoom) {
+        _requestedRoom = true;
+        unawaited(music.refreshRoom());
+      }
+    }
+    unawaited(_maybePlayInitialTrack());
   }
 
   @override
   void dispose() {
     final socket = widget.repository.socket;
-    socket.off('music.room.updated', _handleRoomEvent);
     socket.off('musicas.changed', _handlePlaylistEvent);
     socket.off('connect', _handleSocketConnect);
     socket.off('disconnect', _handleSocketDisconnect);
-    _driftTimer?.cancel();
-    _joinPromptTimer?.cancel();
-    _playerSub?.cancel();
-    _videoSub?.cancel();
-    unawaited(_player.close());
-    _position.dispose();
-    _duration.dispose();
-    _playerState.dispose();
     super.dispose();
   }
 
-  MusicTrack? _trackById(String? id) {
-    if (id == null) return null;
-    for (final track in _tracks) {
-      if (track.id == id) return track;
-    }
-    return null;
-  }
-
-  bool get _hasPlayableTracks => _tracks.any((track) => track.playable);
-
-  Future<List<MusicTrack>> _fetchTracks() async {
-    final result = await widget.repository.listPage('musicas', 1, 100);
-    final tracks = result.items
-        .map((item) => MusicTrack.fromJson(item.data))
-        .toList()
-      ..sort(MusicTrack.compareForPlaylist);
-    return tracks;
-  }
-
-  Future<void> _loadAll({bool silent = false}) async {
+  Future<void> _loadInitial() async {
     final request = ++_loadRequest;
-    if (!silent && mounted) {
+    if (mounted) {
       setState(() {
         _loading = true;
         _error = null;
@@ -152,43 +97,20 @@ class _MusicPageState extends State<MusicPage> {
         _loading = false;
         _error = null;
       });
-      await _fetchRoom();
-      if (!mounted || request != _loadRequest) return;
       await _maybePlayInitialTrack();
     } catch (error) {
       if (!mounted || request != _loadRequest) return;
-      if (!silent) {
-        setState(() {
-          _loading = false;
-          _error = error;
-        });
-      }
+      setState(() {
+        _loading = false;
+        _error = error;
+      });
     }
   }
 
-  Future<void> _fetchRoom() async {
-    try {
-      final raw = await widget.repository.socket.emitAck<Map<String, dynamic>>(
-        'music.room.get',
-      );
-      if (!mounted) return;
-      _realtimeOffline = false;
-      _applyRoom(MusicRoomState.fromJson(raw));
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _realtimeOffline = true);
-    }
-  }
-
-  Future<void> _maybePlayInitialTrack() async {
-    if (_didHandleInitialTrack) return;
-    final id = _initialTrackId;
-    if (id == null || id.isEmpty) return;
-    _didHandleInitialTrack = true;
-    final track = _trackById(id);
-    if (track == null || !track.playable) return;
-    if (_room.itemId == track.id && _room.playing) return;
-    await _sendRoomAction('playItem', extra: {'itemId': track.id});
+  Future<List<MusicTrack>> _fetchTracks() async {
+    final result = await widget.repository.listPage('musicas', 1, 100);
+    return result.items.map((item) => MusicTrack.fromJson(item.data)).toList()
+      ..sort(MusicTrack.compareForPlaylist);
   }
 
   void _handleSocketDisconnect(dynamic _) {
@@ -198,17 +120,17 @@ class _MusicPageState extends State<MusicPage> {
   void _handleSocketConnect(dynamic _) {
     if (!_needsResync) return;
     _needsResync = false;
-    unawaited(_resyncAll());
+    unawaited(_resync());
   }
 
-  Future<void> _resyncAll() async {
+  Future<void> _resync() async {
     try {
       final tracks = await _fetchTracks();
       if (!mounted) return;
       setState(() => _tracks = tracks);
-      await _fetchRoom();
+      await _music?.refreshRoom();
     } catch (_) {
-      // mantém o estado atual; o próximo evento ou reconexão tenta de novo
+      //
     }
   }
 
@@ -236,369 +158,50 @@ class _MusicPageState extends State<MusicPage> {
     setState(() => _tracks = tracks);
   }
 
-  void _handleRoomEvent(dynamic data) {
-    if (!mounted || data is! Map) return;
-    _applyRoom(MusicRoomState.fromJson(Map<String, dynamic>.from(data)));
+  Future<void> _maybePlayInitialTrack() async {
+    if (_didHandleInitialTrack) return;
+    final id = widget.initialTrackId?.trim();
+    if (id == null || id.isEmpty) return;
+    final music = _music;
+    if (music == null) return;
+    final track = _trackById(id);
+    if (track == null || !track.playable) return;
+    _didHandleInitialTrack = true;
+    if (music.room.itemId == track.id && music.room.playing) return;
+    music.playItem(track.id);
   }
 
-  bool _sameRoom(MusicRoomState a, MusicRoomState b) {
-    return a.itemId == b.itemId &&
-        a.youtubeId == b.youtubeId &&
-        a.title == b.title &&
-        a.artist == b.artist &&
-        a.thumbnailUrl == b.thumbnailUrl &&
-        a.playing == b.playing &&
-        a.positionSeconds == b.positionSeconds &&
-        a.updatedAt == b.updatedAt &&
-        a.updatedBy == b.updatedBy &&
-        a.updatedByName == b.updatedByName &&
-        a.ended == b.ended;
-  }
-
-  void _applyRoom(MusicRoomState room) {
-    if (_sameRoom(_room, room)) return;
-    final previous = _room;
-    _room = room;
-    final anchor = DateTime.now();
-    _roomAnchor = anchor;
-    if (room.hasTrack) {
-      final expected = room.positionAt(anchor);
-      final sameTrack =
-          _loadedItemId == room.itemId && _loadedYoutubeId == room.youtubeId;
-      final samePlayback = previous.itemId == room.itemId &&
-          previous.youtubeId == room.youtubeId &&
-          previous.playing == room.playing &&
-          previous.updatedAt == room.updatedAt &&
-          (previous.positionSeconds - room.positionSeconds).abs() < 0.01;
-      if (!sameTrack) {
-        _loadedItemId = room.itemId;
-        _loadedYoutubeId = room.youtubeId;
-        _endedGuardItemId = null;
-        _errorVideoId = null;
-        _showJoinPrompt = false;
-        _position.value = Duration(milliseconds: (expected * 1000).round());
-        _duration.value = Duration.zero;
-        setState(() {});
-        unawaited(_loadAndSync(room, expected));
-      } else {
-        setState(() {});
-        if (!samePlayback) {
-          unawaited(_syncExistingTrack(room, expected));
-        } else {
-          _scheduleJoinPromptCheck();
-        }
-      }
-    } else {
-      final hadTrack = _loadedItemId != null;
-      _loadedItemId = null;
-      _loadedYoutubeId = null;
-      _endedGuardItemId = null;
-      _errorVideoId = null;
-      _showJoinPrompt = false;
-      _joinPromptTimer?.cancel();
-      _position.value = Duration.zero;
-      _duration.value = Duration.zero;
-      setState(() {});
-      if (hadTrack) {
-        unawaited(_player.stopVideo().catchError((_) {}));
-      }
+  MusicTrack? _trackById(String? id) {
+    if (id == null) return null;
+    for (final track in _tracks) {
+      if (track.id == id) return track;
     }
+    return null;
   }
 
-  Future<void> _loadAndSync(MusicRoomState room, double expected) async {
-    final token = ++_syncToken;
-    final youtubeId = room.youtubeId;
-    if (youtubeId == null || youtubeId.isEmpty) return;
-    try {
-      if (room.playing) {
-        await _player.loadVideoById(
-          videoId: youtubeId,
-          startSeconds: expected,
-        );
-        if (token != _syncToken) return;
-        await _player.seekTo(seconds: expected, allowSeekAhead: true);
-        await _player.playVideo();
-      } else {
-        await _player.cueVideoById(
-          videoId: youtubeId,
-          startSeconds: expected,
-        );
-        if (token != _syncToken) return;
-        await _player.seekTo(seconds: expected, allowSeekAhead: true);
-        await _player.pauseVideo();
-      }
-      if (token != _syncToken) return;
-      _position.value = Duration(milliseconds: (expected * 1000).round());
-    } catch (_) {
-      // O player pode ainda estar inicializando.
-    } finally {
-      if (token == _syncToken) _scheduleJoinPromptCheck();
-    }
-  }
+  bool get _hasPlayableTracks => _tracks.any((track) => track.playable);
 
-  Future<void> _syncExistingTrack(
-    MusicRoomState room,
-    double expected,
-  ) async {
-    try {
-      final state = _playerState.value;
-      final current = _position.value.inMilliseconds / 1000;
-      if (room.playing) {
-        if (state != PlayerState.playing && state != PlayerState.buffering) {
-          await _player.seekTo(seconds: expected, allowSeekAhead: true);
-          await _player.playVideo();
-        } else if ((current - expected).abs() > 1.5) {
-          await _player.seekTo(seconds: expected, allowSeekAhead: true);
-        }
-      } else {
-        if (state == PlayerState.playing || state == PlayerState.buffering) {
-          await _player.pauseVideo();
-        }
-        if ((current - expected).abs() > 1.0) {
-          await _player.seekTo(seconds: expected, allowSeekAhead: true);
-          await _player.pauseVideo();
-        }
-      }
-      _position.value = Duration(milliseconds: (expected * 1000).round());
-    } catch (_) {
-      //
-    }
-    _scheduleJoinPromptCheck();
-  }
-
-  void _scheduleJoinPromptCheck() {
-    _joinPromptTimer?.cancel();
-    if (!_room.playing || !_room.hasTrack) {
-      if (_showJoinPrompt && mounted) {
-        setState(() => _showJoinPrompt = false);
-      }
-      return;
-    }
-    _joinPromptTimer = Timer(const Duration(seconds: 3), () {
-      if (!mounted) return;
-      final state = _playerState.value;
-      final blocked =
-          state != PlayerState.playing && state != PlayerState.buffering;
-      if (blocked != _showJoinPrompt) {
-        setState(() => _showJoinPrompt = blocked);
-      }
-    });
-  }
-
-  void _onPlayerValue(YoutubePlayerValue value) {
-    _playerState.value = value.playerState;
-    final duration = value.metaData.duration;
-    if (duration > Duration.zero && duration != _duration.value) {
-      _duration.value = duration;
-    }
-    if (value.hasError) {
-      final key = _room.youtubeId ?? '';
-      if (key.isNotEmpty && _errorVideoId != key) {
-        _errorVideoId = key;
-        if (mounted) {
-          widget.toast.error('Não foi possível tocar este vídeo.');
-        }
-      }
-    }
-    if (value.playerState == PlayerState.playing) {
-      _errorVideoId = null;
-      if (_duration.value == Duration.zero) {
-        unawaited(_refreshDuration());
-      }
-      if (_showJoinPrompt && mounted) {
-        setState(() => _showJoinPrompt = false);
-      }
-    }
-    if (value.playerState == PlayerState.ended) {
-      _handleTrackEnded();
-    }
-  }
-
-  void _onVideoState(YoutubeVideoState state) {
-    _position.value = state.position;
-  }
-
-  Future<void> _refreshDuration() async {
-    if (_requestingDuration) return;
-    _requestingDuration = true;
-    try {
-      final seconds = await _player.duration;
-      if (seconds > 0 && mounted) {
-        _duration.value = Duration(milliseconds: (seconds * 1000).round());
-      }
-    } catch (_) {
-      //
-    } finally {
-      _requestingDuration = false;
-    }
-  }
-
-  void _handleTrackEnded() {
-    final room = _room;
-    if (!room.playing || room.itemId == null) return;
-    if (_endedGuardItemId == room.itemId) return;
-    _endedGuardItemId = room.itemId;
-    if (_busy) {
-      Timer(const Duration(milliseconds: 700), () {
-        if (!mounted) return;
-        final current = _room;
-        if (current.itemId == room.itemId && current.playing) {
-          _endedGuardItemId = null;
-          _handleTrackEnded();
-        }
-      });
-      return;
-    }
-    unawaited(
-      _sendRoomAction('autoNext', extra: {'fromItemId': room.itemId}),
-    );
-  }
-
-  void _correctDrift() {
-    if (!_room.playing || !_room.hasTrack) return;
-    if (_loadedItemId != _room.itemId) return;
-    if (_playerState.value != PlayerState.playing) return;
-    if (_duration.value == Duration.zero) unawaited(_refreshDuration());
-    final expected = _room.positionAt(_roomAnchor);
-    final current = _position.value.inMilliseconds / 1000;
-    if ((current - expected).abs() > 2.5) {
-      unawaited(
-        _player
-            .seekTo(seconds: expected, allowSeekAhead: true)
-            .catchError((_) {}),
-      );
-    }
-  }
-
-  Future<MusicRoomState?> _sendRoomAction(
-    String action, {
-    Map<String, dynamic> extra = const {},
-  }) async {
-    if (_busy) return null;
-    setState(() => _busy = true);
-    try {
-      final raw = await widget.repository.socket
-          .emitAck<Map<String, dynamic>>('music.room.action', {
-        'action': action,
-        ...extra,
-      });
-      if (!mounted) return null;
-      _realtimeOffline = false;
-      final room = MusicRoomState.fromJson(raw);
-      _applyRoom(room);
-      return room;
-    } catch (error) {
-      _endedGuardItemId = null;
-      if (mounted) {
-        final message = error
-            .toString()
-            .replaceFirst('Exception: ', '')
-            .replaceFirst('Bad state: ', '');
-        widget.toast.error(message);
-      }
-      return null;
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  void _togglePlayback() {
-    if (_busy) return;
-    final room = _room;
-    if (room.hasTrack) {
-      final position = _position.value.inMilliseconds / 1000;
-      if (room.playing) {
-        unawaited(
-          _sendRoomAction('pause', extra: {'positionSeconds': position}),
-        );
-      } else {
-        unawaited(
-          _sendRoomAction('resume', extra: {'positionSeconds': position}),
-        );
-      }
-      return;
-    }
-    final first = _tracks.where((track) => track.playable).firstOrNull;
-    if (first == null) {
-      widget.toast.error('Adicione uma música do YouTube à playlist.');
-      return;
-    }
-    unawaited(_sendRoomAction('playItem', extra: {'itemId': first.id}));
-  }
-
-  void _playOrToggle(MusicTrack track) {
-    if (!track.playable) {
-      widget.toast
-          .error('Edite esta música e salve um link válido do YouTube.');
-      return;
-    }
-    if (_room.itemId == track.id && _room.hasTrack) {
-      _togglePlayback();
-      return;
-    }
-    unawaited(_sendRoomAction('playItem', extra: {'itemId': track.id}));
-  }
-
-  void _previous() {
-    if (_busy || !_room.hasTrack) return;
-    final position = _position.value.inMilliseconds / 1000;
-    unawaited(
-      _sendRoomAction('prev', extra: {'positionSeconds': position}),
-    );
-  }
-
-  void _next() {
-    if (_busy || !_room.hasTrack) return;
-    unawaited(_sendRoomAction('next'));
-  }
-
-  void _seekTo(double seconds) {
-    if (!_room.hasTrack) return;
-    _position.value = Duration(milliseconds: (seconds * 1000).round());
-    unawaited(
-      _player.seekTo(seconds: seconds, allowSeekAhead: true).catchError((_) {}),
-    );
-    unawaited(
-      _sendRoomAction('seek', extra: {'positionSeconds': seconds}),
-    );
-  }
-
-  Future<void> _joinFamilyPlayback() async {
-    final room = _room;
-    if (!room.hasTrack) return;
-    final expected = room.positionAt(_roomAnchor);
-    try {
-      await _player.seekTo(seconds: expected, allowSeekAhead: true);
-      if (room.playing) {
-        await _player.playVideo();
-      } else {
-        await _player.pauseVideo();
-      }
-      if (mounted) setState(() => _showJoinPrompt = false);
-    } catch (_) {
-      //
-    }
-  }
-
-  MusicSharePayload? _currentSharePayload() {
-    final current = _trackById(_room.itemId);
+  MusicSharePayload? _currentSharePayload(
+    MusicPlaybackController music,
+  ) {
+    final current = _trackById(music.room.itemId);
     if (current != null && current.playable) {
       return MusicSharePayload.fromTrack(current);
     }
-    if (_room.hasTrack) {
+    if (music.room.hasTrack) {
       return MusicSharePayload(
-        itemId: _room.itemId!,
-        youtubeId: _room.youtubeId!,
-        title: _room.title ?? 'Música',
-        artist: _room.artist ?? 'YouTube',
-        thumbnailUrl: _room.thumbnailUrl,
+        itemId: music.room.itemId!,
+        youtubeId: music.room.youtubeId!,
+        title: music.room.title ?? 'Música',
+        artist: music.room.artist ?? 'YouTube',
+        thumbnailUrl: music.room.thumbnailUrl,
       );
     }
     return null;
   }
 
-  Future<void> _shareCurrent() async {
-    final payload = _currentSharePayload();
+  Future<void> _shareCurrent(MusicPlaybackController music) async {
+    final payload = _currentSharePayload(music);
     if (payload == null) return;
     await _openShareSheet(payload);
   }
@@ -622,6 +225,32 @@ class _MusicPageState extends State<MusicPage> {
         toast: widget.toast,
       ),
     );
+  }
+
+  void _playOrToggle(MusicPlaybackController music, MusicTrack track) {
+    if (!track.playable) {
+      widget.toast
+          .error('Edite esta música e salve um link válido do YouTube.');
+      return;
+    }
+    if (music.room.itemId == track.id && music.room.hasTrack) {
+      music.togglePlayback();
+      return;
+    }
+    music.playItem(track.id);
+  }
+
+  void _togglePlayback(MusicPlaybackController music) {
+    if (music.room.hasTrack) {
+      music.togglePlayback();
+      return;
+    }
+    final first = _tracks.where((track) => track.playable).firstOrNull;
+    if (first == null) {
+      widget.toast.error('Adicione uma música do YouTube à playlist.');
+      return;
+    }
+    music.playItem(first.id);
   }
 
   void _upsertTrack(MusicTrack track) {
@@ -702,30 +331,34 @@ class _MusicPageState extends State<MusicPage> {
 
   @override
   Widget build(BuildContext context) {
+    final music = MusicScope.maybeOf(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LoveBackground(
         child: AppFixedHeaderScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 112),
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 112),
           header: AppPageHeader(
             title: 'Nossa Playlist',
             subtitle: 'Ouçam juntos, de qualquer lugar.',
             icon: FamilyIcons.musicNoteOutlined,
             actionLabel: 'Adicionar música',
             actionIcon: FamilyIcons.add,
+            inlineAction: true,
             onAction: () => _openTrackSheet(),
           ),
           children: [
             if (_loading && _tracks.isEmpty)
               const _MusicLoadingSkeleton()
             else if (_error != null && _tracks.isEmpty)
-              _MusicErrorState(error: _error!, onRetry: _loadAll)
+              _MusicErrorState(error: _error!, onRetry: _loadInitial)
+            else if (music == null)
+              const _MusicLoadingSkeleton()
             else
               LayoutBuilder(
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth >= 940;
-                  final player = _buildPlayerCard(context);
-                  final playlist = _buildPlaylistCard(context);
+                  final player = _buildPlayerCard(context, music);
+                  final playlist = _buildPlaylistCard(context, music);
                   if (!wide) {
                     return Column(
                       children: [
@@ -751,15 +384,18 @@ class _MusicPageState extends State<MusicPage> {
     );
   }
 
-  Widget _buildPlayerCard(BuildContext context) {
+  Widget _buildPlayerCard(
+    BuildContext context,
+    MusicPlaybackController music,
+  ) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final text = Theme.of(context).extension<AppTextThemes>()!;
-    final room = _room;
+    final room = music.room;
     final hasTrack = room.hasTrack;
     final current = _trackById(room.itemId);
     final title = hasTrack
         ? (room.title ?? current?.title ?? 'Música')
-        : (room.ended ? 'Playlist concluída' : 'Nenhuma música tocando');
+        : (room.ended ? 'Playlist concluída' : 'Escolha uma música');
     final artist = hasTrack
         ? (room.artist ?? current?.artist ?? 'YouTube')
         : (room.ended
@@ -767,7 +403,10 @@ class _MusicPageState extends State<MusicPage> {
             : (_tracks.isEmpty
                 ? 'Adicione uma música do YouTube para começar.'
                 : 'Toque em play para iniciar a playlist da família.'));
+    final thumbnail =
+        hasTrack ? (room.thumbnailUrl ?? current?.displayThumbnail ?? '') : '';
     final canToggle = hasTrack || _hasPlayableTracks;
+    final playing = room.playing;
     return FamilyCard(
       padding: const EdgeInsets.all(18),
       color: Color.lerp(palette.card, palette.primary, .04),
@@ -785,10 +424,7 @@ class _MusicPageState extends State<MusicPage> {
                   color: palette.primary.withValues(alpha: .12),
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(
-                  Icons.headphones_rounded,
-                  color: palette.primary,
-                ),
+                child: Icon(Icons.headphones_rounded, color: palette.primary),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -806,7 +442,7 @@ class _MusicPageState extends State<MusicPage> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _realtimeOffline
+                      music.realtimeOffline
                           ? 'Sem conexão em tempo real. Tentando reconectar...'
                           : room.updatedByName?.trim().isNotEmpty == true
                               ? 'Sincronizado por ${room.updatedByName}'
@@ -814,7 +450,7 @@ class _MusicPageState extends State<MusicPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: _realtimeOffline
+                        color: music.realtimeOffline
                             ? Theme.of(context).colorScheme.error
                             : palette.muted,
                         fontSize: 12.5,
@@ -824,9 +460,9 @@ class _MusicPageState extends State<MusicPage> {
                   ],
                 ),
               ),
-              if (_realtimeOffline)
+              if (music.realtimeOffline)
                 IconButton(
-                  onPressed: _fetchRoom,
+                  onPressed: music.refreshRoom,
                   tooltip: 'Tentar conectar',
                   icon: const Icon(Icons.cloud_off_rounded),
                 )
@@ -847,13 +483,15 @@ class _MusicPageState extends State<MusicPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.wifi_tethering_rounded,
+                        playing
+                            ? Icons.graphic_eq_rounded
+                            : Icons.wifi_tethering_rounded,
                         size: 13,
                         color: palette.primary,
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        room.playing ? 'Ao vivo' : 'Sincronizado',
+                        playing ? 'Ao vivo' : 'Sincronizado',
                         style: TextStyle(
                           color: palette.primary,
                           fontSize: 11,
@@ -866,31 +504,127 @@ class _MusicPageState extends State<MusicPage> {
             ],
           ),
           const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  const ColoredBox(color: Color(0xff211216)),
-                  IgnorePointer(
-                    child: YoutubePlayer(
-                      controller: _player,
-                      aspectRatio: 16 / 9,
-                      backgroundColor: const Color(0xff211216),
-                      enableFullScreenOnVerticalDrag: false,
-                      autoFullScreen: false,
-                    ),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 250),
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              palette.primaryDark.withValues(alpha: .92),
+                              palette.primary.withValues(alpha: .86),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (thumbnail.isNotEmpty)
+                        Image.network(
+                          thumbnail,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _coverFallback(
+                            palette,
+                            hasTrack,
+                            room.ended,
+                          ),
+                        )
+                      else
+                        _coverFallback(palette, hasTrack, room.ended),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: .06),
+                              Colors.black.withValues(alpha: .48),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (!hasTrack)
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                room.ended
+                                    ? Icons.celebration_rounded
+                                    : Icons.music_note_rounded,
+                                color: Colors.white,
+                                size: 46,
+                              ),
+                              const SizedBox(height: 8),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                child: Text(
+                                  room.ended
+                                      ? 'Fim da playlist!'
+                                      : (_hasPlayableTracks
+                                          ? 'Pronto para ouvir com a família'
+                                          : 'Sua playlist está esperando músicas'),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (hasTrack)
+                        Positioned(
+                          right: 10,
+                          top: 10,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: .46),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  playing
+                                      ? Icons.graphic_eq_rounded
+                                      : Icons.music_note_rounded,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  playing ? 'Tocando' : 'Pausado',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (hasTrack && music.showJoinPrompt)
+                        _JoinPrompt(onJoin: music.joinFamilyPlayback),
+                    ],
                   ),
-                  if (!hasTrack)
-                    _PlayerPlaceholder(
-                      ended: room.ended,
-                      hasTracks: _hasPlayableTracks,
-                    )
-                  else if (_showJoinPrompt)
-                    _JoinPrompt(onJoin: _joinFamilyPlayback),
-                ],
+                ),
               ),
             ),
           ),
@@ -929,7 +663,7 @@ class _MusicPageState extends State<MusicPage> {
               ),
               if (hasTrack)
                 IconButton(
-                  onPressed: _shareCurrent,
+                  onPressed: () => _shareCurrent(music),
                   tooltip: 'Compartilhar no chat',
                   style: IconButton.styleFrom(
                     backgroundColor: palette.primary.withValues(alpha: .10),
@@ -939,36 +673,39 @@ class _MusicPageState extends State<MusicPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           _PlayerProgress(
-            position: _position,
-            duration: _duration,
+            position: music.position,
+            duration: music.duration,
             enabled: hasTrack,
-            onSeek: _seekTo,
+            onSeek: music.seekTo,
           ),
           const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               IconButton(
-                onPressed: hasTrack && !_busy ? _previous : null,
+                onPressed: hasTrack && !music.busy ? music.previous : null,
                 tooltip: 'Anterior',
                 iconSize: 30,
                 icon: const Icon(Icons.skip_previous_rounded),
               ),
               const SizedBox(width: 12),
               SizedBox(
-                width: 62,
-                height: 62,
+                width: 64,
+                height: 64,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
                     shape: const CircleBorder(),
                     padding: EdgeInsets.zero,
                     backgroundColor: palette.primary,
                     foregroundColor: Colors.white,
+                    elevation: 2,
                   ),
-                  onPressed: _busy || !canToggle ? null : _togglePlayback,
-                  child: _busy
+                  onPressed: music.busy || !canToggle
+                      ? null
+                      : () => _togglePlayback(music),
+                  child: music.busy
                       ? const SizedBox(
                           width: 22,
                           height: 22,
@@ -978,16 +715,16 @@ class _MusicPageState extends State<MusicPage> {
                           ),
                         )
                       : Icon(
-                          room.playing
+                          playing
                               ? Icons.pause_rounded
                               : Icons.play_arrow_rounded,
-                          size: 36,
+                          size: 38,
                         ),
                 ),
               ),
               const SizedBox(width: 12),
               IconButton(
-                onPressed: hasTrack && !_busy ? _next : null,
+                onPressed: hasTrack && !music.busy ? music.next : null,
                 tooltip: 'Próxima',
                 iconSize: 30,
                 icon: const Icon(Icons.skip_next_rounded),
@@ -1014,7 +751,22 @@ class _MusicPageState extends State<MusicPage> {
     );
   }
 
-  Widget _buildPlaylistCard(BuildContext context) {
+  Widget _coverFallback(AppPalette palette, bool hasTrack, bool ended) {
+    return Center(
+      child: Icon(
+        ended
+            ? Icons.celebration_rounded
+            : (hasTrack ? Icons.music_note_rounded : Icons.queue_music_rounded),
+        color: Colors.white.withValues(alpha: .88),
+        size: 64,
+      ),
+    );
+  }
+
+  Widget _buildPlaylistCard(
+    BuildContext context,
+    MusicPlaybackController music,
+  ) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final text = Theme.of(context).extension<AppTextThemes>()!;
     final playableCount = _tracks.where((track) => track.playable).length;
@@ -1067,77 +819,13 @@ class _MusicPageState extends State<MusicPage> {
               _TrackTile(
                 index: i,
                 track: _tracks[i],
-                active: _tracks[i].id == _room.itemId,
-                playing: _room.playing,
-                onTap: () => _playOrToggle(_tracks[i]),
+                active: _tracks[i].id == music.room.itemId,
+                playing: music.room.playing,
+                onTap: () => _playOrToggle(music, _tracks[i]),
                 onShare: () => _shareTrack(_tracks[i]),
                 onEdit: () => _openTrackSheet(track: _tracks[i]),
                 onDelete: () => _deleteTrack(_tracks[i]),
               ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlayerPlaceholder extends StatelessWidget {
-  const _PlayerPlaceholder({required this.ended, required this.hasTracks});
-
-  final bool ended;
-  final bool hasTracks;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            palette.primaryDark.withValues(alpha: .94),
-            palette.primary.withValues(alpha: .88),
-          ],
-        ),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            ended
-                ? Icons.celebration_rounded
-                : (hasTracks
-                    ? Icons.playlist_play_rounded
-                    : Icons.music_note_rounded),
-            color: Colors.white.withValues(alpha: .94),
-            size: 48,
-          ),
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Text(
-              ended
-                  ? 'Fim da playlist!'
-                  : (hasTracks
-                      ? 'Pronto para ouvir com a família'
-                      : 'Sua playlist está esperando músicas'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 17,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            ended ? 'Toque em play para começar de novo.' : 'Player da família',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: .78),
-              fontWeight: FontWeight.w700,
-              fontSize: 12.5,
-            ),
-          ),
         ],
       ),
     );
@@ -1152,17 +840,20 @@ class _JoinPrompt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: Colors.black.withValues(alpha: .58),
+      color: Colors.black.withValues(alpha: .62),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Text(
-            'A família está ouvindo agora',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w900,
-              fontSize: 15,
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              'A família está ouvindo agora',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w900,
+                fontSize: 14,
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -1213,10 +904,10 @@ class _PlayerProgressState extends State<_PlayerProgress> {
             final positionSeconds = position.inMilliseconds / 1000;
             final durationSeconds = duration.inMilliseconds / 1000;
             final current = _dragSeconds ?? positionSeconds;
-            final maxSeconds = math.max(
-              math.max(durationSeconds, current),
-              1.0,
-            );
+            final maxSeconds =
+                (durationSeconds > current ? durationSeconds : current) < 1
+                    ? 1.0
+                    : (durationSeconds > current ? durationSeconds : current);
             final safeValue = current.clamp(0.0, maxSeconds).toDouble();
             return Column(
               children: [
@@ -1387,22 +1078,12 @@ class _TrackTile extends StatelessWidget {
                           Image.network(
                             thumbnail,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => ColoredBox(
-                              color: palette.primary.withValues(alpha: .12),
-                              child: Icon(
-                                FamilyIcons.musicNoteOutlined,
-                                color: palette.primary,
-                              ),
+                            errorBuilder: (_, __, ___) => _fallbackThumb(
+                              palette,
                             ),
                           )
                         else
-                          ColoredBox(
-                            color: palette.primary.withValues(alpha: .12),
-                            child: Icon(
-                              FamilyIcons.musicNoteOutlined,
-                              color: palette.primary,
-                            ),
-                          ),
+                          _fallbackThumb(palette),
                         if (active)
                           ColoredBox(
                             color: Colors.black.withValues(alpha: .38),
@@ -1504,6 +1185,13 @@ class _TrackTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _fallbackThumb(AppPalette palette) {
+    return ColoredBox(
+      color: palette.primary.withValues(alpha: .12),
+      child: Icon(FamilyIcons.musicNoteOutlined, color: palette.primary),
     );
   }
 }
@@ -1622,18 +1310,14 @@ class _MusicFormSheetState extends State<_MusicFormSheet> {
             FamilyTextField(
               controller: title,
               textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Título',
-              ),
+              decoration: const InputDecoration(labelText: 'Título'),
             ),
             const SizedBox(height: 12),
             FamilyTextField(
               controller: artist,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _save(),
-              decoration: const InputDecoration(
-                labelText: 'Artista',
-              ),
+              decoration: const InputDecoration(labelText: 'Artista'),
             ),
           ],
           if (error != null) ...[

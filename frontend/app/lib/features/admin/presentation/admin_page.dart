@@ -1,6 +1,7 @@
 import 'package:family_ui/family_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api/query_keys.dart';
@@ -21,17 +22,21 @@ import '../../../core/widgets/skeleton.dart';
 import '../../../data/family_repository.dart';
 import '../../../data/models.dart';
 
+enum AdminMode { family, site }
+
 class AdminPage extends StatefulWidget {
   const AdminPage({
     super.key,
     required this.auth,
     required this.repository,
     required this.toast,
+    this.mode = AdminMode.family,
   });
 
   final AuthController auth;
   final FamilyRepository repository;
   final ToastController toast;
+  final AdminMode mode;
 
   @override
   State<AdminPage> createState() => _AdminPageState();
@@ -71,13 +76,11 @@ class _AdminPageState extends State<AdminPage> {
   int statsPage = 1;
   int platformPage = 1;
   String? loadError;
-  _AdminMode mode = _AdminMode.family;
-  _AdminSection selected = _AdminSection.users;
+  late _AdminSection selected;
 
-  bool get _canFamilyAdmin => widget.auth.user?.isAdmin == true;
-  bool get _canSiteAdmin => widget.auth.user?.isPlatformAdmin == true;
+  bool get _familyMode => widget.mode == AdminMode.family;
 
-  List<_AdminSection> get _sectionsForMode => mode == _AdminMode.family
+  List<_AdminSection> get _sectionsForMode => _familyMode
       ? const [
           _AdminSection.users,
           _AdminSection.family,
@@ -91,22 +94,15 @@ class _AdminPageState extends State<AdminPage> {
   @override
   void initState() {
     super.initState();
-    if (!_canFamilyAdmin && _canSiteAdmin) {
-      mode = _AdminMode.site;
-      selected = _AdminSection.platform;
-    }
+    selected = _familyMode ? _AdminSection.users : _AdminSection.platform;
   }
 
-  void _setMode(_AdminMode value) {
-    if (value == mode) return;
-    if (value == _AdminMode.family && !_canFamilyAdmin) return;
-    if (value == _AdminMode.site && !_canSiteAdmin) return;
-    setState(() {
-      mode = value;
-      selected = value == _AdminMode.family
-          ? _AdminSection.users
-          : _AdminSection.platform;
-    });
+  void _backToAdmin() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/admin');
+    }
   }
 
   void _invalidateAdmin() {
@@ -127,7 +123,7 @@ class _AdminPageState extends State<AdminPage> {
     PaginatedResult<Map<String, dynamic>>? nextPlatform;
     HomeSettingsConfig? nextHomeSettings;
     await Future.wait([
-      if (_canFamilyAdmin) ...[
+      if (_familyMode) ...[
         _fetchPart('usuários', () async {
           nextUsers = await widget.repository.listUsersPage(
             usersPage,
@@ -176,7 +172,7 @@ class _AdminPageState extends State<AdminPage> {
           nextHomeSettings = await widget.repository.getHomeSettings();
         }, errors),
       ],
-      if (_canSiteAdmin)
+      if (!_familyMode)
         _fetchPart('site', () async {
           nextPlatform = await widget.repository.listPlatformTenantsPage(
             platformPage,
@@ -217,10 +213,12 @@ class _AdminPageState extends State<AdminPage> {
     return LoveBackground(
       child: AppFixedHeaderScrollView(
         header: AppPageHeader(
-          title: 'Administração',
-          subtitle:
-              '${mode == _AdminMode.family ? 'Família' : 'Site'} • ${selected.label}',
-          icon: FamilyIcons.adminPanelSettingsOutlined,
+          title: _familyMode ? 'Administrar família' : 'Administrar site',
+          subtitle: selected.label,
+          icon: _familyMode
+              ? FamilyIcons.homeOutlined
+              : FamilyIcons.adminPanelSettingsOutlined,
+          onBack: _backToAdmin,
           actionLabel: _sectionsForMode.length > 1 ? 'Seções' : null,
           actionIcon:
               _sectionsForMode.length > 1 ? FamilyIcons.tuneOutlined : null,
@@ -228,14 +226,6 @@ class _AdminPageState extends State<AdminPage> {
           onAction: _sectionsForMode.length > 1 ? _openSectionPicker : null,
         ),
         children: [
-          _AdminModeSwitch(
-            mode: mode,
-            showFamily: _canFamilyAdmin,
-            showSite: _canSiteAdmin,
-            onFamily: () => _setMode(_AdminMode.family),
-            onSite: () => _setMode(_AdminMode.site),
-          ),
-          const SizedBox(height: 14),
           AppQuery<_AdminData>(
             queryKey: QueryKeys.adminPage(
               usersPage: usersPage,
@@ -743,8 +733,6 @@ class _AdminData {
   final String? loadError;
 }
 
-enum _AdminMode { family, site }
-
 enum _AdminSection {
   users,
   family,
@@ -753,71 +741,6 @@ enum _AdminSection {
   stats,
   home,
   platform
-}
-
-class _AdminModeSwitch extends StatelessWidget {
-  const _AdminModeSwitch({
-    required this.mode,
-    required this.showFamily,
-    required this.showSite,
-    required this.onFamily,
-    required this.onSite,
-  });
-
-  final _AdminMode mode;
-  final bool showFamily;
-  final bool showSite;
-  final VoidCallback onFamily;
-  final VoidCallback onSite;
-
-  @override
-  Widget build(BuildContext context) {
-    final family = FamilyButton(
-      label: 'Administrar família',
-      icon: FamilyIcons.homeOutlined,
-      variant: mode == _AdminMode.family
-          ? FamilyButtonVariant.primary
-          : FamilyButtonVariant.secondary,
-      expand: true,
-      onPressed: onFamily,
-    );
-    final site = FamilyButton(
-      label: 'Administrar site',
-      icon: FamilyIcons.adminPanelSettingsOutlined,
-      variant: mode == _AdminMode.site
-          ? FamilyButtonVariant.primary
-          : FamilyButtonVariant.secondary,
-      expand: true,
-      onPressed: onSite,
-    );
-    if (!showFamily || !showSite) {
-      return SizedBox(
-        width: double.infinity,
-        child: showFamily ? family : site,
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 560) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              family,
-              const SizedBox(height: 8),
-              site,
-            ],
-          );
-        }
-        return Row(
-          children: [
-            Expanded(child: family),
-            const SizedBox(width: 10),
-            Expanded(child: site),
-          ],
-        );
-      },
-    );
-  }
 }
 
 class _AdminScaffold extends StatelessWidget {

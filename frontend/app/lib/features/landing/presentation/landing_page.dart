@@ -272,7 +272,7 @@ class _LandingHeader extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 820;
-          final logoSize = wide ? 68.0 : 58.0;
+          final logoSize = wide ? 68.0 : 48.0;
           final navLinks = [
             _HeaderLink(
               label: 'Explicação',
@@ -332,36 +332,42 @@ class _LandingHeader extends StatelessWidget {
               ),
             ),
           );
-          final cta = FamilyFilledButton.icon(
-            onPressed: onCreate,
-            style: FilledButton.styleFrom(
-              elevation: 2,
-              shadowColor: palette.primary.withValues(alpha: .35),
-              side: BorderSide(
-                color: palette.primaryDark.withValues(alpha: .38),
-              ),
-              minimumSize: wide ? null : const Size(0, 40),
-              padding: wide
-                  ? null
-                  : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              textStyle: TextStyle(
-                fontSize: wide ? 14 : 13,
-                fontWeight: FontWeight.w800,
-              ),
+          final ctaLabel = loggedIn
+              ? (wide ? 'Abrir o Sião' : 'Abrir')
+              : (wide ? 'Criar família' : 'Criar');
+          final ctaStyle = FilledButton.styleFrom(
+            elevation: 2,
+            shadowColor: palette.primary.withValues(alpha: .35),
+            side: BorderSide(
+              color: palette.primaryDark.withValues(alpha: .38),
             ),
-            icon: Icon(
-              loggedIn
-                  ? FamilyIcons.homeOutlined
-                  : FamilyIcons.personAddAlt1Outlined,
-              size: wide ? 18 : 16,
-            ),
-            label: Text(
-              loggedIn
-                  ? (wide ? 'Abrir o Sião' : 'Abrir')
-                  : (wide ? 'Criar família' : 'Criar'),
+            minimumSize: wide ? null : const Size(0, 38),
+            padding: wide
+                ? null
+                : const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: TextStyle(
+              fontSize: wide ? 14 : 12,
+              fontWeight: FontWeight.w800,
             ),
           );
+          final cta = wide
+              ? FamilyFilledButton.icon(
+                  onPressed: onCreate,
+                  style: ctaStyle,
+                  icon: Icon(
+                    loggedIn
+                        ? FamilyIcons.homeOutlined
+                        : FamilyIcons.personAddAlt1Outlined,
+                    size: 18,
+                  ),
+                  label: Text(ctaLabel),
+                )
+              : FamilyFilledButton(
+                  onPressed: onCreate,
+                  style: ctaStyle,
+                  child: Text(ctaLabel),
+                );
           if (wide) {
             return Row(
               children: [
@@ -380,18 +386,12 @@ class _LandingHeader extends StatelessWidget {
               ],
             );
           }
-          return Column(
-            children: [
-              logo,
-              const SizedBox(height: 10),
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 6,
-                runSpacing: 8,
-                children: [...navLinks, cta],
-              ),
-            ],
+          return Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            runSpacing: 8,
+            children: [logo, ...navLinks, cta],
           );
         },
       ),
@@ -422,15 +422,15 @@ class _HeaderLink extends StatelessWidget {
           color: palette.primary.withValues(alpha: .34),
           width: 1.2,
         ),
-        minimumSize: compact ? const Size(0, 40) : Size.zero,
+        minimumSize: compact ? const Size(0, 36) : Size.zero,
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 9 : 14,
-          vertical: compact ? 10 : 9,
+          horizontal: compact ? 6 : 14,
+          vertical: compact ? 8 : 9,
         ),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: const StadiumBorder(),
         textStyle: TextStyle(
-          fontSize: compact ? 12.5 : 13.5,
+          fontSize: compact ? 11 : 13.5,
           fontWeight: FontWeight.w800,
         ),
       ),

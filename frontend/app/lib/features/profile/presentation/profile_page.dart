@@ -459,31 +459,57 @@ class _ProfileHero extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: FamilyOutlinedButton.icon(
+                child: FilledButton.icon(
                   onPressed: onEditProfile,
-                  icon: const Icon(FamilyIcons.editOutlined, size: 18),
-                  label: const Text('Editar perfil'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FamilyOutlinedButton.icon(
-                  onPressed: signingOut ? null : onSignOut,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.redAccent,
-                    side: BorderSide(
-                      color: Colors.redAccent.withValues(alpha: .45),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: palette.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    textStyle: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
                     ),
                   ),
-                  icon: signingOut
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(FamilyIcons.logout, size: 18),
-                  label: Text(signingOut ? 'Saindo...' : 'Sair'),
+                  icon: const Icon(FamilyIcons.editOutlined, size: 18),
+                  label: const Text(
+                    'Editar perfil',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: signingOut ? null : onSignOut,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.redAccent,
+                  backgroundColor: palette.card.withValues(alpha: .78),
+                  side: BorderSide(
+                    color: Colors.redAccent.withValues(alpha: .28),
+                  ),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  textStyle: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                  ),
+                ),
+                icon: signingOut
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(FamilyIcons.logout, size: 18),
+                label: Text(signingOut ? 'Saindo...' : 'Sair'),
               ),
             ],
           ),

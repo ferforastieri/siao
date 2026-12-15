@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'app_brand.dart';
 
 import '../theme/app_theme.dart';
 import 'package:family_ui/family_ui.dart';
@@ -41,7 +40,6 @@ class AppPageHeader extends StatelessWidget {
     this.onBack,
     this.inlineAction = false,
     this.showBackButton = true,
-    this.leading,
   });
 
   final String title;
@@ -53,7 +51,6 @@ class AppPageHeader extends StatelessWidget {
   final VoidCallback? onBack;
   final bool inlineAction;
   final bool showBackButton;
-  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -78,40 +75,46 @@ class AppPageHeader extends StatelessWidget {
         final compact = constraints.maxWidth < 560;
         final mobileActions =
             desktop ? null : AppHeaderActionsScope.maybeOf(context);
+        final showBack = onBack != null && showBackButton;
+        final leading = showBack
+            ? AppHeaderIconButton(
+                onPressed: onBack!,
+                icon: const Icon(FamilyIcons.chevronLeft),
+                tooltip: 'Voltar',
+              )
+            : _PageIconBubble(icon: icon, palette: palette, desktop: desktop);
         final titleRow = Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            if (!desktop) ...[
-              _AppHeaderLogo(palette: palette),
-              const SizedBox(width: 12),
-            ],
+            leading,
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: palette.foreground,
-                            fontSize: desktop ? 24 : 20,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.foreground,
+                      fontSize: desktop ? 24 : 21,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -.35,
+                      height: 1.1,
+                    ),
                   ),
                   if (!desktop && subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       subtitle!,
                       softWrap: true,
-                      style: TextStyle(color: palette.muted, fontSize: 13),
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
+                      ),
                     ),
                   ],
                 ],
@@ -119,7 +122,7 @@ class AppPageHeader extends StatelessWidget {
             ),
             if (!desktop) ...[
               const SizedBox(width: 10),
-              if (mobileActions != null) ...[
+              if (mobileActions != null)
                 AppHeaderIconButton(
                   onPressed: mobileActions.onNotifications,
                   icon: _HeaderBadge(
@@ -128,7 +131,6 @@ class AppPageHeader extends StatelessWidget {
                   ),
                   tooltip: 'Notificações',
                 ),
-              ],
             ],
           ],
         );
@@ -153,7 +155,14 @@ class AppPageHeader extends StatelessWidget {
                   );
 
         return Container(
-          padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
+          padding: const EdgeInsets.fromLTRB(0, 2, 0, 14),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: palette.border.withValues(alpha: .45),
+              ),
+            ),
+          ),
           child: content,
         );
       },
@@ -161,31 +170,36 @@ class AppPageHeader extends StatelessWidget {
   }
 }
 
-class _AppHeaderLogo extends StatelessWidget {
-  const _AppHeaderLogo({required this.palette});
+class _PageIconBubble extends StatelessWidget {
+  const _PageIconBubble({
+    required this.icon,
+    required this.palette,
+    required this.desktop,
+  });
 
+  final IconData icon;
   final AppPalette palette;
+  final bool desktop;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      image: true,
-      label: 'Sião',
-      child: Container(
-        width: 42,
-        height: 42,
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: palette.card.withValues(alpha: .92),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: palette.primary.withValues(alpha: .22),
-          ),
+    final size = desktop ? 46.0 : 44.0;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            palette.primary.withValues(alpha: .18),
+            palette.primary.withValues(alpha: .08),
+          ],
         ),
-        child: const ClipOval(
-          child: AppBrandLogo(fit: BoxFit.cover),
-        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.primary.withValues(alpha: .18)),
       ),
+      child: Icon(icon, color: palette.primary, size: desktop ? 23 : 22),
     );
   }
 }

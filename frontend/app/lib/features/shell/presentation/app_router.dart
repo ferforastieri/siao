@@ -10,6 +10,7 @@ import '../../../core/navigation/app_navigation.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/toast/toast_controller.dart';
 import '../../../data/family_repository.dart';
+import '../../admin/presentation/admin_chooser_page.dart';
 import '../../admin/presentation/admin_page.dart';
 import '../../chat/presentation/chat_page.dart';
 import '../../content/presentation/editable_text_collection_page.dart';
@@ -69,10 +70,18 @@ GoRouter buildRouter(
       if (path == '/') return null;
       if (path == '/criar-familia') return '/inicio';
       final accessKey = _accessForPath(path);
-      if (path == '/admin' &&
-          auth.user?.isAdmin != true &&
-          auth.user?.isPlatformAdmin != true) {
-        return '/inicio';
+      final adminPath = path == '/admin' || path.startsWith('/admin/');
+      if (adminPath) {
+        final user = auth.user;
+        if (user?.isAdmin != true && user?.isPlatformAdmin != true) {
+          return '/inicio';
+        }
+        if (path == '/admin/familia' && user?.isAdmin != true) {
+          return '/admin';
+        }
+        if (path == '/admin/site' && user?.isPlatformAdmin != true) {
+          return '/admin';
+        }
       }
       if (accessKey != null && auth.user?.canAccess(accessKey) != true) {
         return '/inicio';
@@ -314,7 +323,30 @@ GoRouter buildRouter(
           GoRoute(
             path: '/admin',
             pageBuilder: (context, state) => _page(
-                AdminPage(auth: auth, repository: repository, toast: toast)),
+              AdminChooserPage(auth: auth),
+            ),
+          ),
+          GoRoute(
+            path: '/admin/familia',
+            pageBuilder: (context, state) => _page(
+              AdminPage(
+                auth: auth,
+                repository: repository,
+                toast: toast,
+                mode: AdminMode.family,
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/admin/site',
+            pageBuilder: (context, state) => _page(
+              AdminPage(
+                auth: auth,
+                repository: repository,
+                toast: toast,
+                mode: AdminMode.site,
+              ),
+            ),
           ),
         ],
       ),

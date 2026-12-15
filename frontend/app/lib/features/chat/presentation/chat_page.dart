@@ -10,6 +10,7 @@ import '../../../core/auth/auth_controller.dart';
 import '../../../core/auth/authenticated_media.dart';
 import '../../../core/chat/chat_controller.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/music/music_playback_controller.dart';
 import '../../../core/music/music_room.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
@@ -818,6 +819,22 @@ class _MessagePane extends StatelessWidget {
             ),
           ),
         ],
+        Builder(
+          builder: (context) {
+            final music = MusicScope.maybeOf(context);
+            final user = auth.user;
+            final canAccessPlaylist =
+                user != null && (user.isAdmin || user.canAccess('playlist'));
+            if (music == null || !music.isPlaying || !canAccessPlaylist) {
+              return const SizedBox.shrink();
+            }
+            return _ChatListeningBanner(
+              music: music,
+              isMe: music.room.updatedBy == user.id,
+              onTap: () => context.push('/playlist'),
+            );
+          },
+        ),
         if (chat.typingUsers.isNotEmpty)
           _TypingIndicator(names: chat.typingUsers.values.toList()),
         Expanded(
@@ -1522,6 +1539,77 @@ class _MessageBubbleContent extends StatelessWidget {
   }
 }
 
+class _ChatListeningBanner extends StatelessWidget {
+  const _ChatListeningBanner({
+    required this.music,
+    required this.isMe,
+    required this.onTap,
+  });
+
+  final MusicPlaybackController music;
+  final bool isMe;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    final room = music.room;
+    final who = isMe
+        ? 'Você'
+        : (room.updatedByName?.trim().isNotEmpty == true
+            ? room.updatedByName!.trim()
+            : 'Alguém');
+    final title = room.title ?? 'uma música';
+    return Material(
+      color: palette.primary.withValues(alpha: .08),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+          child: Row(
+            children: [
+              Icon(
+                Icons.graphic_eq_rounded,
+                color: palette.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$who está ouvindo $title com a família',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.primary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Text(
+                      'Toque para entrar na escuta',
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(FamilyIcons.chevronRight, color: palette.primary, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SharedMusicCard extends StatelessWidget {
   const _SharedMusicCard({required this.payload, required this.compact});
 
@@ -1532,6 +1620,11 @@ class _SharedMusicCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final data = payload;
+    final music = MusicScope.maybeOf(context);
+    final listening = data != null &&
+        music != null &&
+        music.isPlaying &&
+        music.room.itemId == data.itemId;
     if (data == null) {
       return Row(
         mainAxisSize: MainAxisSize.min,
@@ -1635,13 +1728,17 @@ class _SharedMusicCard extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          Icons.play_circle_fill_rounded,
+                          listening
+                              ? Icons.graphic_eq_rounded
+                              : Icons.play_circle_fill_rounded,
                           size: 17,
                           color: palette.primary,
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          'Ouvir com a família',
+                          listening
+                              ? 'Alguém ouvindo agora'
+                              : 'Ouvir com a família',
                           style: TextStyle(
                             color: palette.primary,
                             fontSize: 11.5,

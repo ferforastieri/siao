@@ -16,6 +16,7 @@ import '../../../core/widgets/home_scene.dart';
 import 'package:family_ui/family_ui.dart';
 import '../../auth/presentation/auth_sheet.dart';
 import '../../notifications/presentation/notifications_sheet.dart';
+import '../../music/presentation/music_host.dart';
 
 class AppShell extends StatelessWidget {
   const AppShell({
@@ -53,7 +54,10 @@ class AppShell extends StatelessWidget {
                 onNotifications: () => _openNotificationsSheet(shellContext),
                 onTheme: () => _openThemeSheet(shellContext),
                 notificationCount: notifications.badgeCount,
-                child: child,
+                child: MusicHostLayer(
+                  currentLocation: currentLocation,
+                  child: child,
+                ),
               ),
             ),
             bottomNavigationBar: wide
@@ -158,7 +162,6 @@ class _DesktopMainNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
     final user = auth.user;
     final hasMemories = user?.canAccess('memorias') == true ||
         user?.canAccess('playlist') == true ||
@@ -168,120 +171,82 @@ class _DesktopMainNavigation extends StatelessWidget {
         user?.canAccess('listas') == true ||
         user?.canAccess('notas') == true ||
         user?.canAccess('localizacao') == true;
+    final canChat = user == null || user.canAccess('chat');
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 560),
+      constraints: const BoxConstraints(maxWidth: 680),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                _DesktopNavPill(
-                  icon: FamilyIcons.homeOutlined,
-                  selectedIcon: FamilyIcons.home,
-                  label: 'Início',
-                  selected: currentLocation == '/inicio',
-                  onTap: () => context.openAppRoute('/inicio'),
-                ),
-                _DesktopNavPill(
-                  icon: FamilyIcons.photoLibraryOutlined,
-                  selectedIcon: FamilyIcons.photoLibrary,
-                  label: 'Memórias',
-                  selected: hasMemories &&
-                      (_isSelected('/atalhos/memorias', currentLocation) ||
-                          currentLocation == '/galeria' ||
-                          currentLocation == '/playlist' ||
-                          currentLocation == '/carta-de-amor' ||
-                          currentLocation == '/nossa-historia'),
-                  onTap: () {
-                    if (user == null) {
-                      onLogin();
-                    } else if (hasMemories) {
-                      context.openAppRoute('/atalhos/memorias');
-                    }
-                  },
-                ),
-              ],
-            ),
+          _DesktopNavPill(
+            icon: FamilyIcons.homeOutlined,
+            selectedIcon: FamilyIcons.home,
+            label: 'Início',
+            selected: currentLocation == '/inicio',
+            onTap: () => context.openAppRoute('/inicio'),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: InkWell(
-              onTap: () {
-                if (user == null) {
-                  onLogin();
-                } else if (user.canAccess('chat')) {
-                  context.openAppRoute('/chat');
-                }
-              },
-              customBorder: const CircleBorder(),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                width: 72,
-                height: 72,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: palette.card,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: _isSelected('/chat', currentLocation)
-                        ? palette.primary
-                        : palette.border,
-                    width: 2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: palette.primary.withValues(alpha: .16),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: _BadgeIcon(
-                  count: chatUnreadCount,
-                  child: const AppBrandLogo(fit: BoxFit.contain),
-                ),
-              ),
-            ),
+          _DesktopNavPill(
+            icon: FamilyIcons.photoLibraryOutlined,
+            selectedIcon: FamilyIcons.photoLibrary,
+            label: 'Memórias',
+            selected: hasMemories &&
+                (_isSelected('/atalhos/memorias', currentLocation) ||
+                    currentLocation == '/galeria' ||
+                    currentLocation == '/playlist' ||
+                    currentLocation == '/carta-de-amor' ||
+                    currentLocation == '/nossa-historia'),
+            onTap: () {
+              if (user == null) {
+                onLogin();
+              } else if (hasMemories) {
+                context.openAppRoute('/atalhos/memorias');
+              }
+            },
           ),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: [
-                _DesktopNavPill(
-                  icon: FamilyIcons.appsOutlined,
-                  selectedIcon: FamilyIcons.apps,
-                  label: 'Mais',
-                  selected: hasMore &&
-                      (_isSelected('/atalhos/mais', currentLocation) ||
-                          currentLocation == '/jogos' ||
-                          currentLocation == '/listas' ||
-                          currentLocation == '/notas' ||
-                          currentLocation == '/localizacao'),
-                  onTap: () {
-                    if (user == null) {
-                      onLogin();
-                    } else if (hasMore) {
-                      context.openAppRoute('/atalhos/mais');
-                    }
-                  },
-                ),
-                _DesktopNavPill(
-                  icon: FamilyIcons.personOutline,
-                  selectedIcon: FamilyIcons.person,
-                  label: 'Perfil',
-                  selected: _isSelected('/perfil', currentLocation) ||
-                      _isSelected('/admin', currentLocation),
-                  onTap: () {
-                    if (auth.user == null) {
-                      onLogin();
-                    } else {
-                      context.openAppRoute('/perfil');
-                    }
-                  },
-                ),
-              ],
-            ),
+          _DesktopNavPill(
+            icon: FamilyIcons.chatBubbleOutline,
+            selectedIcon: FamilyIcons.chatBubbleOutline,
+            label: 'Chat',
+            selected: _isSelected('/chat', currentLocation),
+            badgeCount: canChat ? chatUnreadCount : 0,
+            onTap: () {
+              if (user == null) {
+                onLogin();
+              } else if (user.canAccess('chat')) {
+                context.openAppRoute('/chat');
+              }
+            },
+          ),
+          _DesktopNavPill(
+            icon: FamilyIcons.appsOutlined,
+            selectedIcon: FamilyIcons.apps,
+            label: 'Mais',
+            selected: hasMore &&
+                (_isSelected('/atalhos/mais', currentLocation) ||
+                    currentLocation == '/jogos' ||
+                    currentLocation == '/listas' ||
+                    currentLocation == '/notas' ||
+                    currentLocation == '/localizacao'),
+            onTap: () {
+              if (user == null) {
+                onLogin();
+              } else if (hasMore) {
+                context.openAppRoute('/atalhos/mais');
+              }
+            },
+          ),
+          _DesktopNavPill(
+            icon: FamilyIcons.personOutline,
+            selectedIcon: FamilyIcons.person,
+            label: 'Perfil',
+            selected: _isSelected('/perfil', currentLocation) ||
+                _isSelected('/admin', currentLocation),
+            onTap: () {
+              if (auth.user == null) {
+                onLogin();
+              } else {
+                context.openAppRoute('/perfil');
+              }
+            },
           ),
         ],
       ),
@@ -296,6 +261,7 @@ class _DesktopNavPill extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -303,6 +269,7 @@ class _DesktopNavPill extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -312,7 +279,10 @@ class _DesktopNavPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: FamilyTextButton.icon(
         onPressed: onTap,
-        icon: Icon(selected ? selectedIcon : icon, size: 20),
+        icon: _BadgeIcon(
+          count: badgeCount,
+          child: Icon(selected ? selectedIcon : icon, size: 20),
+        ),
         label: Text(label),
         style: TextButton.styleFrom(
           foregroundColor: color,

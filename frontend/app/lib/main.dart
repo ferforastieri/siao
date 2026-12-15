@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'core/auth/auth_controller.dart';
 import 'core/chat/chat_controller.dart';
 import 'core/location/location_controller.dart';
+import 'core/music/music_playback_controller.dart';
 import 'core/notifications/notifications_controller.dart';
 import 'core/query/app_query_provider.dart';
 import 'core/socket/socket_client.dart';
@@ -150,10 +151,16 @@ class MyFamilyApp extends StatefulWidget {
 
 class _MyFamilyAppState extends State<MyFamilyApp> {
   late final GoRouter _router;
+  late final MusicPlaybackController _music;
 
   @override
   void initState() {
     super.initState();
+    _music = MusicPlaybackController(
+      widget.auth.socket,
+      widget.auth,
+      widget.toast,
+    );
     _router = buildRouter(
       widget.auth,
       widget.notifications,
@@ -163,6 +170,12 @@ class _MyFamilyAppState extends State<MyFamilyApp> {
       widget.repository,
       widget.location,
     );
+  }
+
+  @override
+  void dispose() {
+    _music.dispose();
+    super.dispose();
   }
 
   @override
@@ -195,21 +208,26 @@ class _MyFamilyAppState extends State<MyFamilyApp> {
         }
         return AppBrandScope(
           auth: auth,
-          child: MaterialApp.router(
-            title: 'Sião',
-            debugShowCheckedModeBanner: false,
-            scrollBehavior: const AppScrollBehavior(),
-            theme: buildAppTheme(
-              color: themes.color,
-              mode: themes.mode,
-              font: themes.font,
-              primary: themes.primary,
-            ),
-            routerConfig: _router,
-            builder: (context, child) => _AppTextScale(
-              child: ToastOverlay(
-                controller: toast,
-                child: _SystemSafeArea(child: child ?? const SizedBox.shrink()),
+          child: MusicScope(
+            controller: _music,
+            child: MaterialApp.router(
+              title: 'Sião',
+              debugShowCheckedModeBanner: false,
+              scrollBehavior: const AppScrollBehavior(),
+              theme: buildAppTheme(
+                color: themes.color,
+                mode: themes.mode,
+                font: themes.font,
+                primary: themes.primary,
+              ),
+              routerConfig: _router,
+              builder: (context, child) => _AppTextScale(
+                child: ToastOverlay(
+                  controller: toast,
+                  child: _SystemSafeArea(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                ),
               ),
             ),
           ),
