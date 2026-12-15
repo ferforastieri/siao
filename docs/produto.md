@@ -27,7 +27,11 @@ O Sião não é:
 - um app oficial da Igreja de Jesus Cristo dos Santos dos Últimos Dias;
 - afiliado, endossado ou operado pela Igreja;
 - um feed público ou uma rede social;
-- uma fonte de doutrina, conteúdo oficial ou orientação religiosa.
+- uma fonte de doutrina ou orientação religiosa.
+
+Hinos e arquivos oficiais da Igreja podem ser consultados no app por meio de
+links e do catálogo público oficial, sempre com atribuição e abertura no domínio
+da Igreja. O conteúdo não é copiado nem hospedado pelo Sião.
 
 A nota de independência deve aparecer no site, no README e nos materiais
 públicos do produto.

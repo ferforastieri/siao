@@ -24,8 +24,9 @@ Os valores que orientam a experiência são:
 
 O Sião **não é afiliado, endossado ou operado pela Igreja de Jesus Cristo dos
 Santos dos Últimos Dias**. É um projeto independente, feito para servir famílias
-que se identificam com esses valores. Não há doutrina, conteúdo oficial da
-Igreja ou promessa de endosso dentro do produto.
+que se identificam com esses valores. Hinos e materiais oficiais da Igreja são
+acessados diretamente dos serviços públicos oficiais, com atribuição, sem que o
+Sião se apresente como fonte oficial ou tenha promessa de endosso.
 
 ## SEO e conteúdo público
 
@@ -52,6 +53,10 @@ a mesma coisa.
   leitura.
 - Compartilhar a localização em tempo real, com locais seguros, alertas de chegada/saída, bateria baixa, SOS e check-in.
 - Criar playlists de músicas que marcaram momentos.
+- Ouvir hinos do hinário, hinos para casa e igreja e músicas para crianças, com
+  letras e partituras oficiais.
+- Consultar e abrir arquivos oficiais da Igreja, como escrituras, manuais,
+  revistas e materiais para a família.
 - Jogar quizzes e mini jogos em família.
 - Receber notificações no aplicativo e no navegador.
 - Receber um aviso curto quando houver uma versão nova do app no GitHub.

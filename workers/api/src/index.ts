@@ -26,6 +26,7 @@ import { locationRoutes } from './routes/location';
 import { gamesRoutes } from './routes/games';
 import { demoRoutes } from './routes/demo';
 import { mapRoutes } from './routes/map';
+import { churchRoutes } from './routes/church';
 import { billingRoutes } from './routes/billing';
 import {
   publicBrandingRoutes,
@@ -157,6 +158,7 @@ app.route('/api/location', locationRoutes);
 app.route('/api/games', gamesRoutes);
 app.route('/api/public/demo-sessions', demoRoutes);
 app.route('/api/map', mapRoutes);
+app.route('/api/church', churchRoutes);
 app.route('/api/billing', billingRoutes);
 app.route('/api/public', publicBrandingRoutes);
 app.route('/api/tenant/branding', tenantBrandingRoutes);

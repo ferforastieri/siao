@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_selector/file_selector.dart' as file_selector;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -5,12 +7,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/auth/authenticated_media.dart';
+import '../../../core/church/church_models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
 import 'package:family_ui/family_ui.dart';
 import '../../../core/widgets/app_fixed_header_scroll_view.dart';
 import '../../../core/widgets/app_infinite_loader.dart';
 import '../../../core/widgets/app_page_header.dart';
+import '../../../core/widgets/app_segmented_toggle.dart';
 import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/love_background.dart';
 import '../../../core/widgets/skeleton.dart';
@@ -50,12 +54,73 @@ class _ResourcePageState extends State<ResourcePage> {
   Object? error;
   int requestId = 0;
 
+  bool _showChurch = false;
+  ChurchFilesCatalog? _churchCatalog;
+  bool _churchLoading = false;
+  Object? _churchError;
+  String _churchCategory = 'todos';
+  String _churchQuery = '';
+  int _churchRequestId = 0;
+  final _churchSearch = TextEditingController();
+
   bool get hasMore => page < pages;
 
   @override
   void initState() {
     super.initState();
     _load(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _churchSearch.dispose();
+    super.dispose();
+  }
+
+  void _selectKind(bool church) {
+    if (_showChurch == church) return;
+    setState(() => _showChurch = church);
+    if (church && _churchCatalog == null && !_churchLoading) {
+      unawaited(_loadChurch());
+    }
+  }
+
+  Future<void> _loadChurch() async {
+    final request = ++_churchRequestId;
+    setState(() {
+      _churchLoading = true;
+      _churchError = null;
+    });
+    try {
+      final catalog = await widget.repository.listChurchFiles();
+      if (!mounted || request != _churchRequestId) return;
+      setState(() {
+        _churchCatalog = catalog;
+        _churchLoading = false;
+      });
+    } catch (caught) {
+      if (!mounted || request != _churchRequestId) return;
+      setState(() {
+        _churchLoading = false;
+        _churchError = caught;
+      });
+    }
+  }
+
+  Future<void> _openChurchFile(ChurchFileItem file) async {
+    try {
+      final opened = await launchUrl(
+        Uri.parse(file.url),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened && mounted) {
+        widget.toast.error('Não foi possível abrir este arquivo.');
+      }
+    } catch (_) {
+      if (mounted) {
+        widget.toast.error('Não foi possível abrir este arquivo.');
+      }
+    }
   }
 
   Future<void> _load({required bool reset}) async {
@@ -130,6 +195,8 @@ class _ResourcePageState extends State<ResourcePage> {
 
   @override
   Widget build(BuildContext context) {
+    final isFilesPage = widget.resource == 'fotos';
+    final churchView = isFilesPage && _showChurch;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LoveBackground(
@@ -137,13 +204,49 @@ class _ResourcePageState extends State<ResourcePage> {
           header: _ResourceHero(
             resource: widget.resource,
             title: _titleFor(widget.resource, widget.title),
-            subtitle: _subtitleFor(widget.resource),
-            actionLabel: _actionLabelFor(widget.resource),
-            onPressed: () => _openCreate(context),
+            subtitle: churchView
+                ? 'Materiais oficiais da Igreja para a família.'
+                : _subtitleFor(widget.resource),
+            actionLabel: churchView ? null : _actionLabelFor(widget.resource),
+            onPressed: churchView ? null : () => _openCreate(context),
           ),
-          onEndReached: hasMore ? () => _load(reset: false) : null,
+          onEndReached:
+              churchView || !hasMore ? null : () => _load(reset: false),
           children: [
-            if (loading && items.isEmpty)
+            if (isFilesPage) ...[
+              AppSegmentedToggle<bool>(
+                selected: _showChurch,
+                onChanged: _selectKind,
+                options: const [
+                  AppSegmentOption(
+                    value: false,
+                    label: 'Nossos arquivos',
+                    icon: Icons.folder_open_rounded,
+                  ),
+                  AppSegmentOption(
+                    value: true,
+                    label: 'Igreja',
+                    icon: Icons.menu_book_rounded,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+            ],
+            if (churchView)
+              _ChurchFilesSection(
+                catalog: _churchCatalog,
+                loading: _churchLoading,
+                error: _churchError,
+                category: _churchCategory,
+                query: _churchQuery,
+                searchController: _churchSearch,
+                onCategoryChanged: (value) =>
+                    setState(() => _churchCategory = value),
+                onQueryChanged: (value) => setState(() => _churchQuery = value),
+                onRetry: () => unawaited(_loadChurch()),
+                onOpen: (file) => unawaited(_openChurchFile(file)),
+              )
+            else if (loading && items.isEmpty)
               _ResourceLoadingSkeleton(
                 showMetrics: widget.resource != 'fotos' &&
                     widget.resource != 'musicas' &&
@@ -399,8 +502,8 @@ class _ResourceHero extends StatelessWidget {
   final String resource;
   final String title;
   final String subtitle;
-  final String actionLabel;
-  final VoidCallback onPressed;
+  final String? actionLabel;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -409,7 +512,7 @@ class _ResourceHero extends StatelessWidget {
       subtitle: subtitle,
       icon: _resourceIcon(resource),
       actionLabel: actionLabel,
-      actionIcon: FamilyIcons.add,
+      actionIcon: actionLabel == null ? null : FamilyIcons.add,
       onAction: onPressed,
     );
   }
@@ -756,6 +859,318 @@ class _EmptyResourceState extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ChurchFilesSection extends StatelessWidget {
+  const _ChurchFilesSection({
+    required this.catalog,
+    required this.loading,
+    required this.error,
+    required this.category,
+    required this.query,
+    required this.searchController,
+    required this.onCategoryChanged,
+    required this.onQueryChanged,
+    required this.onRetry,
+    required this.onOpen,
+  });
+
+  final ChurchFilesCatalog? catalog;
+  final bool loading;
+  final Object? error;
+  final String category;
+  final String query;
+  final TextEditingController searchController;
+  final ValueChanged<String> onCategoryChanged;
+  final ValueChanged<String> onQueryChanged;
+  final VoidCallback onRetry;
+  final ValueChanged<ChurchFileItem> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    final data = catalog;
+    if (loading && data == null) {
+      return const _ResourceLoadingSkeleton(
+        showMetrics: false,
+        showAlbums: false,
+      );
+    }
+    if (error != null && data == null) {
+      return _ResourceErrorState(error: error!, onRetry: onRetry);
+    }
+    if (data == null) return const SizedBox.shrink();
+    final labels = {
+      for (final item in data.categories) item.id: item.label,
+    };
+    final normalizedQuery = _normalizeChurchText(query);
+    final filtered = data.items.where((file) {
+      if (category != 'todos' && file.category != category) return false;
+      if (normalizedQuery.isEmpty) return true;
+      final haystack = _normalizeChurchText(
+        '${file.title} ${file.description} ${labels[file.category] ?? ''}',
+      );
+      return haystack.contains(normalizedQuery);
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FamilyTextField(
+          controller: searchController,
+          hint: 'Buscar arquivos da Igreja',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: query.isEmpty
+              ? null
+              : IconButton(
+                  onPressed: () {
+                    searchController.clear();
+                    onQueryChanged('');
+                  },
+                  tooltip: 'Limpar busca',
+                  icon: const Icon(Icons.close_rounded),
+                ),
+          onChanged: onQueryChanged,
+          textInputAction: TextInputAction.search,
+        ),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FamilyChip(
+                  label: 'Todos',
+                  icon: Icons.apps_rounded,
+                  selected: category == 'todos',
+                  onTap: () => onCategoryChanged('todos'),
+                ),
+              ),
+              for (final item in data.categories)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FamilyChip(
+                    label: item.label,
+                    icon: _churchCategoryIcon(item.id),
+                    selected: category == item.id,
+                    onTap: () => onCategoryChanged(item.id),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '${filtered.length} ${filtered.length == 1 ? 'arquivo' : 'arquivos'}',
+          style: TextStyle(
+            color: palette.muted,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (filtered.isEmpty)
+          FamilyCard(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.search_off_rounded,
+                  color: palette.primary,
+                  size: 36,
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Nenhum arquivo encontrado.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                if (query.isNotEmpty || category != 'todos') ...[
+                  const SizedBox(height: 10),
+                  FamilyOutlinedButton(
+                    onPressed: () {
+                      searchController.clear();
+                      onQueryChanged('');
+                      onCategoryChanged('todos');
+                    },
+                    child: const Text('Limpar filtros'),
+                  ),
+                ],
+              ],
+            ),
+          )
+        else
+          FamilyCard(
+            padding: EdgeInsets.zero,
+            radius: 18,
+            child: Column(
+              children: [
+                for (var index = 0; index < filtered.length; index++) ...[
+                  if (index > 0)
+                    Divider(
+                      height: 1,
+                      color: palette.border.withValues(alpha: .45),
+                    ),
+                  _ChurchFileTile(
+                    file: filtered[index],
+                    categoryLabel: labels[filtered[index].category] ?? '',
+                    onOpen: () => onOpen(filtered[index]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        const SizedBox(height: 14),
+        Text(
+          'Materiais oficiais publicados pela Igreja em '
+          'churchofjesuschrist.org. Os arquivos abrem direto no site oficial, '
+          'e o Sião não é afiliado à Igreja.',
+          style: TextStyle(
+            color: palette.muted,
+            fontSize: 11.5,
+            height: 1.4,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChurchFileTile extends StatelessWidget {
+  const _ChurchFileTile({
+    required this.file,
+    required this.categoryLabel,
+    required this.onOpen,
+  });
+
+  final ChurchFileItem file;
+  final String categoryLabel;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    final isPdf = file.isPdf;
+    final metaParts = <String>[
+      if (categoryLabel.isNotEmpty) categoryLabel,
+      isPdf ? 'PDF' : 'Site oficial',
+      if (file.sizeLabel != null && file.sizeLabel!.isNotEmpty) file.sizeLabel!,
+    ];
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: palette.primary.withValues(alpha: .10),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  isPdf
+                      ? Icons.picture_as_pdf_outlined
+                      : Icons.open_in_new_rounded,
+                  color: palette.primary,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      file.title,
+                      style: TextStyle(
+                        color: palette.foreground,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (file.description.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        file.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: palette.muted,
+                          fontSize: 12,
+                          height: 1.3,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    Text(
+                      metaParts.join(' • '),
+                      style: TextStyle(
+                        color: palette.primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(Icons.chevron_right_rounded, color: palette.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+IconData _churchCategoryIcon(String id) {
+  return switch (id) {
+    'escrituras' => Icons.menu_book_rounded,
+    'estudo' => Icons.school_rounded,
+    'familia' => Icons.family_restroom_rounded,
+    'revistas' => Icons.newspaper_rounded,
+    _ => Icons.auto_stories_rounded,
+  };
+}
+
+String _normalizeChurchText(String value) {
+  final lower = value.toLowerCase();
+  const replacements = {
+    'á': 'a',
+    'à': 'a',
+    'â': 'a',
+    'ã': 'a',
+    'ä': 'a',
+    'é': 'e',
+    'è': 'e',
+    'ê': 'e',
+    'ë': 'e',
+    'í': 'i',
+    'ì': 'i',
+    'î': 'i',
+    'ï': 'i',
+    'ó': 'o',
+    'ò': 'o',
+    'ô': 'o',
+    'õ': 'o',
+    'ö': 'o',
+    'ú': 'u',
+    'ù': 'u',
+    'û': 'u',
+    'ü': 'u',
+    'ç': 'c',
+  };
+  final buffer = StringBuffer();
+  for (final char in lower.split('')) {
+    buffer.write(replacements[char] ?? char);
+  }
+  return buffer.toString();
 }
 
 class _ResourceGrid extends StatelessWidget {

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../core/api/http_api_client.dart';
+import '../core/church/church_models.dart';
 import '../core/socket/socket_client.dart';
 import 'models.dart';
 
@@ -728,6 +729,30 @@ class FamilyRepository {
       data,
       (row) => Map<String, dynamic>.from(row),
     );
+  }
+
+  Future<HymnCollection> listHymns({String collection = 'hymns'}) async {
+    final data = await api.get<Map<String, dynamic>>(
+      '/church/hymns',
+      query: {'collection': collection},
+    );
+    return HymnCollection.fromJson(Map<String, dynamic>.from(data));
+  }
+
+  Future<HymnDetail> getHymn(
+    String slug, {
+    String collection = 'hymns',
+  }) async {
+    final data = await api.get<Map<String, dynamic>>(
+      '/church/hymns/${Uri.encodeComponent(slug)}',
+      query: {'collection': collection},
+    );
+    return HymnDetail.fromJson(Map<String, dynamic>.from(data));
+  }
+
+  Future<ChurchFilesCatalog> listChurchFiles() async {
+    final data = await api.get<Map<String, dynamic>>('/church/files');
+    return ChurchFilesCatalog.fromJson(Map<String, dynamic>.from(data));
   }
 
   PaginatedResult<T> _paginated<T>(

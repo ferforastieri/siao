@@ -6,17 +6,20 @@ import 'package:flutter/material.dart';
 
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/chat/chat_controller.dart';
+import '../../../core/church/hymn_audio_controller.dart';
 import '../../../core/music/music_playback_controller.dart';
 import '../../../core/music/music_room.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
 import '../../../core/widgets/app_fixed_header_scroll_view.dart';
 import '../../../core/widgets/app_page_header.dart';
+import '../../../core/widgets/app_segmented_toggle.dart';
 import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/love_background.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../data/family_repository.dart';
 import '../../../data/models.dart';
+import 'hymns_tab.dart';
 
 class MusicPage extends StatefulWidget {
   const MusicPage({
@@ -39,7 +42,9 @@ class MusicPage extends StatefulWidget {
 }
 
 class _MusicPageState extends State<MusicPage> {
+  final HymnAudioController _hymnAudio = HymnAudioController();
   MusicPlaybackController? _music;
+  int _view = 0;
   List<MusicTrack> _tracks = const [];
   List<MusicPlaylist> _playlists = const [];
   String? _selectedPlaylistId;
@@ -91,6 +96,7 @@ class _MusicPageState extends State<MusicPage> {
     socket.off('playlists.changed', _handlePlaylistsEvent);
     socket.off('connect', _handleSocketConnect);
     socket.off('disconnect', _handleSocketDisconnect);
+    _hymnAudio.dispose();
     super.dispose();
   }
 
@@ -566,22 +572,51 @@ class _MusicPageState extends State<MusicPage> {
   @override
   Widget build(BuildContext context) {
     final music = MusicScope.maybeOf(context);
+    final showingHymns = _view == 1;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LoveBackground(
         child: AppFixedHeaderScrollView(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 112),
           header: AppPageHeader(
-            title: 'Nossa Playlist',
-            subtitle: 'Ouçam juntos, de qualquer lugar.',
+            title: showingHymns ? 'Hinos' : 'Nossa Playlist',
+            subtitle: showingHymns
+                ? 'Hinos e músicas da Igreja para a família.'
+                : 'Ouçam juntos, de qualquer lugar.',
             icon: FamilyIcons.musicNoteOutlined,
-            actionLabel: 'Adicionar música',
+            actionLabel: showingHymns ? null : 'Adicionar música',
             actionIcon: FamilyIcons.add,
             inlineAction: true,
-            onAction: () => _openTrackSheet(),
+            onAction: showingHymns ? null : () => _openTrackSheet(),
           ),
           children: [
-            if (_loading && _tracks.isEmpty)
+            AppSegmentedToggle<int>(
+              selected: _view,
+              onChanged: (value) {
+                if (value == _view) return;
+                setState(() => _view = value);
+              },
+              options: const [
+                AppSegmentOption(
+                  value: 0,
+                  label: 'Nossa Playlist',
+                  icon: Icons.queue_music_rounded,
+                ),
+                AppSegmentOption(
+                  value: 1,
+                  label: 'Hinos',
+                  icon: Icons.menu_book_rounded,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (showingHymns)
+              HymnsTab(
+                repository: widget.repository,
+                controller: _hymnAudio,
+                toast: widget.toast,
+              )
+            else if (_loading && _tracks.isEmpty)
               const _MusicLoadingSkeleton()
             else if (_error != null && _tracks.isEmpty)
               _MusicErrorState(error: _error!, onRetry: _loadInitial)
