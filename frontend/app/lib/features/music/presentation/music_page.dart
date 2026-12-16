@@ -661,7 +661,7 @@ class _MusicPageState extends State<MusicPage> {
       backgroundColor: Colors.transparent,
       body: LoveBackground(
         child: AppFixedHeaderScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 112),
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 112),
           header: AppPageHeader(
             title: headerTitle,
             subtitle: headerSubtitle,

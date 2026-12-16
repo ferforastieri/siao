@@ -68,7 +68,7 @@ class _ConteudoPageState extends State<ConteudoPage> {
   Widget _buildHeader(BuildContext context, Widget header) {
     if (MediaQuery.sizeOf(context).width < 860) return header;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18),
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1200),
@@ -111,7 +111,7 @@ class _ConteudoPageState extends State<ConteudoPage> {
             ),
             if (showToggle)
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1200),

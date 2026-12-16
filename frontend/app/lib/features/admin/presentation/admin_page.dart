@@ -1288,7 +1288,7 @@ class _FamilyAdminTab extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            'Ativa a aba SUD com hinos, escrituras e materiais da Igreja. Quando desativada, a aba dá lugar a Notas.',
+                            'Ativa a aba SUD com hinos, escrituras e materiais da Igreja. Quando desativada, a aba dá lugar ao Chat.',
                             style: TextStyle(
                               color: palette.muted,
                               fontSize: 12.5,

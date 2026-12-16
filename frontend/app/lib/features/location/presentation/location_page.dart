@@ -259,7 +259,7 @@ class _LocationPageState extends State<LocationPage> {
         ),
       ),
       child: AppFixedHeaderScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 18, 18, 112),
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 112),
         header: const AppPageHeader(
           title: 'Localização',
           subtitle: 'Localização e bateria da família.',

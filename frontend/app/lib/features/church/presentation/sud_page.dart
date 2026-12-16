@@ -158,7 +158,7 @@ class _SudPageState extends State<SudPage> {
       backgroundColor: Colors.transparent,
       body: LoveBackground(
         child: AppFixedHeaderScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 112),
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 112),
           header: AppPageHeader(
             title: collectionLabel ?? 'SUD',
             subtitle: showingCollection

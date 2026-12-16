@@ -60,6 +60,7 @@ class AppShell extends StatelessWidget {
                     auth.user == null || auth.user!.canAccess('chat')
                         ? chat.unreadCount
                         : 0,
+                showLogo: auth.user?.hideChurchContent == true,
                 child: MusicHostLayer(
                   currentLocation: currentLocation,
                   child: child,
@@ -72,6 +73,7 @@ class AppShell extends StatelessWidget {
                     color: loveBackgroundBottomColor(context),
                     child: _MobileBottomNavigation(
                       auth: auth,
+                      chatUnreadCount: chat.unreadCount,
                       currentLocation: currentLocation,
                       onLogin: () => _openLogin(context),
                     ),
@@ -93,6 +95,7 @@ class AppShell extends StatelessWidget {
         children: [
           _DesktopMainNavigation(
             auth: auth,
+            chatUnreadCount: chat.unreadCount,
             currentLocation: currentLocation,
             onLogin: () => _openLogin(context),
           ),
@@ -100,16 +103,22 @@ class AppShell extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Padding(
               padding: const EdgeInsets.only(left: 16),
-              child: AppHeaderIconButton(
-                onPressed: () => _openChat(context),
-                icon: _BadgeIcon(
-                  count: auth.user == null || auth.user!.canAccess('chat')
-                      ? chat.unreadCount
-                      : 0,
-                  child: const Icon(FamilyIcons.chatBubbleOutline),
-                ),
-                tooltip: 'Conversas',
-              ),
+              child: auth.user?.hideChurchContent == true
+                  ? AppHeaderLogoButton(
+                      onPressed: () => context.openAppRoute('/inicio'),
+                      tooltip: 'Início',
+                      semanticsLabel: 'Início',
+                    )
+                  : AppHeaderIconButton(
+                      onPressed: () => _openChat(context),
+                      icon: _BadgeIcon(
+                        count: auth.user == null || auth.user!.canAccess('chat')
+                            ? chat.unreadCount
+                            : 0,
+                        child: const Icon(FamilyIcons.chatBubbleOutline),
+                      ),
+                      tooltip: 'Conversas',
+                    ),
             ),
           ),
           Align(
@@ -177,11 +186,13 @@ class AppShell extends StatelessWidget {
 class _DesktopMainNavigation extends StatelessWidget {
   const _DesktopMainNavigation({
     required this.auth,
+    required this.chatUnreadCount,
     required this.currentLocation,
     required this.onLogin,
   });
 
   final AuthController auth;
+  final int chatUnreadCount;
   final String currentLocation;
   final VoidCallback onLogin;
 
@@ -190,6 +201,7 @@ class _DesktopMainNavigation extends StatelessWidget {
     final user = auth.user;
     final canPhotos = user == null || user.canAccess('memorias');
     final canMusic = user == null || user.canAccess('playlist');
+    final canChat = user == null || user.canAccess('chat');
     final canContent = canPhotos || canMusic;
     final hideChurch = user?.hideChurchContent == true;
     return ConstrainedBox(
@@ -203,15 +215,16 @@ class _DesktopMainNavigation extends StatelessWidget {
                 Flexible(
                   child: hideChurch
                       ? _DesktopNavPill(
-                          icon: FamilyIcons.stickyNote2Outlined,
-                          selectedIcon: FamilyIcons.stickyNote2Outlined,
-                          label: 'Notas',
-                          selected: currentLocation == '/notas',
+                          icon: FamilyIcons.chatBubbleOutline,
+                          selectedIcon: FamilyIcons.chatBubbleOutline,
+                          label: 'Chat',
+                          badgeCount: canChat ? chatUnreadCount : 0,
+                          selected: currentLocation == '/chat',
                           onTap: () {
                             if (user == null) {
                               onLogin();
-                            } else if (user.canAccess('notas')) {
-                              context.openAppRoute('/notas');
+                            } else if (user.canAccess('chat')) {
+                              context.openAppRoute('/chat');
                             }
                           },
                         )
@@ -353,6 +366,7 @@ class _DesktopNavPill extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -360,6 +374,7 @@ class _DesktopNavPill extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -369,7 +384,10 @@ class _DesktopNavPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: FamilyTextButton.icon(
         onPressed: onTap,
-        icon: Icon(selected ? selectedIcon : icon, size: 20),
+        icon: _BadgeIcon(
+          count: badgeCount,
+          child: Icon(selected ? selectedIcon : icon, size: 20),
+        ),
         label: Text(
           label,
           maxLines: 1,
@@ -562,11 +580,13 @@ class _ThemeSheet extends StatelessWidget {
 class _MobileBottomNavigation extends StatelessWidget {
   const _MobileBottomNavigation({
     required this.auth,
+    required this.chatUnreadCount,
     required this.currentLocation,
     required this.onLogin,
   });
 
   final AuthController auth;
+  final int chatUnreadCount;
   final String currentLocation;
   final VoidCallback onLogin;
 
@@ -601,15 +621,18 @@ class _MobileBottomNavigation extends StatelessWidget {
               children: [
                 if (hideChurch)
                   _MobileNavButton(
-                    icon: FamilyIcons.stickyNote2Outlined,
-                    selectedIcon: FamilyIcons.stickyNote2Outlined,
-                    label: 'Notas',
-                    selected: currentLocation == '/notas',
+                    icon: FamilyIcons.chatBubbleOutline,
+                    selectedIcon: FamilyIcons.chatBubbleOutline,
+                    label: 'Chat',
+                    badgeCount: user == null || user.canAccess('chat')
+                        ? chatUnreadCount
+                        : 0,
+                    selected: currentLocation == '/chat',
                     onTap: () {
                       if (user == null) {
                         onLogin();
-                      } else if (user.canAccess('notas')) {
-                        context.openAppRoute('/notas');
+                      } else if (user.canAccess('chat')) {
+                        context.openAppRoute('/chat');
                       }
                     },
                   )
@@ -731,6 +754,7 @@ class _MobileNavButton extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -738,6 +762,7 @@ class _MobileNavButton extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -751,7 +776,14 @@ class _MobileNavButton extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(selected ? selectedIcon : icon, color: color, size: 23),
+              _BadgeIcon(
+                count: badgeCount,
+                child: Icon(
+                  selected ? selectedIcon : icon,
+                  color: color,
+                  size: 23,
+                ),
+              ),
               const SizedBox(height: 4),
               Text(
                 label,

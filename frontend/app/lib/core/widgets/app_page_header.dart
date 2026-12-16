@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'app_brand.dart';
 import 'package:family_ui/family_ui.dart';
 
 class AppHeaderActionsScope extends InheritedWidget {
@@ -12,6 +13,7 @@ class AppHeaderActionsScope extends InheritedWidget {
     required this.onTheme,
     required this.notificationCount,
     required this.chatUnreadCount,
+    this.showLogo = false,
     required super.child,
   });
 
@@ -21,6 +23,7 @@ class AppHeaderActionsScope extends InheritedWidget {
   final VoidCallback onTheme;
   final int notificationCount;
   final int chatUnreadCount;
+  final bool showLogo;
 
   static AppHeaderActionsScope? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<AppHeaderActionsScope>();
@@ -33,7 +36,8 @@ class AppHeaderActionsScope extends InheritedWidget {
         onHome != oldWidget.onHome ||
         onTheme != oldWidget.onTheme ||
         notificationCount != oldWidget.notificationCount ||
-        chatUnreadCount != oldWidget.chatUnreadCount;
+        chatUnreadCount != oldWidget.chatUnreadCount ||
+        showLogo != oldWidget.showLogo;
   }
 }
 
@@ -97,14 +101,20 @@ class AppPageHeader extends StatelessWidget {
                     palette: palette,
                     desktop: desktop,
                   )
-                : AppHeaderIconButton(
-                    onPressed: () => mobileActions?.onChat(),
-                    icon: _HeaderBadge(
-                      count: mobileActions?.chatUnreadCount ?? 0,
-                      child: const Icon(FamilyIcons.chatBubbleOutline),
-                    ),
-                    tooltip: 'Conversas',
-                  );
+                : mobileActions?.showLogo == true
+                    ? AppHeaderLogoButton(
+                        onPressed: mobileActions?.onHome ?? () {},
+                        tooltip: 'Início',
+                        semanticsLabel: 'Início',
+                      )
+                    : AppHeaderIconButton(
+                        onPressed: () => mobileActions?.onChat(),
+                        icon: _HeaderBadge(
+                          count: mobileActions?.chatUnreadCount ?? 0,
+                          child: const Icon(FamilyIcons.chatBubbleOutline),
+                        ),
+                        tooltip: 'Conversas',
+                      );
         final notification = !desktop && mobileActions != null
             ? AppHeaderIconButton(
                 onPressed: mobileActions.onNotifications,
@@ -312,6 +322,73 @@ class _BadgeLabel extends StatelessWidget {
           fontSize: 10,
           fontWeight: FontWeight.w900,
           height: 1,
+        ),
+      ),
+    );
+  }
+}
+
+class AppHeaderLogoButton extends StatelessWidget {
+  const AppHeaderLogoButton({
+    super.key,
+    required this.onPressed,
+    required this.tooltip,
+    required this.semanticsLabel,
+  });
+
+  final VoidCallback onPressed;
+  final String tooltip;
+  final String semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: semanticsLabel,
+        child: InkResponse(
+          onTap: onPressed,
+          radius: 28,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: palette.card.withValues(alpha: .92),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: palette.primary.withValues(alpha: .22),
+                  ),
+                ),
+                child: const ClipOval(
+                  child: AppBrandLogo(fit: BoxFit.cover),
+                ),
+              ),
+              Positioned(
+                right: -3,
+                bottom: -2,
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: palette.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: palette.card, width: 1.5),
+                  ),
+                  child: const Icon(
+                    FamilyIcons.home,
+                    size: 11,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
