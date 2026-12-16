@@ -14,6 +14,7 @@ class AppHeaderActionsScope extends InheritedWidget {
     required this.notificationCount,
     required this.chatUnreadCount,
     this.showChat = true,
+    this.showNotifications = true,
     required super.child,
   });
 
@@ -24,6 +25,7 @@ class AppHeaderActionsScope extends InheritedWidget {
   final int notificationCount;
   final int chatUnreadCount;
   final bool showChat;
+  final bool showNotifications;
 
   static AppHeaderActionsScope? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<AppHeaderActionsScope>();
@@ -37,7 +39,8 @@ class AppHeaderActionsScope extends InheritedWidget {
         onTheme != oldWidget.onTheme ||
         notificationCount != oldWidget.notificationCount ||
         chatUnreadCount != oldWidget.chatUnreadCount ||
-        showChat != oldWidget.showChat;
+        showChat != oldWidget.showChat ||
+        showNotifications != oldWidget.showNotifications;
   }
 }
 
@@ -117,16 +120,17 @@ class AppPageHeader extends StatelessWidget {
                     tooltip: 'Conversas',
                   )
                 : null;
-        final notification = !desktop && mobileActions != null
-            ? AppHeaderIconButton(
-                onPressed: mobileActions.onNotifications,
-                icon: _HeaderBadge(
-                  count: mobileActions.notificationCount,
-                  child: const Icon(FamilyIcons.notificationsOutlined),
-                ),
-                tooltip: 'Notificações',
-              )
-            : null;
+        final notification =
+            !desktop && mobileActions != null && mobileActions.showNotifications
+                ? AppHeaderIconButton(
+                    onPressed: mobileActions.onNotifications,
+                    icon: _HeaderBadge(
+                      count: mobileActions.notificationCount,
+                      child: const Icon(FamilyIcons.notificationsOutlined),
+                    ),
+                    tooltip: 'Notificações',
+                  )
+                : null;
         final titleBlock = Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,

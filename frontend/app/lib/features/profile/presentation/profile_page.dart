@@ -18,6 +18,7 @@ import '../../../core/widgets/skeleton.dart';
 import '../../../data/family_repository.dart';
 import '../../auth/presentation/auth_sheet.dart';
 import 'edit_profile_sheet.dart';
+import 'navigation_preferences_sheet.dart';
 
 class ProfilePage extends StatelessWidget {
   const ProfilePage({
@@ -203,6 +204,20 @@ class _SignedProfileCardState extends State<_SignedProfileCard> {
                 label: 'Plano',
                 description: 'Free, mensal ou anual. Veja os limites e assine.',
                 onTap: () => context.openAppRoute('/plano'),
+              ),
+              const SizedBox(height: 10),
+              _ProfileActionTile(
+                icon: FamilyIcons.tuneOutlined,
+                label: 'Menu e atalhos',
+                description:
+                    'Escolha o que aparece no rodapé, notificações e atalhos.',
+                onTap: () => showAppSheet<void>(
+                  context: context,
+                  builder: (_) => NavigationPreferencesSheet(
+                    auth: widget.auth,
+                    toast: widget.toast,
+                  ),
+                ),
               ),
             ],
           ),

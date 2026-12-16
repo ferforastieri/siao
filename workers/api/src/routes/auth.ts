@@ -6,6 +6,7 @@ import {
   authMiddleware,
   demoRestricted,
   ensureCsrf,
+  loadPrincipal,
   REFRESH_COOKIE,
   setSessionCookies,
   clearSessionCookies,
@@ -156,19 +157,74 @@ authRoutes.patch('/me', authMiddleware, demoRestricted, async (c) => {
   const body = await parseBody(c, z.object({ name: z.string().max(120).optional() }));
   const principal = c.get('principal');
   const user = await updateProfile(c.env, principal.id, body);
+  const updated = await loadPrincipal(c.env, principal.id, principal.tenantId);
   return envelope(c, {
     message: 'Perfil atualizado.',
-    user: user
-      ? {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-          access: user.access,
-          avatarPath: user.avatarPath,
-        }
-      : null,
+    user: updated
+      ? updated
+      : user
+        ? {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            role: user.role,
+            access: user.access,
+            avatarPath: user.avatarPath,
+          }
+        : null,
   });
+});
+
+const navigationSchema = z
+  .object({
+    footerItems: z
+      .array(z.enum(['sud', 'chat', 'notas', 'memorias', 'localizacao', 'perfil']))
+      .max(4)
+      .nullable()
+      .optional(),
+    showNotifications: z.boolean().optional(),
+    showChatIcon: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.footerItems !== undefined ||
+      value.showNotifications !== undefined ||
+      value.showChatIcon !== undefined,
+    { message: 'Informe ao menos uma preferência.' },
+  );
+
+authRoutes.patch('/navigation', authMiddleware, async (c) => {
+  const body = await parseBody(c, navigationSchema);
+  const principal = c.get('principal');
+  const sets: string[] = [];
+  const params: unknown[] = [];
+  if (body.footerItems !== undefined) {
+    sets.push('footer_items = ?');
+    params.push(
+      body.footerItems === null
+        ? null
+        : JSON.stringify([...new Set(body.footerItems)]),
+    );
+  }
+  if (body.showNotifications !== undefined) {
+    sets.push('show_notifications = ?');
+    params.push(body.showNotifications ? 1 : 0);
+  }
+  if (body.showChatIcon !== undefined) {
+    sets.push('show_chat_icon = ?');
+    params.push(body.showChatIcon ? 1 : 0);
+  }
+  if (sets.length) {
+    sets.push('updated_at = ?');
+    params.push(now(), principal.id);
+    await execute(
+      c.env.DB,
+      `UPDATE users SET ${sets.join(', ')} WHERE id = ?`,
+      params,
+    );
+  }
+  const updated = await loadPrincipal(c.env, principal.id, principal.tenantId);
+  return envelope(c, { message: 'Menu atualizado.', user: updated });
 });
 
 authRoutes.post('/avatar', authMiddleware, demoRestricted, async (c) => {
@@ -192,17 +248,20 @@ authRoutes.post('/avatar', authMiddleware, demoRestricted, async (c) => {
     httpMetadata: { contentType: mime },
   });
   const user = await updateAvatar(c.env, principal.id, key);
+  const updated = await loadPrincipal(c.env, principal.id, principal.tenantId);
   return envelope(c, {
     message: 'Foto do perfil atualizada.',
-    user: user
-      ? {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-          avatarPath: user.avatarPath,
-        }
-      : null,
+    user: updated
+      ? updated
+      : user
+        ? {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            role: user.role,
+            avatarPath: user.avatarPath,
+          }
+        : null,
   });
 });
 

@@ -20,6 +20,9 @@ class AppUser {
     this.tenantLogoVersion,
     this.planCode = 'free',
     this.billingInterval,
+    this.footerItems,
+    this.showNotifications = true,
+    this.showChatIcon = true,
   });
 
   final String id;
@@ -42,6 +45,9 @@ class AppUser {
   final int? tenantLogoVersion;
   final String planCode;
   final String? billingInterval;
+  final List<String>? footerItems;
+  final bool showNotifications;
+  final bool showChatIcon;
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
         id: json['id'].toString(),
@@ -77,6 +83,15 @@ class AppUser {
         planCode: ((json['tenant'] as Map?)?['planCode'] ?? 'free').toString(),
         billingInterval:
             ((json['tenant'] as Map?)?['billingInterval'])?.toString(),
+        footerItems: json['footerItems'] is List
+            ? (json['footerItems'] as List)
+                .map((item) => item.toString())
+                .where(appFooterItemKeys.contains)
+                .toSet()
+                .toList()
+            : null,
+        showNotifications: json['showNotifications'] != false,
+        showChatIcon: json['showChatIcon'] != false,
       );
 
   bool get isAdmin => membershipRole == 'owner' || membershipRole == 'admin';
@@ -87,6 +102,46 @@ class AppUser {
 }
 
 const appUserRoles = ['husband', 'wife', 'children', 'friends'];
+
+const appFooterItemKeys = [
+  'sud',
+  'chat',
+  'notas',
+  'memorias',
+  'localizacao',
+  'perfil',
+];
+
+const appFooterSelectableKeys = [
+  'sud',
+  'chat',
+  'notas',
+  'memorias',
+  'localizacao',
+];
+
+List<String> defaultFooterItems(AppUser? user) {
+  return [
+    user?.hideChurchContent == true ? 'chat' : 'sud',
+    'memorias',
+    'localizacao',
+    'perfil',
+  ];
+}
+
+/// Itens do rodapé resolvidos para o usuário. Início (logo central) e Perfil
+/// são fixos; até três atalhos personalizados ficam ao redor deles.
+List<String> resolveFooterItems(AppUser? user) {
+  final hideChurch = user?.hideChurchContent == true;
+  final custom = user?.footerItems;
+  final source = custom == null ? defaultFooterItems(user) : custom;
+  final selected = <String>[];
+  for (final key in appFooterSelectableKeys) {
+    if (key == 'sud' && hideChurch) continue;
+    if (source.contains(key) && selected.length < 3) selected.add(key);
+  }
+  return [...selected, 'perfil'];
+}
 
 const appAccessKeys = [
   'memorias',

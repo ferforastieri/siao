@@ -13,6 +13,7 @@ import '../../../core/widgets/app_page_header.dart';
 import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/home_scene.dart';
 import '../../../core/widgets/love_background.dart';
+import '../../../data/models.dart';
 import 'package:family_ui/family_ui.dart';
 import '../../auth/presentation/auth_sheet.dart';
 import '../../notifications/presentation/notifications_sheet.dart';
@@ -46,6 +47,10 @@ class AppShell extends StatelessWidget {
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 860;
           final palette = Theme.of(context).extension<AppPalette>()!;
+          final footerItems = resolveFooterItems(auth.user);
+          final chatInFooter = footerItems.contains('chat');
+          final showChat = (auth.user?.showChatIcon ?? true) && !chatInFooter;
+          final showNotifications = auth.user?.showNotifications ?? true;
           return Scaffold(
             backgroundColor: palette.bgStart,
             appBar: wide ? _buildDesktopAppBar(context) : null,
@@ -60,7 +65,8 @@ class AppShell extends StatelessWidget {
                     auth.user == null || auth.user!.canAccess('chat')
                         ? chat.unreadCount
                         : 0,
-                showChat: auth.user?.hideChurchContent != true,
+                showChat: showChat,
+                showNotifications: showNotifications,
                 child: MusicHostLayer(
                   currentLocation: currentLocation,
                   child: child,
@@ -85,6 +91,9 @@ class AppShell extends StatelessWidget {
   }
 
   PreferredSizeWidget _buildDesktopAppBar(BuildContext context) {
+    final chatInFooter = resolveFooterItems(auth.user).contains('chat');
+    final showChat = (auth.user?.showChatIcon ?? true) && !chatInFooter;
+    final showNotifications = auth.user?.showNotifications ?? true;
     return AppBar(
       toolbarHeight: 92,
       titleSpacing: 0,
@@ -103,9 +112,8 @@ class AppShell extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Padding(
               padding: const EdgeInsets.only(left: 16),
-              child: auth.user?.hideChurchContent == true
-                  ? const SizedBox.shrink()
-                  : AppHeaderIconButton(
+              child: showChat
+                  ? AppHeaderIconButton(
                       onPressed: () => _openChat(context),
                       icon: _BadgeIcon(
                         count: auth.user == null || auth.user!.canAccess('chat')
@@ -114,7 +122,8 @@ class AppShell extends StatelessWidget {
                         child: const Icon(FamilyIcons.chatBubbleOutline),
                       ),
                       tooltip: 'Conversas',
-                    ),
+                    )
+                  : const SizedBox.shrink(),
             ),
           ),
           Align(
@@ -122,14 +131,15 @@ class AppShell extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                IconButton(
-                  onPressed: () => _openNotificationsSheet(context),
-                  icon: _BadgeIcon(
-                    count: notifications.badgeCount,
-                    child: const Icon(FamilyIcons.notificationsOutlined),
+                if (showNotifications)
+                  IconButton(
+                    onPressed: () => _openNotificationsSheet(context),
+                    icon: _BadgeIcon(
+                      count: notifications.badgeCount,
+                      child: const Icon(FamilyIcons.notificationsOutlined),
+                    ),
+                    tooltip: 'Notificações',
                   ),
-                  tooltip: 'Notificações',
-                ),
                 const SizedBox(width: 14),
               ],
             ),
@@ -192,6 +202,108 @@ class _DesktopMainNavigation extends StatelessWidget {
   final String currentLocation;
   final VoidCallback onLogin;
 
+  Widget _item(
+    BuildContext context,
+    String key, {
+    required AppUser? user,
+    required bool canContent,
+    required bool canChat,
+  }) {
+    switch (key) {
+      case 'sud':
+        return _DesktopNavPill(
+          icon: Icons.temple_hindu_outlined,
+          selectedIcon: Icons.temple_hindu,
+          label: 'SUD',
+          selected: currentLocation == '/sud',
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else {
+              context.openAppRoute('/sud');
+            }
+          },
+        );
+      case 'chat':
+        return _DesktopNavPill(
+          icon: FamilyIcons.chatBubbleOutline,
+          selectedIcon: FamilyIcons.chatBubbleOutline,
+          label: 'Chat',
+          badgeCount: canChat ? chatUnreadCount : 0,
+          selected: currentLocation == '/chat',
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else if (user.canAccess('chat')) {
+              context.openAppRoute('/chat');
+            }
+          },
+        );
+      case 'notas':
+        return _DesktopNavPill(
+          icon: FamilyIcons.stickyNote2Outlined,
+          selectedIcon: FamilyIcons.stickyNote2Outlined,
+          label: 'Notas',
+          selected: currentLocation == '/notas',
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else if (user.canAccess('notas')) {
+              context.openAppRoute('/notas');
+            }
+          },
+        );
+      case 'memorias':
+        return _DesktopNavPill(
+          icon: FamilyIcons.photoAlbumOutlined,
+          selectedIcon: FamilyIcons.photoAlbumOutlined,
+          label: 'Memórias',
+          selected: currentLocation == '/conteudo' ||
+              currentLocation == '/galeria' ||
+              currentLocation == '/playlist',
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else if (canContent) {
+              context.openAppRoute('/conteudo');
+            }
+          },
+        );
+      case 'localizacao':
+        return _DesktopNavPill(
+          icon: FamilyIcons.locationOnOutlined,
+          selectedIcon: FamilyIcons.locationOn,
+          label: 'Localização',
+          selected: currentLocation == '/localizacao',
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else if (user.canAccess('localizacao')) {
+              context.openAppRoute('/localizacao');
+            }
+          },
+        );
+      case 'perfil':
+        return _DesktopNavPill(
+          icon: FamilyIcons.personOutline,
+          selectedIcon: FamilyIcons.person,
+          label: 'Perfil',
+          selected: currentLocation == '/perfil' ||
+              currentLocation == '/plano' ||
+              currentLocation.startsWith('/admin'),
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else {
+              context.openAppRoute('/perfil');
+            }
+          },
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = auth.user;
@@ -199,7 +311,10 @@ class _DesktopMainNavigation extends StatelessWidget {
     final canMusic = user == null || user.canAccess('playlist');
     final canChat = user == null || user.canAccess('chat');
     final canContent = canPhotos || canMusic;
-    final hideChurch = user?.hideChurchContent == true;
+    final items = resolveFooterItems(user);
+    final leftCount = (items.length + 1) ~/ 2;
+    final left = items.take(leftCount).toList();
+    final right = items.skip(leftCount).toList();
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 700),
       child: Row(
@@ -208,53 +323,16 @@ class _DesktopMainNavigation extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Flexible(
-                  child: hideChurch
-                      ? _DesktopNavPill(
-                          icon: FamilyIcons.chatBubbleOutline,
-                          selectedIcon: FamilyIcons.chatBubbleOutline,
-                          label: 'Chat',
-                          badgeCount: canChat ? chatUnreadCount : 0,
-                          selected: currentLocation == '/chat',
-                          onTap: () {
-                            if (user == null) {
-                              onLogin();
-                            } else if (user.canAccess('chat')) {
-                              context.openAppRoute('/chat');
-                            }
-                          },
-                        )
-                      : _DesktopNavPill(
-                          icon: Icons.temple_hindu_outlined,
-                          selectedIcon: Icons.temple_hindu,
-                          label: 'SUD',
-                          selected: currentLocation == '/sud',
-                          onTap: () {
-                            if (user == null) {
-                              onLogin();
-                            } else {
-                              context.openAppRoute('/sud');
-                            }
-                          },
-                        ),
-                ),
-                Flexible(
-                  child: _DesktopNavPill(
-                    icon: FamilyIcons.photoAlbumOutlined,
-                    selectedIcon: FamilyIcons.photoAlbumOutlined,
-                    label: 'Memórias',
-                    selected: currentLocation == '/conteudo' ||
-                        currentLocation == '/galeria' ||
-                        currentLocation == '/playlist',
-                    onTap: () {
-                      if (user == null) {
-                        onLogin();
-                      } else if (canContent) {
-                        context.openAppRoute('/conteudo');
-                      }
-                    },
+                for (final key in left)
+                  Flexible(
+                    child: _item(
+                      context,
+                      key,
+                      user: user,
+                      canContent: canContent,
+                      canChat: canChat,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -269,38 +347,16 @@ class _DesktopMainNavigation extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
-                Flexible(
-                  child: _DesktopNavPill(
-                    icon: FamilyIcons.locationOnOutlined,
-                    selectedIcon: FamilyIcons.locationOn,
-                    label: 'Localização',
-                    selected: currentLocation == '/localizacao',
-                    onTap: () {
-                      if (user == null) {
-                        onLogin();
-                      } else if (user.canAccess('localizacao')) {
-                        context.openAppRoute('/localizacao');
-                      }
-                    },
+                for (final key in right)
+                  Flexible(
+                    child: _item(
+                      context,
+                      key,
+                      user: user,
+                      canContent: canContent,
+                      canChat: canChat,
+                    ),
                   ),
-                ),
-                Flexible(
-                  child: _DesktopNavPill(
-                    icon: FamilyIcons.personOutline,
-                    selectedIcon: FamilyIcons.person,
-                    label: 'Perfil',
-                    selected: currentLocation == '/perfil' ||
-                        currentLocation == '/plano' ||
-                        currentLocation.startsWith('/admin'),
-                    onTap: () {
-                      if (user == null) {
-                        onLogin();
-                      } else {
-                        context.openAppRoute('/perfil');
-                      }
-                    },
-                  ),
-                ),
               ],
             ),
           ),
@@ -586,6 +642,108 @@ class _MobileBottomNavigation extends StatelessWidget {
   final String currentLocation;
   final VoidCallback onLogin;
 
+  Widget _item(
+    BuildContext context,
+    String key, {
+    required AppUser? user,
+    required bool canContent,
+  }) {
+    switch (key) {
+      case 'sud':
+        return _MobileNavButton(
+          icon: Icons.temple_hindu_outlined,
+          selectedIcon: Icons.temple_hindu,
+          label: 'SUD',
+          selected: currentLocation == '/sud',
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else {
+              context.openAppRoute('/sud');
+            }
+          },
+        );
+      case 'chat':
+        return _MobileNavButton(
+          icon: FamilyIcons.chatBubbleOutline,
+          selectedIcon: FamilyIcons.chatBubbleOutline,
+          label: 'Chat',
+          badgeCount:
+              user == null || user.canAccess('chat') ? chatUnreadCount : 0,
+          selected: currentLocation == '/chat',
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else if (user.canAccess('chat')) {
+              context.openAppRoute('/chat');
+            }
+          },
+        );
+      case 'notas':
+        return _MobileNavButton(
+          icon: FamilyIcons.stickyNote2Outlined,
+          selectedIcon: FamilyIcons.stickyNote2Outlined,
+          label: 'Notas',
+          selected: currentLocation == '/notas',
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else if (user.canAccess('notas')) {
+              context.openAppRoute('/notas');
+            }
+          },
+        );
+      case 'memorias':
+        return _MobileNavButton(
+          icon: FamilyIcons.photoAlbumOutlined,
+          selectedIcon: FamilyIcons.photoAlbumOutlined,
+          label: 'Memórias',
+          selected: currentLocation == '/conteudo' ||
+              currentLocation == '/galeria' ||
+              currentLocation == '/playlist',
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else if (canContent) {
+              context.openAppRoute('/conteudo');
+            }
+          },
+        );
+      case 'localizacao':
+        return _MobileNavButton(
+          icon: FamilyIcons.locationOnOutlined,
+          selectedIcon: FamilyIcons.locationOn,
+          label: 'Localização',
+          selected: currentLocation == '/localizacao',
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else if (user.canAccess('localizacao')) {
+              context.openAppRoute('/localizacao');
+            }
+          },
+        );
+      case 'perfil':
+        return _MobileNavButton(
+          icon: FamilyIcons.personOutline,
+          selectedIcon: FamilyIcons.person,
+          label: 'Perfil',
+          selected: currentLocation == '/perfil' ||
+              currentLocation == '/plano' ||
+              currentLocation.startsWith('/admin'),
+          onTap: () {
+            if (user == null) {
+              onLogin();
+            } else {
+              context.openAppRoute('/perfil');
+            }
+          },
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
@@ -593,7 +751,10 @@ class _MobileBottomNavigation extends StatelessWidget {
     final canPhotos = user == null || user.canAccess('memorias');
     final canMusic = user == null || user.canAccess('playlist');
     final canContent = canPhotos || canMusic;
-    final hideChurch = user?.hideChurchContent == true;
+    final items = resolveFooterItems(user);
+    final leftCount = (items.length + 1) ~/ 2;
+    final left = items.take(leftCount).toList();
+    final right = items.skip(leftCount).toList();
     return SafeArea(
       top: false,
       child: ClipRRect(
@@ -615,53 +776,23 @@ class _MobileBottomNavigation extends StatelessWidget {
             height: 76,
             child: Row(
               children: [
-                if (hideChurch)
-                  _MobileNavButton(
-                    icon: FamilyIcons.chatBubbleOutline,
-                    selectedIcon: FamilyIcons.chatBubbleOutline,
-                    label: 'Chat',
-                    badgeCount: user == null || user.canAccess('chat')
-                        ? chatUnreadCount
-                        : 0,
-                    selected: currentLocation == '/chat',
-                    onTap: () {
-                      if (user == null) {
-                        onLogin();
-                      } else if (user.canAccess('chat')) {
-                        context.openAppRoute('/chat');
-                      }
-                    },
-                  )
-                else
-                  _MobileNavButton(
-                    icon: Icons.temple_hindu_outlined,
-                    selectedIcon: Icons.temple_hindu,
-                    label: 'SUD',
-                    selected: currentLocation == '/sud',
-                    onTap: () {
-                      if (user == null) {
-                        onLogin();
-                      } else {
-                        context.openAppRoute('/sud');
-                      }
-                    },
-                  ),
-                _MobileNavButton(
-                  icon: FamilyIcons.photoAlbumOutlined,
-                  selectedIcon: FamilyIcons.photoAlbumOutlined,
-                  label: 'Memórias',
-                  selected: currentLocation == '/conteudo' ||
-                      currentLocation == '/galeria' ||
-                      currentLocation == '/playlist',
-                  onTap: () {
-                    if (user == null) {
-                      onLogin();
-                    } else if (canContent) {
-                      context.openAppRoute('/conteudo');
-                    }
-                  },
-                ),
                 Expanded(
+                  child: Row(
+                    children: [
+                      for (final key in left)
+                        Expanded(
+                          child: _item(
+                            context,
+                            key,
+                            user: user,
+                            canContent: canContent,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: 72,
                   child: Center(
                     child: Tooltip(
                       message: 'Início',
@@ -706,33 +837,20 @@ class _MobileBottomNavigation extends StatelessWidget {
                     ),
                   ),
                 ),
-                _MobileNavButton(
-                  icon: FamilyIcons.locationOnOutlined,
-                  selectedIcon: FamilyIcons.locationOn,
-                  label: 'Localização',
-                  selected: currentLocation == '/localizacao',
-                  onTap: () {
-                    if (user == null) {
-                      onLogin();
-                    } else if (user.canAccess('localizacao')) {
-                      context.openAppRoute('/localizacao');
-                    }
-                  },
-                ),
-                _MobileNavButton(
-                  icon: FamilyIcons.personOutline,
-                  selectedIcon: FamilyIcons.person,
-                  label: 'Perfil',
-                  selected: currentLocation == '/perfil' ||
-                      currentLocation == '/plano' ||
-                      currentLocation.startsWith('/admin'),
-                  onTap: () {
-                    if (user == null) {
-                      onLogin();
-                    } else {
-                      context.openAppRoute('/perfil');
-                    }
-                  },
+                Expanded(
+                  child: Row(
+                    children: [
+                      for (final key in right)
+                        Expanded(
+                          child: _item(
+                            context,
+                            key,
+                            user: user,
+                            canContent: canContent,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -764,37 +882,35 @@ class _MobileNavButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final color = selected ? palette.primary : palette.muted;
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: double.infinity,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _BadgeIcon(
-                count: badgeCount,
-                child: Icon(
-                  selected ? selectedIcon : icon,
-                  color: color,
-                  size: 23,
-                ),
+    return InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        height: double.infinity,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _BadgeIcon(
+              count: badgeCount,
+              child: Icon(
+                selected ? selectedIcon : icon,
+                color: color,
+                size: 23,
               ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 10,
-                  height: 1.05,
-                  fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
-                ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 10,
+                height: 1.05,
+                fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

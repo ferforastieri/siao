@@ -72,6 +72,9 @@ export interface Principal {
   role: UserRole;
   locationSharing: boolean;
   access: UserAccessKey[];
+  footerItems: string[] | null;
+  showNotifications: boolean;
+  showChatIcon: boolean;
   isDemo: boolean;
   createdAt: string;
   updatedAt: string;
@@ -236,6 +239,9 @@ interface PrincipalRow {
   membership_role: string;
   relationship: string;
   membership_access: string;
+  footer_items: string | null;
+  show_notifications: number;
+  show_chat_icon: number;
 }
 
 export async function loadPrincipal(
@@ -246,6 +252,7 @@ export async function loadPrincipal(
   const row = await queryOne<PrincipalRow>(
     env.DB,
     `SELECT u.id, u.email, u.name, u.avatar_path, u.platform_role,
+            u.footer_items, u.show_notifications, u.show_chat_icon,
             u.created_at AS user_created_at, u.updated_at AS user_updated_at,
             t.id AS tenant_id, t.name AS tenant_name, t.slug,
             t.status AS tenant_status, t.plan_code, t.subscription_status,
@@ -284,6 +291,16 @@ export async function loadPrincipal(
       return [];
     }
   })();
+  const footerItems = (() => {
+    if (!row.footer_items) return null;
+    try {
+      const parsed = JSON.parse(row.footer_items);
+      if (!Array.isArray(parsed)) return null;
+      return parsed.filter((item): item is string => typeof item === 'string').slice(0, 4);
+    } catch {
+      return null;
+    }
+  })();
   return {
     id: row.id,
     email: row.email,
@@ -314,6 +331,9 @@ export async function loadPrincipal(
     membershipRole: row.membership_role as MembershipRole,
     role: row.relationship as UserRole,
     access: normalizeAccessKeys(accessRaw),
+    footerItems,
+    showNotifications: row.show_notifications !== 0,
+    showChatIcon: row.show_chat_icon !== 0,
     locationSharing: row.location_sharing === 1,
     isDemo: row.is_demo === 1,
     createdAt: new Date(row.user_created_at).toISOString(),

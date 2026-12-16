@@ -141,6 +141,19 @@ class AuthController extends ChangeNotifier {
     _setUser(response['user']);
   }
 
+  Future<void> updateNavigation({
+    List<String>? footerItems,
+    bool? showNotifications,
+    bool? showChatIcon,
+  }) async {
+    final response = await _patch('/auth/navigation', {
+      if (footerItems != null) 'footerItems': footerItems,
+      if (showNotifications != null) 'showNotifications': showNotifications,
+      if (showChatIcon != null) 'showChatIcon': showChatIcon,
+    });
+    _setUser(response['user']);
+  }
+
   Future<void> refreshMe() => _loadCurrentUser(retry: true);
 
   Future<void> updateAvatar(XFile file) async {
