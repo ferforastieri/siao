@@ -87,7 +87,7 @@ class _ConteudoPageState extends State<ConteudoPage> {
     final title = active.title ?? 'Memórias';
     final subtitle = active.subtitle ??
         (_section == 0
-            ? 'Arquivos e álbuns da família.'
+            ? 'Fotos, arquivos e álbuns da família.'
             : 'Músicas e playlists da família.');
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -122,7 +122,7 @@ class _ConteudoPageState extends State<ConteudoPage> {
                         setState(() => _section = value);
                       },
                       options: const [
-                        AppSegmentOption(value: 0, label: 'Arquivos'),
+                        AppSegmentOption(value: 0, label: 'Fotos e arquivos'),
                         AppSegmentOption(value: 1, label: 'Músicas'),
                       ],
                     ),

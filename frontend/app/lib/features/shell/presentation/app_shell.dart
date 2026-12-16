@@ -103,11 +103,18 @@ class AppShell extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Padding(
               padding: const EdgeInsets.only(left: 16),
-              child: AppHeaderLogoButton(
-                onPressed: () => context.openAppRoute('/inicio'),
-                tooltip: 'Início',
-                semanticsLabel: 'Início',
-              ),
+              child: auth.user?.hideChurchContent == true
+                  ? const SizedBox.shrink()
+                  : AppHeaderIconButton(
+                      onPressed: () => _openChat(context),
+                      icon: _BadgeIcon(
+                        count: auth.user == null || auth.user!.canAccess('chat')
+                            ? chat.unreadCount
+                            : 0,
+                        child: const Icon(FamilyIcons.chatBubbleOutline),
+                      ),
+                      tooltip: 'Conversas',
+                    ),
             ),
           ),
           Align(
@@ -115,17 +122,6 @@ class AppShell extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (auth.user?.hideChurchContent != true)
-                  IconButton(
-                    onPressed: () => _openChat(context),
-                    icon: _BadgeIcon(
-                      count: auth.user == null || auth.user!.canAccess('chat')
-                          ? chat.unreadCount
-                          : 0,
-                      child: const Icon(FamilyIcons.chatBubbleOutline),
-                    ),
-                    tooltip: 'Conversas',
-                  ),
                 IconButton(
                   onPressed: () => _openNotificationsSheet(context),
                   icon: _BadgeIcon(

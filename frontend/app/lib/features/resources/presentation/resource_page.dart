@@ -189,7 +189,7 @@ class _ResourcePageState extends State<ResourcePage> {
     final album = _selectedAlbum;
     final rootTitle = widget.resource == 'fotos' ? 'Memórias' : widget.title;
     final rootSubtitle = widget.resource == 'fotos'
-        ? 'Arquivos e álbuns da família.'
+        ? 'Fotos, arquivos e álbuns da família.'
         : _subtitleFor(widget.resource);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -311,6 +311,9 @@ class _ResourcePageState extends State<ResourcePage> {
       }
     }
     final hasActiveSearch = _filesQuery.trim().isNotEmpty;
+    final photoItems = items.where((item) => item.tipo == 'imagem').toList();
+    final videoItems = items.where((item) => item.tipo == 'video').toList();
+    final fileItems = items.where((item) => item.tipo == 'arquivo').toList();
     final initialLoading = loading && items.isEmpty && albums.isEmpty;
     final initialError =
         !loading && items.isEmpty && albums.isEmpty && error != null;
@@ -321,7 +324,7 @@ class _ResourcePageState extends State<ResourcePage> {
             child: FamilyTextField(
               controller: _filesSearch,
               hint: album == null
-                  ? 'Buscar em arquivos e álbuns'
+                  ? 'Buscar em fotos e arquivos'
                   : 'Buscar em $album',
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: _filesQuery.isEmpty
@@ -379,17 +382,6 @@ class _ResourcePageState extends State<ResourcePage> {
           ),
           const SizedBox(height: 20),
         ],
-        if (album == null && items.isNotEmpty) ...[
-          Text(
-            query.isEmpty ? 'Arquivos' : 'Resultados em arquivos',
-            style: TextStyle(
-              color: palette.primary,
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
         if (album != null && items.isEmpty && !loading)
           _EmptyResourceState(
             title: 'Nenhum item neste álbum ainda.',
@@ -409,7 +401,7 @@ class _ResourcePageState extends State<ResourcePage> {
                       ),
                       const SizedBox(height: 10),
                       const Text(
-                        'Nenhum arquivo encontrado.',
+                        'Nenhum resultado encontrado.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontWeight: FontWeight.w800),
                       ),
@@ -426,19 +418,80 @@ class _ResourcePageState extends State<ResourcePage> {
                   actionLabel: _actionLabelFor(widget.resource),
                   onPressed: () => _openCreate(context),
                 )
-        else if (items.isNotEmpty)
-          _UnifiedFilesGrid(
-            twoColumns: _filesTwoColumns,
-            cards: [
-              for (final item in items)
-                _PhotoCard(
-                  item: item,
-                  onEdit: _openEdit,
-                  onDelete: _deleteItem,
-                  onView: _openPhotoViewer,
-                ),
-            ],
-          ),
+        else if (items.isNotEmpty) ...[
+          if (photoItems.isNotEmpty) ...[
+            Text(
+              query.isEmpty ? 'Fotos' : 'Resultados em fotos',
+              style: TextStyle(
+                color: palette.primary,
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 10),
+            _UnifiedFilesGrid(
+              twoColumns: _filesTwoColumns,
+              cards: [
+                for (final item in photoItems)
+                  _PhotoCard(
+                    item: item,
+                    onEdit: _openEdit,
+                    onDelete: _deleteItem,
+                    onView: _openPhotoViewer,
+                  ),
+              ],
+            ),
+            if (videoItems.isNotEmpty || fileItems.isNotEmpty)
+              const SizedBox(height: 20),
+          ],
+          if (videoItems.isNotEmpty) ...[
+            Text(
+              query.isEmpty ? 'Vídeos' : 'Resultados em vídeos',
+              style: TextStyle(
+                color: palette.primary,
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 10),
+            _UnifiedFilesGrid(
+              twoColumns: _filesTwoColumns,
+              cards: [
+                for (final item in videoItems)
+                  _PhotoCard(
+                    item: item,
+                    onEdit: _openEdit,
+                    onDelete: _deleteItem,
+                    onView: _openPhotoViewer,
+                  ),
+              ],
+            ),
+            if (fileItems.isNotEmpty) const SizedBox(height: 20),
+          ],
+          if (fileItems.isNotEmpty) ...[
+            Text(
+              query.isEmpty ? 'Arquivos' : 'Resultados em arquivos',
+              style: TextStyle(
+                color: palette.primary,
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 10),
+            _UnifiedFilesGrid(
+              twoColumns: _filesTwoColumns,
+              cards: [
+                for (final item in fileItems)
+                  _PhotoCard(
+                    item: item,
+                    onEdit: _openEdit,
+                    onDelete: _deleteItem,
+                    onView: _openPhotoViewer,
+                  ),
+              ],
+            ),
+          ],
+        ],
         if (hasMore)
           AppInfiniteLoader(
             page: page,
@@ -2655,7 +2708,7 @@ String _titleFor(String resource, String fallback) {
     'musicas' => 'Playlist do Nosso Amor',
     'cartas' => 'Cartas de Amor',
     'notas' => 'Notas',
-    'fotos' => 'Arquivos',
+    'fotos' => 'Memórias',
     _ => fallback,
   };
 }
@@ -2672,7 +2725,7 @@ String _subtitleFor(String resource) {
     'musicas' => 'Nossa trilha de memórias.',
     'cartas' => 'Cartas para quem você ama.',
     'notas' => 'Ideias e lembretes da família.',
-    'fotos' => 'Fotos e arquivos.',
+    'fotos' => 'Fotos, arquivos e álbuns da família.',
     _ => '',
   };
 }
