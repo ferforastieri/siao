@@ -23,6 +23,16 @@ export default {
       return Response.redirect(new URL('/', url).toString(), 308);
     }
 
+    // O cadastro fica no app Flutter com roteamento por hash. A rota antiga
+    // /cadastro continua funcionando e preserva o token do convite.
+    if (url.pathname === '/cadastro' || url.pathname === '/cadastro/') {
+      const suffix = new URLSearchParams(url.search).toString();
+      return Response.redirect(
+        new URL(`/#/criar-familia${suffix ? `?${suffix}` : ''}`, url).toString(),
+        308,
+      );
+    }
+
     // The landing is the Flutter app at the root; legal pages are Flutter
     // routes. These redirects preserve the old clean URLs.
     if (url.pathname === '/termos' || url.pathname === '/termos/') {

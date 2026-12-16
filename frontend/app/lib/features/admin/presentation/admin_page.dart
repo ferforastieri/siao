@@ -492,8 +492,9 @@ class _AdminPageState extends State<AdminPage> {
     final token =
         (response['token'] ?? response['invitationToken'])?.toString().trim();
     if (token == null || token.isEmpty) return;
+    final baseUrl = AppConfig.landingUrl.replaceFirst(RegExp(r'/+$'), '');
     final link =
-        '${AppConfig.landingUrl}/cadastro?invitation=${Uri.encodeComponent(token)}';
+        '$baseUrl/#/criar-familia?invitation=${Uri.encodeComponent(token)}';
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(

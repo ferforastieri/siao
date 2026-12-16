@@ -17,6 +17,7 @@ import '../../content_hub/presentation/conteudo_page.dart';
 import '../../content/presentation/editable_text_collection_page.dart';
 import '../../games/presentation/games_page.dart';
 import '../../home/presentation/home_page.dart';
+import '../../invitations/presentation/invite_accept_page.dart';
 import '../../landing/presentation/family_onboarding_page.dart';
 import '../../landing/presentation/landing_page.dart';
 import '../../legal/presentation/legal_page.dart';
@@ -44,8 +45,26 @@ GoRouter buildRouter(
     refreshListenable: auth,
     redirect: (context, state) {
       final path = state.uri.path;
-      if (path == '/comecar') return '/criar-familia';
+      final queryParameters = state.uri.queryParameters;
+      if (path == '/comecar') {
+        return _routeWithQuery('/criar-familia', queryParameters);
+      }
+      if (path == '/cadastro' || path == '/cadastro/') {
+        final invitation = queryParameters['invitation'];
+        if (auth.user != null) {
+          if (invitation != null && invitation.trim().isNotEmpty) {
+            return _routeWithQuery('/convite', {
+              'invitation': invitation.trim(),
+            });
+          }
+          return '/inicio';
+        }
+        return _routeWithQuery('/criar-familia', queryParameters);
+      }
       if (auth.user == null) {
+        if (path == '/convite') {
+          return _routeWithQuery('/criar-familia', queryParameters);
+        }
         if (path == '/' ||
             path == '/criar-familia' ||
             path == '/termos' ||
@@ -72,7 +91,15 @@ GoRouter buildRouter(
       if (path == '/') {
         return state.uri.queryParameters.isEmpty ? '/inicio' : null;
       }
-      if (path == '/criar-familia') return '/inicio';
+      if (path == '/criar-familia') {
+        final invitation = queryParameters['invitation'];
+        if (invitation != null && invitation.trim().isNotEmpty) {
+          return _routeWithQuery('/convite', {
+            'invitation': invitation.trim(),
+          });
+        }
+        return '/inicio';
+      }
       if (path == '/galeria') return '/conteudo';
       if (path == '/sud' && auth.user?.hideChurchContent == true) {
         return '/inicio';
@@ -131,6 +158,17 @@ GoRouter buildRouter(
         path: '/privacidade',
         pageBuilder: (context, state) => _page(
           LegalPage(repository: repository, kind: LegalKind.privacy),
+        ),
+      ),
+      GoRoute(
+        path: '/convite',
+        pageBuilder: (context, state) => _page(
+          InviteAcceptPage(
+            auth: auth,
+            repository: repository,
+            toast: toast,
+            invitationToken: state.uri.queryParameters['invitation'] ?? '',
+          ),
         ),
       ),
       ShellRoute(
@@ -330,6 +368,13 @@ String? _accessForPath(String path) {
     '/nossa-historia' => 'nossaHistoria',
     _ => null,
   };
+}
+
+String _routeWithQuery(String path, Map<String, String> query) {
+  return Uri(
+    path: path,
+    queryParameters: query.isEmpty ? null : query,
+  ).toString();
 }
 
 Page<void> _page(Widget child) {

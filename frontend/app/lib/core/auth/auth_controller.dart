@@ -99,6 +99,7 @@ class AuthController extends ChangeNotifier {
     String email,
     String password, {
     String? tenantSlug,
+    String? invitationToken,
   }) async {
     final path = Uri.base.pathSegments;
     tenantSlug ??= Uri.base.queryParameters['tenantSlug'] ??
@@ -109,8 +110,18 @@ class AuthController extends ChangeNotifier {
           'email': email.trim(),
           'password': password,
           if (tenantSlug != null) 'tenantSlug': tenantSlug,
+          if (invitationToken != null && invitationToken.trim().isNotEmpty)
+            'invitationToken': invitationToken.trim(),
         },
         retry: false);
+    await _acceptSession(response);
+  }
+
+  Future<void> switchTenant(String tenantId) async {
+    final response = await _post(
+      '/auth/switch-tenant',
+      {'tenantId': tenantId},
+    );
     await _acceptSession(response);
   }
 

@@ -209,7 +209,13 @@ const DUMMY_PASSWORD_HASH = `pbkdf2$100000$${'00'.repeat(16)}$${'00'.repeat(32)}
 
 export async function login(
   env: Env,
-  input: { email: string; password: string; tenantSlug?: string; userAgent?: string },
+  input: {
+    email: string;
+    password: string;
+    tenantSlug?: string;
+    invitationToken?: string;
+    userAgent?: string;
+  },
 ) {
   const email = normalizeEmail(input.email);
   const user = await findUserByEmail(env, email);
@@ -219,7 +225,12 @@ export async function login(
   }
   const valid = await verifyPassword(input.password, user.passwordHash);
   if (!valid) throw unauthorized('Email ou senha inválidos.');
-  const tenantId = await tenantIdForSlug(env, user.id, input.tenantSlug);
+  const invitedTenant = input.invitationToken
+    ? await acceptInvitation(env, user.id, input.invitationToken)
+    : null;
+  const tenantId = invitedTenant
+    ? invitedTenant.id
+    : await tenantIdForSlug(env, user.id, input.tenantSlug);
   return tokenResponse(env, user, tenantId, input.userAgent);
 }
 

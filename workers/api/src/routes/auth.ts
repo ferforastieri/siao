@@ -46,6 +46,7 @@ const loginSchema = z.object({
   email: z.string().email().max(200),
   password: z.string().min(1).max(200),
   tenantSlug: z.string().max(48).optional(),
+  invitationToken: z.string().max(128).optional(),
   turnstileToken: z.string().max(2048).optional(),
 });
 

@@ -21,7 +21,9 @@
       "/termos",
       "/termos/*",
       "/privacidade",
-      "/privacidade/*"
+      "/privacidade/*",
+      "/cadastro",
+      "/cadastro/*"
     ]
   },
   "d1_databases": [

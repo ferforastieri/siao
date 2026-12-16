@@ -683,13 +683,12 @@ class _FamilyOnboardingPageState extends State<FamilyOnboardingPage>
             label: Text(_isInvite ? 'Entrar na família' : 'Continuar'),
           ),
         ),
-        if (!_isInvite)
-          Center(
-            child: FamilyTextButton(
-              onPressed: _saving ? null : _openLogin,
-              child: const Text('Já tenho conta'),
-            ),
+        Center(
+          child: FamilyTextButton(
+            onPressed: _saving ? null : _openLogin,
+            child: const Text('Já tenho conta'),
           ),
+        ),
       ],
     );
   }

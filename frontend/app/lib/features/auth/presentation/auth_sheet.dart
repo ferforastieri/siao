@@ -241,6 +241,7 @@ class _AuthSheetState extends State<AuthSheet> {
           emailValue,
           passwordValue,
           tenantSlug: widget.tenantSlug,
+          invitationToken: widget.invitationToken,
         );
       }
       widget.toast.backendSuccess(widget.auth.takeMessage());

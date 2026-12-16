@@ -742,6 +742,14 @@ class FamilyRepository {
   Future<Map<String, dynamic>> updateTenantFamilyIcon(String? familyIcon) =>
       updateTenant(familyIcon: familyIcon, updateFamilyIcon: true);
 
+  Future<Map<String, dynamic>> acceptInvitation(String token) async {
+    final data = await api.post<Map<String, dynamic>>(
+      '/invitations/${Uri.encodeComponent(token)}/accept',
+      data: const {},
+    );
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<List<Map<String, dynamic>>> listTenantInvitations() async {
     final data = await api.get<List<dynamic>>('/tenant/invitations');
     return data.map((row) => Map<String, dynamic>.from(row as Map)).toList();
