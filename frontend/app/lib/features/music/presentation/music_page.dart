@@ -606,7 +606,7 @@ class _MusicPageState extends State<MusicPage> {
         );
       } else {
         controller.update(
-          title: 'Conteúdo',
+          title: 'Acervo',
           subtitle: 'Músicas e playlists da família.',
           actionLabel: 'Nova playlist',
           actionIcon: FamilyIcons.add,

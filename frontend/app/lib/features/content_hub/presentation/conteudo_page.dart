@@ -84,7 +84,7 @@ class _ConteudoPageState extends State<ConteudoPage> {
     final canMusic = _canMusic;
     final active = _section == 0 ? _filesController : _musicController;
     final showToggle = canFiles && canMusic;
-    final title = active.title ?? 'Conteúdo';
+    final title = active.title ?? 'Acervo';
     final subtitle = active.subtitle ??
         (_section == 0
             ? 'Arquivos e álbuns da família.'

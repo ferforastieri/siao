@@ -233,7 +233,7 @@ class _DesktopMainNavigation extends StatelessWidget {
                   child: _DesktopNavPill(
                     icon: FamilyIcons.photoAlbumOutlined,
                     selectedIcon: FamilyIcons.photoAlbumOutlined,
-                    label: 'Conteúdo',
+                    label: 'Acervo',
                     selected: currentLocation == '/conteudo' ||
                         currentLocation == '/galeria' ||
                         currentLocation == '/playlist',
@@ -630,7 +630,7 @@ class _MobileBottomNavigation extends StatelessWidget {
                 _MobileNavButton(
                   icon: FamilyIcons.photoAlbumOutlined,
                   selectedIcon: FamilyIcons.photoAlbumOutlined,
-                  label: 'Conteúdo',
+                  label: 'Acervo',
                   selected: currentLocation == '/conteudo' ||
                       currentLocation == '/galeria' ||
                       currentLocation == '/playlist',

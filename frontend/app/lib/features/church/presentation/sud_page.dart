@@ -185,7 +185,7 @@ class _SudPageState extends State<SudPage> {
                   _collection = null;
                 }),
                 options: const [
-                  AppSegmentOption(value: 0, label: 'Conteúdo'),
+                  AppSegmentOption(value: 0, label: 'Materiais'),
                   AppSegmentOption(value: 1, label: 'Músicas'),
                 ],
               ),
