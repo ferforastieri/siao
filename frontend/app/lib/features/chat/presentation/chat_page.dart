@@ -487,7 +487,7 @@ class _ConversationListState extends State<_ConversationList> {
           icon: FamilyIcons.chatBubbleOutline,
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
           child: FamilyTextField(
             controller: searchController,
             textInputAction: TextInputAction.search,

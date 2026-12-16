@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:family_ui/family_ui.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/church/church_covers.dart';
 import '../../../core/church/scripture_models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_sheet.dart';
@@ -14,14 +15,6 @@ T? _firstOrNull<T>(Iterable<T> items, bool Function(T item) test) {
     if (test(item)) return item;
   }
   return null;
-}
-
-IconData _volumeIcon(String volumeId) {
-  return switch (volumeId) {
-    'bofm' => FamilyIcons.autoStoriesOutlined,
-    'pgp' => FamilyIcons.autoStoriesOutlined,
-    _ => FamilyIcons.menuBookOutlined,
-  };
 }
 
 class ScriptureLibraryPage extends StatefulWidget {
@@ -64,31 +57,44 @@ class _ScriptureLibraryPageState extends State<ScriptureLibraryPage> {
             return ReaderError(onRetry: _load);
           }
           final catalog = snapshot.data!;
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
-            children: [
-              for (final volume in catalog.volumes)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: FamilyActionCard(
-                    title: volume.label,
-                    description:
-                        '${volume.books.length} ${volume.books.length == 1 ? 'livro' : 'livros'}',
-                    icon: _volumeIcon(volume.id),
+          final palette = Theme.of(context).extension<AppPalette>()!;
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 720
+                  ? 5
+                  : constraints.maxWidth >= 520
+                      ? 4
+                      : 3;
+              return GridView.builder(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 14,
+                  mainAxisSpacing: 16,
+                  childAspectRatio: 0.56,
+                ),
+                itemCount: catalog.volumes.length,
+                itemBuilder: (context, index) {
+                  final volume = catalog.volumes[index];
+                  return _ScriptureVolumeTile(
+                    volume: volume,
+                    palette: palette,
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => ScriptureVolumePage(
                             repository: widget.repository,
+                            volumeId: volume.id,
                             catalog: catalog,
                             volume: volume,
                           ),
                         ),
                       );
                     },
-                  ),
-                ),
-            ],
+                  );
+                },
+              );
+            },
           );
         },
       ),
@@ -96,52 +102,305 @@ class _ScriptureLibraryPageState extends State<ScriptureLibraryPage> {
   }
 }
 
-class ScriptureVolumePage extends StatelessWidget {
+class _ScriptureVolumeTile extends StatelessWidget {
+  const _ScriptureVolumeTile({
+    required this.volume,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final ScriptureVolume volume;
+  final AppPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: .16),
+                    blurRadius: 10,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.asset(
+                  scriptureCoverAsset(volume.id),
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  filterQuality: FilterQuality.high,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Text(
+              volume.label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: palette.foreground,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                height: 1.25,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ScriptureVolumePage extends StatefulWidget {
   const ScriptureVolumePage({
+    super.key,
+    required this.repository,
+    required this.volumeId,
+    this.catalog,
+    this.volume,
+  });
+
+  final FamilyRepository repository;
+  final String volumeId;
+  final ScriptureCatalog? catalog;
+  final ScriptureVolume? volume;
+
+  @override
+  State<ScriptureVolumePage> createState() => _ScriptureVolumePageState();
+}
+
+class _ScriptureVolumePageState extends State<ScriptureVolumePage> {
+  ScriptureCatalog? _catalog;
+  ScriptureVolume? _volume;
+  bool _loading = true;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _catalog = widget.catalog;
+    _volume = widget.volume;
+    if (_catalog != null && _volume != null) {
+      _loading = false;
+    } else {
+      unawaited(_load());
+    }
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final catalog = _catalog ?? await widget.repository.getScriptureCatalog();
+      final volume = _firstOrNull(
+        catalog.volumes,
+        (item) => item.id == widget.volumeId,
+      );
+      if (volume == null) throw StateError('Volume não encontrado.');
+      if (!mounted) return;
+      setState(() {
+        _catalog = catalog;
+        _volume = volume;
+        _loading = false;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error;
+      });
+    }
+  }
+
+  void _openBook(ScriptureVolume volume, ScriptureBook book) {
+    final catalog = _catalog;
+    if (catalog == null) return;
+    if (book.chapters <= 1) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ScriptureReaderPage(
+            repository: widget.repository,
+            catalog: catalog,
+            volumeId: volume.id,
+            bookSlug: book.slug,
+            chapter: 1,
+            initialTitle: book.name,
+          ),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ScriptureChaptersPage(
+          repository: widget.repository,
+          catalog: catalog,
+          volume: volume,
+          book: book,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    final volume = _volume;
+    return ReaderScaffold(
+      title: volume?.label ?? '',
+      subtitle: 'Escrituras',
+      onBack: () => Navigator.of(context).maybePop(),
+      child: _loading
+          ? const ReaderSkeleton()
+          : _error != null || volume == null
+              ? ReaderError(onRetry: _load)
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = constraints.maxWidth >= 900
+                        ? 5
+                        : constraints.maxWidth >= 640
+                            ? 4
+                            : 3;
+                    return GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        childAspectRatio: columns >= 4 ? 0.58 : 0.6,
+                      ),
+                      itemCount: volume.books.length,
+                      itemBuilder: (context, index) {
+                        final book = volume.books[index];
+                        return Material(
+                          color: palette.card,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(
+                              color: palette.border.withValues(alpha: .55),
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => _openBook(volume, book),
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Align(
+                                alignment: Alignment.topLeft,
+                                child: Text(
+                                  book.name,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: palette.foreground,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.28,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+    );
+  }
+}
+
+class ScriptureChaptersPage extends StatelessWidget {
+  const ScriptureChaptersPage({
     super.key,
     required this.repository,
     required this.catalog,
     required this.volume,
+    required this.book,
   });
 
   final FamilyRepository repository;
   final ScriptureCatalog catalog;
   final ScriptureVolume volume;
+  final ScriptureBook book;
 
   @override
   Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
     return ReaderScaffold(
-      title: volume.label,
-      subtitle: 'Escolha um livro para ler.',
+      title: book.name,
+      subtitle: volume.label,
       onBack: () => Navigator.of(context).maybePop(),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
-        children: [
-          for (final book in volume.books)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: FamilyActionCard(
-                title: book.name,
-                description:
-                    '${book.chapters} ${book.chapters == 1 ? 'capítulo' : 'capítulos'}',
-                icon: FamilyIcons.menuBookOutlined,
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ScriptureReaderPage(
-                        repository: repository,
-                        catalog: catalog,
-                        volumeId: volume.id,
-                        bookSlug: book.slug,
-                        chapter: 1,
-                        initialTitle: book.name,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth >= 720 ? 8 : 5;
+          return GridView.builder(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1,
+            ),
+            itemCount: book.chapters,
+            itemBuilder: (context, index) {
+              final number = index + 1;
+              return Material(
+                color: palette.card,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(
+                    color: palette.border.withValues(alpha: .5),
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ScriptureReaderPage(
+                          repository: repository,
+                          catalog: catalog,
+                          volumeId: volume.id,
+                          bookSlug: book.slug,
+                          chapter: number,
+                          initialTitle: '${book.name} $number',
+                        ),
+                      ),
+                    );
+                  },
+                  child: Center(
+                    child: Text(
+                      '$number',
+                      style: TextStyle(
+                        color: palette.foreground,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  );
-                },
-              ),
-            ),
-        ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }
@@ -364,113 +623,69 @@ class _ScriptureReaderPageState extends State<ScriptureReaderPage> {
 
   Widget _buildChapter(BuildContext context, ScriptureChapter chapter) {
     final palette = Theme.of(context).extension<AppPalette>()!;
+    final appText = Theme.of(context).extension<AppTextThemes>();
+    final display = appText?.display ?? Theme.of(context).textTheme.bodyLarge!;
+    final bodyStyle = display.copyWith(
+      color: palette.foreground,
+      fontSize: 18,
+      height: 1.65,
+      fontWeight: FontWeight.w400,
+    );
     final previous = _adjacent(-1);
     final next = _adjacent(1);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     return SelectionArea(
       child: ListView(
-        padding: EdgeInsets.fromLTRB(20, 22, 20, 32 + bottomInset),
+        padding: EdgeInsets.fromLTRB(20, 24, 20, 32 + bottomInset),
         children: [
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    chapter.bookTitle,
-                    style: TextStyle(
+                    chapter.chapterLabel.toUpperCase(),
+                    textAlign: TextAlign.center,
+                    style: display.copyWith(
                       color: palette.foreground,
-                      fontSize: 27,
-                      fontWeight: FontWeight.w900,
-                      height: 1.15,
-                      letterSpacing: -.4,
-                    ),
-                  ),
-                  if (chapter.bookSubtitle != null) ...[
-                    const SizedBox(height: 5),
-                    Text(
-                      chapter.bookSubtitle!,
-                      style: TextStyle(
-                        color: palette.muted,
-                        fontSize: 15,
-                        fontStyle: FontStyle.italic,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  Text(
-                    chapter.chapterLabel,
-                    style: TextStyle(
-                      color: palette.primary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: .2,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1.6,
+                      height: 1.25,
                     ),
                   ),
                   if (chapter.studySummary != null) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.only(left: 12),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          left: BorderSide(
-                            color: palette.primary.withValues(alpha: .35),
-                            width: 3,
-                          ),
-                        ),
-                      ),
-                      child: Text(
-                        chapter.studySummary!,
-                        style: TextStyle(
-                          color: palette.muted,
-                          fontSize: 14,
-                          fontStyle: FontStyle.italic,
-                          height: 1.5,
-                        ),
+                    const SizedBox(height: 18),
+                    Text(
+                      chapter.studySummary!,
+                      textAlign: TextAlign.center,
+                      style: display.copyWith(
+                        color: palette.foreground.withValues(alpha: .9),
+                        fontSize: 16.5,
+                        fontStyle: FontStyle.italic,
+                        height: 1.58,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  Divider(
-                    height: 1,
-                    color: palette.border.withValues(alpha: .55),
-                  ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
                   for (final verse in chapter.verses)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 11),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 28,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 3),
-                              child: Text(
-                                '${verse.number}',
-                                style: TextStyle(
-                                  color: palette.primary,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w900,
-                                  height: 1.4,
-                                ),
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Text.rich(
+                        TextSpan(
+                          style: bodyStyle,
+                          children: [
+                            TextSpan(
+                              text: '${verse.number} ',
+                              style: bodyStyle.copyWith(
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              verse.text,
-                              style: TextStyle(
-                                color: palette.foreground,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w400,
-                                height: 1.58,
-                              ),
-                            ),
-                          ),
-                        ],
+                            TextSpan(text: verse.text),
+                          ],
+                        ),
                       ),
                     ),
                   const SizedBox(height: 18),

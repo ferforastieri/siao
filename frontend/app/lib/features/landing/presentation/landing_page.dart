@@ -345,11 +345,11 @@ class _LandingHeader extends StatelessWidget {
               color: palette.primaryDark.withValues(alpha: .38),
             ),
             minimumSize: const Size(0, familyFieldHeight),
-            padding: EdgeInsets.symmetric(horizontal: wide ? 18 : 6),
+            padding: EdgeInsets.symmetric(horizontal: wide ? 18 : 14),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             shape: compactButtonStyle,
             textStyle: TextStyle(
-              fontSize: wide ? 14 : 11,
+              fontSize: wide ? 14 : 13,
               fontWeight: FontWeight.w800,
             ),
           );
@@ -424,14 +424,14 @@ class _HeaderLink extends StatelessWidget {
           color: palette.primary.withValues(alpha: .34),
           width: 1.2,
         ),
-        minimumSize: const Size(0, familyFieldHeight),
-        padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 18),
+        minimumSize: Size(compact ? 78 : 0, familyFieldHeight),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 18),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
         textStyle: TextStyle(
-          fontSize: compact ? 11 : 14,
+          fontSize: compact ? 13 : 14,
           fontWeight: FontWeight.w800,
         ),
       ),

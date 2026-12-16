@@ -1,15 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:family_ui/family_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/church/church_covers.dart';
 import '../../../core/church/church_models.dart';
 import '../../../core/church/hymn_audio_controller.dart';
-import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
 import '../../../core/widgets/app_infinite_loader.dart';
+import '../../../core/widgets/app_segmented_toggle.dart';
 import '../../../core/widgets/app_sheet.dart';
 import '../../../data/family_repository.dart';
 import '../../resources/presentation/church_file_viewer_page.dart';
@@ -43,6 +45,7 @@ class _HymnsTabState extends State<HymnsTab> {
   Object? _error;
   String _query = '';
   String _section = 'Todos';
+  int _mode = 0;
   int _page = 0;
   int _pages = 1;
   int _requestId = 0;
@@ -173,12 +176,79 @@ class _HymnsTabState extends State<HymnsTab> {
   List<HymnSummary> get _queue =>
       _items.where((hymn) => hymn.hasAudio).toList();
 
-  void _onHymnTap(HymnSummary hymn) {
-    if (!hymn.hasAudio) {
-      _openDetailSheet(hymn);
+  void _changeMode(int mode) {
+    if (_mode == mode) return;
+    _searchDebounce?.cancel();
+    final reload = _section != 'Todos';
+    setState(() {
+      _mode = mode;
+      if (mode != 2) _section = 'Todos';
+    });
+    if (reload) unawaited(_load(reset: true));
+  }
+
+  List<HymnSummary> get _sortedItems {
+    final items = [..._items];
+    if (_mode == 1) {
+      items.sort(
+        (left, right) =>
+            left.title.toLowerCase().compareTo(right.title.toLowerCase()),
+      );
+    } else {
+      items.sort(
+        (left, right) => (int.tryParse(left.number) ?? 999999).compareTo(
+          int.tryParse(right.number) ?? 999999,
+        ),
+      );
+    }
+    return items;
+  }
+
+  bool _isInCollection(HymnSummary? hymn) {
+    if (hymn == null) return false;
+    return _items.any((item) => item.slug == hymn.slug);
+  }
+
+  Future<void> _togglePlayAll() async {
+    final controller = widget.controller;
+    final current = controller.current;
+    if (current != null && _items.any((item) => item.slug == current.slug)) {
+      unawaited(controller.toggleHymn(current));
       return;
     }
-    unawaited(widget.controller.toggleHymn(hymn));
+    final queue = _sortedItems.where((hymn) => hymn.hasAudio).toList();
+    if (queue.isEmpty) return;
+    unawaited(controller.playHymn(queue.first));
+  }
+
+  void _playRandom() {
+    final queue = _sortedItems.where((hymn) => hymn.hasAudio).toList();
+    if (queue.isEmpty) return;
+    queue.shuffle(math.Random());
+    unawaited(widget.controller.playHymn(queue.first));
+  }
+
+  void _openCollectionInfo() {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    showAppSheet<void>(
+      context: context,
+      builder: (_) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppSheetHeader(
+            title: hymnCollectionLabel(widget.collection),
+            subtitle: 'Coleção de hinos da Igreja',
+            icon: Icons.music_note_rounded,
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Hinos oficiais de A Igreja de Jesus Cristo dos Santos dos Últimos Dias. O áudio, a letra e a partitura são carregados do catálogo oficial.',
+            style: TextStyle(color: palette.muted, height: 1.5),
+          ),
+        ],
+      ),
+    );
   }
 
   void _handleEnded() {
@@ -225,29 +295,25 @@ class _HymnsTabState extends State<HymnsTab> {
       builder: (context, _) {
         final controller = widget.controller;
         final current = controller.current;
-        final queue = _queue;
-        final currentIndex = current == null
-            ? -1
-            : queue.indexWhere((hymn) => hymn.slug == current.slug);
-        final canPrevious = currentIndex > 0;
-        final canNext =
-            currentIndex >= 0 && (currentIndex + 1 < queue.length || _hasMore);
+        final currentInCollection = _isInCollection(current);
+        final items = _sortedItems;
+        final playingCollection = currentInCollection && controller.playing;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (current != null) ...[
-              _HymnPlayerCard(
-                controller: controller,
-                onOpenDetail: () => _openDetailSheet(current),
-                onPrevious:
-                    canPrevious ? () => unawaited(_playAdjacent(-1)) : null,
-                onNext: canNext ? () => unawaited(_playAdjacent(1)) : null,
-              ),
-              const SizedBox(height: 14),
-            ],
+            AppSegmentedToggle<int>(
+              selected: _mode,
+              onChanged: _changeMode,
+              options: const [
+                AppSegmentOption(value: 0, label: '123'),
+                AppSegmentOption(value: 1, label: 'ABC'),
+                AppSegmentOption(value: 2, label: 'Tópicos'),
+              ],
+            ),
+            const SizedBox(height: 12),
             FamilyTextField(
               controller: _searchController,
-              hint: 'Buscar por número ou título',
+              hint: 'Encontrar por título ou número',
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: _query.isEmpty
                   ? null
@@ -258,6 +324,36 @@ class _HymnsTabState extends State<HymnsTab> {
                     ),
               onChanged: _onQueryChanged,
               textInputAction: TextInputAction.search,
+            ),
+            if (_mode == 2 && _sections.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              FamilySelect<String>(
+                key: ValueKey('section-${_section}-${_sections.length}'),
+                value: _section,
+                label: 'Tópico',
+                options: [
+                  const FamilySelectOption(
+                    value: 'Todos',
+                    label: 'Todos os tópicos',
+                  ),
+                  for (final section in _sections)
+                    FamilySelectOption(value: section, label: section),
+                ],
+                onChanged: (value) {
+                  if (value != null) _selectSection(value);
+                },
+              ),
+            ],
+            const SizedBox(height: 12),
+            _CollectionCoverCard(
+              collection: widget.collection,
+              controller: controller,
+              currentInCollection: currentInCollection,
+              playing: playingCollection,
+              current: currentInCollection ? current : null,
+              onPlay: () => unawaited(_togglePlayAll()),
+              onShuffle: _playRandom,
+              onMore: _openCollectionInfo,
             ),
             const SizedBox(height: 8),
             SizedBox(
@@ -270,63 +366,61 @@ class _HymnsTabState extends State<HymnsTab> {
                     )
                   : null,
             ),
-            const SizedBox(height: 10),
-            if (_error != null && _items.isEmpty && !_loading) ...[
+            const SizedBox(height: 8),
+            if (_error != null && items.isEmpty && !_loading) ...[
               _HymnErrorState(
                 error: _error!,
                 onRetry: () => unawaited(_load(reset: true)),
               ),
-            ] else if (_loading && _items.isEmpty) ...[
+            ] else if (_loading && items.isEmpty) ...[
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 28),
                 child: Center(child: CircularProgressIndicator()),
               ),
             ] else ...[
-              if (_sections.isNotEmpty) ...[
-                FamilySelect<String>(
-                  key: ValueKey('section-${_section}-${_sections.length}'),
-                  value: _section,
-                  label: 'Seção',
-                  options: [
-                    const FamilySelectOption(
-                      value: 'Todos',
-                      label: 'Todas as seções',
-                    ),
-                    for (final section in _sections)
-                      FamilySelectOption(value: section, label: section),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) _selectSection(value);
-                  },
+              Text(
+                _mode == 2 && _section != 'Todos' ? _section : 'Hinos',
+                style: TextStyle(
+                  color: palette.primary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
                 ),
-                const SizedBox(height: 12),
-              ],
-              if (_items.isEmpty)
+              ),
+              const SizedBox(height: 8),
+              if (items.isEmpty)
                 _HymnEmptyState(
                   hasQuery: _query.trim().isNotEmpty || _section != 'Todos',
                   onClear: _resetFilters,
                 )
               else
-                FamilyCard(
-                  padding: EdgeInsets.zero,
-                  radius: 18,
-                  child: Column(
-                    children: [
-                      for (var index = 0; index < _items.length; index++) ...[
-                        if (index > 0)
-                          Divider(
-                            height: 1,
-                            color: palette.border.withValues(alpha: .45),
-                          ),
-                        _HymnTile(
-                          hymn: _items[index],
-                          controller: controller,
-                          onTap: () => _onHymnTap(_items[index]),
-                          onOpenDetail: () => _openDetailSheet(_items[index]),
-                        ),
-                      ],
-                    ],
-                  ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = constraints.maxWidth >= 760
+                        ? 5
+                        : constraints.maxWidth >= 520
+                            ? 4
+                            : 3;
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: items.length,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: 0.92,
+                      ),
+                      itemBuilder: (context, index) {
+                        final hymn = items[index];
+                        return _HymnCard(
+                          hymn: hymn,
+                          active: controller.isCurrent(hymn),
+                          playing: controller.isPlaying(hymn),
+                          onTap: () => _openDetailSheet(hymn),
+                        );
+                      },
+                    );
+                  },
                 ),
               if (_hasMore)
                 AppInfiniteLoader(
@@ -343,194 +437,221 @@ class _HymnsTabState extends State<HymnsTab> {
   }
 }
 
-class _HymnPlayerCard extends StatelessWidget {
-  const _HymnPlayerCard({
+class _CollectionCoverCard extends StatelessWidget {
+  const _CollectionCoverCard({
+    required this.collection,
     required this.controller,
-    required this.onOpenDetail,
-    required this.onPrevious,
-    required this.onNext,
+    required this.currentInCollection,
+    required this.playing,
+    required this.current,
+    required this.onPlay,
+    required this.onShuffle,
+    required this.onMore,
   });
 
+  final String collection;
   final HymnAudioController controller;
-  final VoidCallback onOpenDetail;
-  final VoidCallback? onPrevious;
-  final VoidCallback? onNext;
+  final bool currentInCollection;
+  final bool playing;
+  final HymnSummary? current;
+  final VoidCallback onPlay;
+  final VoidCallback onShuffle;
+  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final hymn = controller.current;
-    final option = controller.currentAudio;
-    if (hymn == null || option == null) return const SizedBox.shrink();
-    final thumbnail = hymn.thumbnailUrl;
-    return FamilyCard(
-      padding: const EdgeInsets.all(14),
-      radius: 20,
-      color: Color.lerp(palette.card, palette.primary, .04),
-      borderColor: palette.primary.withValues(alpha: .24),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(palette.card, palette.primary, .14)!,
+            Color.lerp(palette.card, palette.primary, .02)!,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: palette.primary.withValues(alpha: .18)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 210),
+              child: AspectRatio(
+                aspectRatio: 0.8,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: .20),
+                        blurRadius: 14,
+                        offset: const Offset(0, 7),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.asset(
+                      hymnCollectionCoverAsset(collection),
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.high,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
           Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: SizedBox(
-                  width: 52,
-                  height: 52,
-                  child: thumbnail != null && thumbnail.isNotEmpty
-                      ? Image.network(
-                          _hymnImageUrl(thumbnail),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) =>
-                              _HymnCoverFallback(palette: palette),
-                        )
-                      : _HymnCoverFallback(palette: palette),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      hymn.number.isEmpty
-                          ? hymn.title
-                          : 'Hino ${hymn.number} • ${hymn.title}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: palette.foreground,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w900,
-                        height: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      option.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: palette.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: onPrevious,
-                tooltip: 'Hino anterior',
-                icon: const Icon(Icons.skip_previous_rounded),
-              ),
               SizedBox(
                 width: familyFieldHeight,
                 height: familyFieldHeight,
-                child: IconButton.filled(
-                  onPressed: controller.loading
-                      ? null
-                      : () => controller.toggleHymn(hymn),
-                  tooltip: controller.playing ? 'Pausar' : 'Tocar',
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    backgroundColor: palette.primary,
-                    foregroundColor: Colors.white,
-                  ),
-                  icon: controller.loading
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Icon(
-                          controller.playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: 26,
-                        ),
+                child: IconButton.filledTonal(
+                  onPressed: onShuffle,
+                  tooltip: 'Tocar aleatório',
+                  icon: const Icon(Icons.shuffle_rounded),
                 ),
               ),
-              IconButton(
-                onPressed: onNext,
-                tooltip: 'Próximo hino',
-                icon: const Icon(Icons.skip_next_rounded),
+              const SizedBox(width: 14),
+              FilledButton.icon(
+                onPressed: onPlay,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, familyFieldHeight),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                ),
+                icon: Icon(
+                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                ),
+                label: Text(playing ? 'Pausar' : 'Reproduzir'),
+              ),
+              const SizedBox(width: 14),
+              SizedBox(
+                width: familyFieldHeight,
+                height: familyFieldHeight,
+                child: IconButton.filledTonal(
+                  onPressed: onMore,
+                  tooltip: 'Sobre a coleção',
+                  icon: const Icon(Icons.more_horiz_rounded),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          _HymnProgressBar(
-            position: controller.position,
-            duration: controller.duration,
-            onSeek: controller.seek,
-          ),
-          if (hymn.audio.length > 1) ...[
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                for (final audio in hymn.audio)
-                  FamilyChip(
-                    label: audio.label,
-                    selected: controller.currentAudio?.url == audio.url,
-                    onTap: () => unawaited(controller.selectAudio(audio)),
-                  ),
-              ],
-            ),
-          ],
-          if (controller.error != null) ...[
-            const SizedBox(height: 8),
+          if (currentInCollection && current != null) ...[
+            const SizedBox(height: 10),
             Text(
-              controller.error!,
+              current!.number.isEmpty
+                  ? current!.title
+                  : 'Hino ${current!.number} • ${current!.title}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                color: Theme.of(context).colorScheme.error,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
+                color: palette.foreground,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
               ),
             ),
-          ],
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FamilyOutlinedButton.icon(
-              onPressed: onOpenDetail,
-              icon: const Icon(Icons.article_outlined),
-              label: const Text('Letra e partitura'),
+            const SizedBox(height: 2),
+            _HymnProgressBar(
+              position: controller.position,
+              duration: controller.duration,
+              onSeek: controller.seek,
             ),
-          ),
+            if (current!.audio.length > 1) ...[
+              const SizedBox(height: 4),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final audio in current!.audio)
+                    FamilyChip(
+                      label: audio.label,
+                      selected: controller.currentAudio?.url == audio.url,
+                      onTap: () => unawaited(controller.selectAudio(audio)),
+                    ),
+                ],
+              ),
+            ],
+            if (controller.error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                controller.error!,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ],
         ],
       ),
     );
   }
 }
 
-class _HymnCoverFallback extends StatelessWidget {
-  const _HymnCoverFallback({required this.palette});
+class _HymnCard extends StatelessWidget {
+  const _HymnCard({
+    required this.hymn,
+    required this.active,
+    required this.playing,
+    required this.onTap,
+  });
 
-  final AppPalette palette;
+  final HymnSummary hymn;
+  final bool active;
+  final bool playing;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            palette.primaryDark.withValues(alpha: .92),
-            palette.primary.withValues(alpha: .82),
-          ],
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Material(
+      color: active ? palette.primary.withValues(alpha: .10) : palette.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color:
+              active ? palette.primary : palette.border.withValues(alpha: .55),
         ),
       ),
-      child: const Icon(
-        Icons.music_note_rounded,
-        color: Colors.white,
-        size: 26,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Text.rich(
+              TextSpan(
+                style: TextStyle(
+                  color: palette.foreground,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.3,
+                ),
+                children: [
+                  if (hymn.number.isNotEmpty)
+                    TextSpan(
+                      text: '${hymn.number}. ',
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                  TextSpan(text: hymn.title),
+                ],
+              ),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -633,186 +754,6 @@ class _HymnProgressBarState extends State<_HymnProgressBar> {
   }
 }
 
-class _HymnTile extends StatelessWidget {
-  const _HymnTile({
-    required this.hymn,
-    required this.controller,
-    required this.onTap,
-    required this.onOpenDetail,
-  });
-
-  final HymnSummary hymn;
-  final HymnAudioController controller;
-  final VoidCallback onTap;
-  final VoidCallback onOpenDetail;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final isCurrent = controller.isCurrent(hymn);
-    final isPlaying = controller.isPlaying(hymn);
-    final isLoading = isCurrent && controller.loading;
-    final numberLabel = hymn.number.isEmpty ? '♪' : hymn.number;
-    final fallback = ColoredBox(
-      color: palette.primary.withValues(alpha: .12),
-      child: Icon(Icons.music_note_rounded, color: palette.primary, size: 22),
-    );
-    final thumbnail = hymn.thumbnailUrl;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
-          child: Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: [
-                    BoxShadow(
-                      color: palette.primary.withValues(alpha: .14),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (thumbnail != null && thumbnail.isNotEmpty)
-                        Image.network(
-                          _hymnImageUrl(thumbnail),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => fallback,
-                        )
-                      else
-                        fallback,
-                      Positioned(
-                        left: 3,
-                        bottom: 3,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: .64),
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Text(
-                            numberLabel,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      hymn.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: isCurrent ? palette.primary : palette.foreground,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (hymn.subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        hymn.subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.muted,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: onOpenDetail,
-                tooltip: 'Letra e partitura',
-                icon: Icon(
-                  Icons.article_outlined,
-                  size: 19,
-                  color: palette.muted,
-                ),
-              ),
-              if (hymn.hasAudio)
-                SizedBox(
-                  width: familyFieldHeight,
-                  height: familyFieldHeight,
-                  child: IconButton.filled(
-                    onPressed: isLoading
-                        ? null
-                        : () => unawaited(controller.toggleHymn(hymn)),
-                    tooltip: isPlaying ? 'Pausar' : 'Tocar',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: familyFieldHeight,
-                      height: familyFieldHeight,
-                    ),
-                    style: IconButton.styleFrom(
-                      backgroundColor: isCurrent
-                          ? palette.primary
-                          : palette.primary.withValues(alpha: .11),
-                      foregroundColor:
-                          isCurrent ? Colors.white : palette.primary,
-                    ),
-                    icon: isLoading
-                        ? SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: isCurrent ? Colors.white : palette.primary,
-                            ),
-                          )
-                        : Icon(
-                            isPlaying
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            size: 22,
-                          ),
-                  ),
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 9),
-                  child: Icon(
-                    Icons.picture_as_pdf_outlined,
-                    size: 20,
-                    color: palette.muted,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _HymnErrorState extends StatelessWidget {
   const _HymnErrorState({required this.error, required this.onRetry});
 
@@ -909,6 +850,7 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
   bool _loading = true;
   Object? _error;
   int _requestId = 0;
+  int _tab = 1;
 
   @override
   void initState() {
@@ -961,7 +903,7 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
     final detail = _detail;
     final subtitleParts = <String>[
       if (hymn.number.isNotEmpty) 'Hino ${hymn.number}',
-      if (hymn.section.isNotEmpty) hymn.section,
+      hymnCollectionLabel(widget.collection),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -969,7 +911,7 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
       children: [
         AppSheetHeader(
           title: hymn.title,
-          subtitle: subtitleParts.isEmpty ? null : subtitleParts.join(' • '),
+          subtitle: subtitleParts.join(' • '),
           icon: Icons.music_note_rounded,
         ),
         if (hymn.hasAudio) ...[
@@ -1047,7 +989,16 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
             },
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        AppSegmentedToggle<int>(
+          selected: _tab,
+          onChanged: (value) => setState(() => _tab = value),
+          options: const [
+            AppSegmentOption(value: 0, label: 'Partituras'),
+            AppSegmentOption(value: 1, label: 'Letra'),
+          ],
+        ),
+        const SizedBox(height: 14),
         if (_loading)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 28),
@@ -1058,7 +1009,7 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
             child: Column(
               children: [
                 Text(
-                  'Não foi possível carregar a letra agora.',
+                  'Não foi possível carregar o hino agora.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: palette.foreground,
@@ -1081,7 +1032,26 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
               ],
             ),
           )
-        else if (detail != null) ...[
+        else if (detail != null && _tab == 0) ...[
+          if (detail.pdfUrl != null) ...[
+            FamilyFilledButton.icon(
+              onPressed: () => unawaited(_openPdf(detail.pdfUrl!)),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Abrir partitura em PDF'),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'A partitura oficial está disponível em PDF.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: palette.muted, height: 1.45),
+            ),
+          ] else
+            Text(
+              'Partitura indisponível no momento.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: palette.muted, fontSize: 13),
+            ),
+        ] else if (detail != null) ...[
           if (detail.credits.isNotEmpty) ...[
             Text(
               detail.credits,
@@ -1093,14 +1063,6 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
               ),
             ),
             const SizedBox(height: 12),
-          ],
-          if (detail.pdfUrl != null) ...[
-            FamilyFilledButton.icon(
-              onPressed: () => unawaited(_openPdf(detail.pdfUrl!)),
-              icon: const Icon(Icons.picture_as_pdf_outlined),
-              label: const Text('Abrir partitura em PDF'),
-            ),
-            const SizedBox(height: 16),
           ],
           if (detail.verses.isEmpty)
             Text(
@@ -1164,17 +1126,6 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
       ],
     );
   }
-}
-
-String _hymnImageUrl(String source) {
-  if (source.isEmpty) return source;
-  if (source.startsWith('/api/church/image') ||
-      source.contains('/api/church/image?')) {
-    return source;
-  }
-  return AppConfig.apiUri(
-    '/church/image?url=${Uri.encodeQueryComponent(source)}',
-  ).toString();
 }
 
 String _formatHymnClock(num seconds) {

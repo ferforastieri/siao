@@ -53,6 +53,7 @@ class AppShell extends StatelessWidget {
             body: Builder(
               builder: (shellContext) => AppHeaderActionsScope(
                 onNotifications: () => _openNotificationsSheet(shellContext),
+                onHome: () => shellContext.openAppRoute('/inicio'),
                 onTheme: () => _openThemeSheet(shellContext),
                 notificationCount: notifications.badgeCount,
                 child: MusicHostLayer(
@@ -580,11 +581,17 @@ class _MobileBottomNavigation extends StatelessWidget {
             child: Row(
               children: [
                 _MobileNavButton(
-                  icon: FamilyIcons.homeOutlined,
-                  selectedIcon: FamilyIcons.home,
-                  label: 'Início',
-                  selected: currentLocation == '/inicio',
-                  onTap: () => context.openAppRoute('/inicio'),
+                  icon: FamilyIcons.locationOnOutlined,
+                  selectedIcon: FamilyIcons.locationOn,
+                  label: 'Localização',
+                  selected: currentLocation == '/localizacao',
+                  onTap: () {
+                    if (user == null) {
+                      onLogin();
+                    } else if (user.canAccess('localizacao')) {
+                      context.openAppRoute('/localizacao');
+                    }
+                  },
                 ),
                 _MobileNavButton(
                   icon: FamilyIcons.photoLibraryOutlined,
@@ -664,8 +671,7 @@ class _MobileBottomNavigation extends StatelessWidget {
                       (hasMore &&
                           (currentLocation == '/jogos' ||
                               currentLocation == '/listas' ||
-                              currentLocation == '/notas' ||
-                              currentLocation == '/localizacao')),
+                              currentLocation == '/notas')),
                   onTap: () {
                     if (user == null) {
                       onLogin();

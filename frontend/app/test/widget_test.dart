@@ -81,7 +81,7 @@ void main() {
 
     expect(find.text('Conectando...'), findsNothing);
     expect(find.text('Criar minha família'), findsNothing);
-    expect(find.text('Início'), findsWidgets);
+    expect(find.text('Localização'), findsWidgets);
 
     // Deixa as tentativas automáticas da Home terminarem antes de encerrar.
     await tester.pump(const Duration(milliseconds: 900));

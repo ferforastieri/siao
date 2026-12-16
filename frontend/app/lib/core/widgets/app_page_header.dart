@@ -8,12 +8,14 @@ class AppHeaderActionsScope extends InheritedWidget {
   const AppHeaderActionsScope({
     super.key,
     required this.onNotifications,
+    required this.onHome,
     required this.onTheme,
     required this.notificationCount,
     required super.child,
   });
 
   final VoidCallback onNotifications;
+  final VoidCallback onHome;
   final VoidCallback onTheme;
   final int notificationCount;
 
@@ -24,6 +26,7 @@ class AppHeaderActionsScope extends InheritedWidget {
   @override
   bool updateShouldNotify(AppHeaderActionsScope oldWidget) {
     return onNotifications != oldWidget.onNotifications ||
+        onHome != oldWidget.onHome ||
         onTheme != oldWidget.onTheme ||
         notificationCount != oldWidget.notificationCount;
   }
@@ -90,12 +93,9 @@ class AppPageHeader extends StatelessWidget {
                     desktop: desktop,
                   )
                 : _AppHeaderLogoButton(
-                    onPressed: mobileActions?.onNotifications,
-                    count: mobileActions?.notificationCount ?? 0,
-                    tooltip: 'Notificações',
-                    semanticsLabel: (mobileActions?.notificationCount ?? 0) > 0
-                        ? 'Notificações, ${mobileActions!.notificationCount} não lidas'
-                        : 'Notificações',
+                    onPressed: mobileActions?.onHome,
+                    tooltip: 'Início',
+                    semanticsLabel: 'Início',
                   );
         final titleRow = Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -134,6 +134,17 @@ class AppPageHeader extends StatelessWidget {
                 ],
               ),
             ),
+            if (!desktop && mobileActions != null) ...[
+              const SizedBox(width: 8),
+              AppHeaderIconButton(
+                onPressed: mobileActions.onNotifications,
+                icon: _HeaderBadge(
+                  count: mobileActions.notificationCount,
+                  child: const Icon(FamilyIcons.notificationsOutlined),
+                ),
+                tooltip: 'Notificações',
+              ),
+            ],
           ],
         );
 
@@ -198,13 +209,11 @@ class AppPageHeader extends StatelessWidget {
 class _AppHeaderLogoButton extends StatelessWidget {
   const _AppHeaderLogoButton({
     required this.onPressed,
-    required this.count,
     required this.tooltip,
     required this.semanticsLabel,
   });
 
   final VoidCallback? onPressed;
-  final int count;
   final String tooltip;
   final String semanticsLabel;
 
@@ -237,12 +246,6 @@ class _AppHeaderLogoButton extends StatelessWidget {
                   child: AppBrandLogo(fit: BoxFit.cover),
                 ),
               ),
-              if (count > 0)
-                Positioned(
-                  right: -6,
-                  top: -6,
-                  child: _BadgeLabel(count: count),
-                ),
               Positioned(
                 right: -3,
                 bottom: -2,
@@ -255,7 +258,7 @@ class _AppHeaderLogoButton extends StatelessWidget {
                     border: Border.all(color: palette.card, width: 1.5),
                   ),
                   child: const Icon(
-                    FamilyIcons.notificationsOutlined,
+                    FamilyIcons.home,
                     size: 11,
                     color: Colors.white,
                   ),
@@ -299,6 +302,29 @@ class _PageIconBubble extends StatelessWidget {
         border: Border.all(color: palette.primary.withValues(alpha: .18)),
       ),
       child: Icon(icon, color: palette.primary, size: desktop ? 23 : 22),
+    );
+  }
+}
+
+class _HeaderBadge extends StatelessWidget {
+  const _HeaderBadge({required this.count, required this.child});
+
+  final int count;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count <= 0) return child;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(
+          right: -8,
+          top: -8,
+          child: _BadgeLabel(count: count),
+        ),
+      ],
     );
   }
 }

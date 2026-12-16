@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/chat/chat_controller.dart';
+import '../../../core/church/church_covers.dart';
 import '../../../core/church/hymn_audio_controller.dart';
 import '../../../core/music/music_playback_controller.dart';
 import '../../../core/music/music_room.dart';
@@ -1401,19 +1402,25 @@ class _HymnCollectionCard extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 1,
-            child: Container(
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    palette.primary.withValues(alpha: .88),
-                    palette.primaryDark.withValues(alpha: .88),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: .16),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              child: Icon(collection.icon, color: Colors.white, size: 46),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Image.asset(
+                  hymnCollectionCoverAsset(collection.id),
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.high,
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 8),

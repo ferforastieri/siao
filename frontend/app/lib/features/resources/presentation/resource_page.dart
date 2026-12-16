@@ -209,10 +209,9 @@ class _ResourcePageState extends State<ResourcePage> {
       page = ScriptureLibraryPage(repository: widget.repository);
     } else if (reader.startsWith('scripture:')) {
       final volumeId = reader.substring('scripture:'.length).trim();
-      page = ScriptureReaderPage(
+      page = ScriptureVolumePage(
         repository: widget.repository,
         volumeId: volumeId,
-        initialTitle: file.title,
       );
     } else if (reader == 'study' || reader.startsWith('study:')) {
       final url = reader == 'study'
