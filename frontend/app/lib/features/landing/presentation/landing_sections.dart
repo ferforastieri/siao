@@ -144,14 +144,14 @@ const _heroPreviews = [
     semanticsLabel: 'Tela inicial do app Sião no celular',
   ),
   _HeroPreview(
-    asset: 'assets/brand/landing/mobile-files.webp',
-    title: 'Arquivos',
-    semanticsLabel: 'Tela de arquivos do app Sião no celular',
+    asset: 'assets/brand/landing/mobile-sud.webp',
+    title: 'SUD',
+    semanticsLabel: 'Tela SUD do app Sião no celular',
   ),
   _HeroPreview(
-    asset: 'assets/brand/landing/mobile-music.webp',
-    title: 'Músicas',
-    semanticsLabel: 'Tela de músicas do app Sião no celular',
+    asset: 'assets/brand/landing/mobile-conteudo.webp',
+    title: 'Conteúdo',
+    semanticsLabel: 'Tela de conteúdo do app Sião no celular',
   ),
   _HeroPreview(
     asset: 'assets/brand/landing/mobile-profile.webp',

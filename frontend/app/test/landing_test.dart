@@ -91,20 +91,20 @@ void main() {
       find.bySemanticsLabel('Tela inicial do app Sião no celular'),
       findsOneWidget,
     );
-    expect(find.byTooltip('Ver Arquivos'), findsOneWidget);
-    expect(find.byTooltip('Ver Músicas'), findsOneWidget);
+    expect(find.byTooltip('Ver SUD'), findsOneWidget);
+    expect(find.byTooltip('Ver Conteúdo'), findsOneWidget);
     expect(find.byTooltip('Ver Perfil'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Ver Arquivos'));
+    await tester.tap(find.byTooltip('Ver SUD'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 360));
 
     expect(
-      find.bySemanticsLabel('Tela de arquivos do app Sião no celular'),
+      find.bySemanticsLabel('Tela SUD do app Sião no celular'),
       findsOneWidget,
     );
     expect(find.byTooltip('Ver Início'), findsOneWidget);
-    expect(find.byTooltip('Ver Músicas'), findsOneWidget);
+    expect(find.byTooltip('Ver Conteúdo'), findsOneWidget);
     expect(find.byTooltip('Ver Perfil'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
