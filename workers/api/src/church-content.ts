@@ -1,5 +1,6 @@
 import type { Env } from './env';
 import { execute, now, queryAll, queryOne } from './db';
+import { fetchOfficial, readTextLimited } from './official-fetch';
 
 const SYNC_KEY = 'church-content';
 const SYNC_INTERVAL_MS = 12 * 60 * 60 * 1000;
@@ -141,17 +142,15 @@ interface ChurchContentRow {
 async function checkChurchSource(
   file: Pick<ChurchContentRow, 'type' | 'url'>,
 ): Promise<ChurchSourceCheck> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
   try {
     if (file.type === 'pdf') {
-      const response = await fetch(file.url, {
+      const response = await fetchOfficial(file.url, {
         headers: {
           ...UPSTREAM_HEADERS,
           accept: 'application/pdf',
           range: 'bytes=0-0',
         },
-        signal: controller.signal,
+        timeoutMs: UPSTREAM_TIMEOUT_MS,
       });
       const status = response.status;
       if (!response.ok && status !== 206) {
@@ -176,18 +175,19 @@ async function checkChurchSource(
         url: sanitizeOfficialUrl(response.url) ?? undefined,
       };
     }
-    const response = await fetch(file.url, {
+    const response = await fetchOfficial(file.url, {
       headers: {
         ...UPSTREAM_HEADERS,
         accept: 'text/html,application/xhtml+xml',
       },
-      signal: controller.signal,
+      timeoutMs: UPSTREAM_TIMEOUT_MS,
     });
     const status = response.status;
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       return { status, error: `Upstream respondeu ${status}` };
     }
-    const html = (await response.text()).slice(0, 500_000);
+    const html = (await readTextLimited(response, 500_000)).slice(0, 500_000);
     const title = extractPageTitle(html);
     const description = extractPageDescription(html, title);
     return {
@@ -207,8 +207,6 @@ async function checkChurchSource(
           ? error.message
           : 'Falha ao consultar a fonte oficial',
     };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

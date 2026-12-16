@@ -27,14 +27,46 @@ class ChatController extends ChangeNotifier {
   String? errorMessage;
   Timer? _typingStopTimer;
   Timer? _remoteTypingClearTimer;
+  Timer? _refreshTimer;
   bool _localTypingSent = false;
   DateTime? _lastTypingSentAt;
   ChatMessage? replyingTo;
+  static const _maxCachedMessages = 300;
 
   int get unreadCount => conversations.fold(
         0,
         (total, conversation) => total + conversation.unreadCount,
       );
+
+  /// Limpa dados da sessão anterior ao sair ou trocar de família.
+  void reset() {
+    _typingStopTimer?.cancel();
+    _typingStopTimer = null;
+    _remoteTypingClearTimer?.cancel();
+    _remoteTypingClearTimer = null;
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+    conversations.clear();
+    messages.clear();
+    users.clear();
+    typingUsers.clear();
+    active = null;
+    replyingTo = null;
+    loading = false;
+    bootstrapped = false;
+    errorMessage = null;
+    _localTypingSent = false;
+    _lastTypingSentAt = null;
+    notifyListeners();
+  }
+
+  void _appendMessage(ChatMessage message) {
+    if (messages.any((item) => item.id == message.id)) return;
+    messages.add(message);
+    if (messages.length > _maxCachedMessages) {
+      messages.removeRange(0, messages.length - _maxCachedMessages);
+    }
+  }
 
   Future<void> bootstrap() async {
     if (!_listenersBound) {
@@ -44,7 +76,7 @@ class ChatController extends ChangeNotifier {
         final message = ChatMessage.fromJson(Map<String, dynamic>.from(data));
         if (message.conversationId == active?.id) {
           if (messages.any((item) => item.id == message.id)) return;
-          messages.add(message);
+          _appendMessage(message);
           notifyListeners();
           markRead(message.conversationId);
         } else {
@@ -140,7 +172,6 @@ class ChatController extends ChangeNotifier {
             .where((conversation) => conversation.id == active!.id)
             .firstOrNull;
       }
-      if (active != null) await loadMessages(active!);
       errorMessage = null;
     } catch (error) {
       errorMessage = error.toString();
@@ -232,7 +263,7 @@ class ChatController extends ChangeNotifier {
     await sendTyping(false, senderName: senderName);
     final message = ChatMessage.fromJson(row);
     if (!messages.any((item) => item.id == message.id)) {
-      messages.add(message);
+      _appendMessage(message);
       _markConversationRead(message.conversationId);
       notifyListeners();
     }
@@ -266,7 +297,7 @@ class ChatController extends ChangeNotifier {
     await sendTyping(false, senderName: senderName);
     final message = ChatMessage.fromJson(row);
     if (!messages.any((item) => item.id == message.id)) {
-      messages.add(message);
+      _appendMessage(message);
       _markConversationRead(message.conversationId);
       notifyListeners();
     }
@@ -288,7 +319,7 @@ class ChatController extends ChangeNotifier {
     await sendTyping(false, senderName: senderName);
     final message = ChatMessage.fromJson(row);
     if (!messages.any((item) => item.id == message.id)) {
-      messages.add(message);
+      _appendMessage(message);
       _markConversationRead(message.conversationId);
       notifyListeners();
     }
@@ -309,7 +340,7 @@ class ChatController extends ChangeNotifier {
     final message = ChatMessage.fromJson(row);
     if (active?.id == conversationId &&
         !messages.any((item) => item.id == message.id)) {
-      messages.add(message);
+      _appendMessage(message);
       _markConversationRead(conversationId);
       notifyListeners();
     }
@@ -415,6 +446,10 @@ class ChatController extends ChangeNotifier {
   }
 
   void _refreshUnreadCounters() {
-    refreshConversations(silent: true).catchError((_) {});
+    if (_refreshTimer?.isActive == true) return;
+    _refreshTimer = Timer(const Duration(milliseconds: 400), () {
+      _refreshTimer = null;
+      refreshConversations(silent: true).catchError((_) {});
+    });
   }
 }

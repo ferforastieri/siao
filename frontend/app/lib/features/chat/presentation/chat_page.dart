@@ -1507,6 +1507,7 @@ class _MessageBubbleContent extends StatelessWidget {
                   child: Image.network(
                     _mediaUrl(message.mediaUrl!),
                     headers: authenticatedMediaHeaders(),
+                    cacheWidth: 960,
                     height: compact ? 260 : 360,
                     width: double.infinity,
                     fit: BoxFit.cover,
@@ -1691,6 +1692,7 @@ class _SharedMusicCard extends StatelessWidget {
                         )
                       : Image.network(
                           thumbnail,
+                          cacheWidth: 160,
                           fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => ColoredBox(
                             color: palette.primary.withValues(alpha: .12),
@@ -2083,6 +2085,7 @@ class _MessageAvatar extends StatelessWidget {
           ? Image.network(
               _avatarUrl(avatarPath!),
               headers: authenticatedMediaHeaders(),
+              cacheWidth: 128,
               width: size,
               height: size,
               fit: BoxFit.cover,
@@ -2144,6 +2147,7 @@ class _ConversationAvatar extends StatelessWidget {
               ? Image.network(
                   _avatarUrl(avatarPath!),
                   headers: authenticatedMediaHeaders(),
+                  cacheWidth: 128,
                   width: size,
                   height: size,
                   fit: BoxFit.cover,
@@ -2461,6 +2465,7 @@ void _openImagePreview(BuildContext context, String url) {
               child: Image.network(
                 url,
                 headers: authenticatedMediaHeaders(),
+                cacheWidth: 1600,
                 fit: BoxFit.contain,
                 loadingBuilder: (context, child, progress) {
                   if (progress == null) return child;

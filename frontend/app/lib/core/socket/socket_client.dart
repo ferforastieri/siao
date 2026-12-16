@@ -16,6 +16,7 @@ class SocketClient {
   bool _manualClose = false;
   int _attempt = 0;
   String? _lastMessage;
+  Timer? _reconnectTimer;
 
   Future<bool> Function()? onAuthError;
   Future<String?> Function()? onTicket;
@@ -43,6 +44,8 @@ class SocketClient {
     }
     _manualClose = false;
     _attempt = 0;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     unawaited(_open(force: force));
   }
 
@@ -75,6 +78,8 @@ class SocketClient {
       await channel.ready.timeout(const Duration(seconds: 10));
       _connected = true;
       _attempt = 0;
+      _reconnectTimer?.cancel();
+      _reconnectTimer = null;
       _subscription = channel.stream.listen(
         _onData,
         onError: (Object error) {
@@ -171,9 +176,11 @@ class SocketClient {
 
   void _scheduleReconnect() {
     if (_manualClose || _attempt >= 20) return;
+    if (_reconnectTimer?.isActive == true) return;
     _attempt += 1;
     final delay = Duration(milliseconds: (800 * _attempt).clamp(800, 4000));
-    Timer(delay, () {
+    _reconnectTimer = Timer(delay, () {
+      _reconnectTimer = null;
       if (_manualClose || _connected) return;
       unawaited(_open(force: true));
     });
@@ -266,6 +273,8 @@ class SocketClient {
 
   void disconnect() {
     _manualClose = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     for (final completer in _pending.values) {
       if (!completer.isCompleted) {
         completer.completeError(StateError('Conexão encerrada.'));

@@ -45,6 +45,40 @@ void main() {
       expect(release!.downloadUrl, contains('/releases/tag/0.4.0'));
     });
 
+    test('ignores release links outside the official repository', () {
+      final release = parseLatestRelease({
+        'tag_name': 'v0.9.0',
+        'html_url': 'https://example.com/fake-release',
+        'assets': [
+          {
+            'name': 'app-release.apk',
+            'browser_download_url': 'https://example.com/app-release.apk',
+          },
+        ],
+      });
+
+      expect(release, isNotNull);
+      expect(release!.apkUrl, isNull);
+      expect(release.pageUrl, 'https://github.com/ferforastieri/siao/releases/latest');
+      expect(release.downloadUrl, isNot(contains('example.com')));
+    });
+
+    test('rejects an APK URL outside github.com even with an apk name', () {
+      final release = parseLatestRelease({
+        'tag_name': 'v0.9.0',
+        'html_url': 'https://github.com/ferforastieri/siao/releases/tag/v0.9.0',
+        'assets': [
+          {
+            'name': 'app-release.apk',
+            'browser_download_url':
+                'https://github.com/attacker/repo/releases/download/v0.9.0/app-release.apk',
+          },
+        ],
+      });
+
+      expect(release!.apkUrl, isNull);
+    });
+
     test('reads the version from the release title when the tag is latest', () {
       final release = parseLatestRelease({
         'tag_name': 'latest',
@@ -153,5 +187,40 @@ void main() {
     await checker.check();
 
     expect(toast.current, isNull);
+  });
+
+  test('exposes update state for the profile screen and downloads it',
+      () async {
+    final toast = ToastController();
+    final opened = <Uri>[];
+    final checker = UpdateChecker(
+      toast: toast,
+      installedVersion: () async => '0.2.2',
+      fetchRelease: () async => {
+        'tag_name': 'v0.3.0',
+        'html_url': 'https://github.com/ferforastieri/siao/releases/tag/v0.3.0',
+        'assets': [
+          {
+            'name': 'app-release.apk',
+            'browser_download_url':
+                'https://github.com/ferforastieri/siao/releases/download/v0.3.0/app-release.apk',
+          },
+        ],
+      },
+      openLink: (uri) async {
+        opened.add(uri);
+        return true;
+      },
+    );
+
+    expect(checker.updateAvailable, isFalse);
+    await checker.check();
+    expect(checker.updateAvailable, isTrue);
+    expect(checker.latestRelease?.version, '0.3.0');
+
+    expect(await checker.downloadUpdate(), isTrue);
+    expect(opened, hasLength(1));
+    expect(opened.single.toString(), endsWith('app-release.apk'));
+    checker.dispose();
   });
 }

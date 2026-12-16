@@ -10,6 +10,7 @@ import {
   parseBody,
   forbidden,
   queryInt,
+  runInBackground,
   unauthorized,
 } from '../http';
 import { execute, iso, now, queryAll, queryOne } from '../db';
@@ -102,38 +103,53 @@ function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number) 
 }
 
 const updateSchema = z.object({
-  latitude: z.number(),
-  longitude: z.number(),
-  accuracy: z.number().optional(),
-  altitude: z.number().optional(),
-  speed: z.number().optional(),
-  heading: z.number().optional(),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracy: z.number().min(0).max(1_000_000).optional(),
+  altitude: z.number().min(-20_000).max(100_000).optional(),
+  speed: z.number().min(-1000).max(2000).optional(),
+  heading: z.number().min(-360).max(360).optional(),
   batteryLevel: z.number().min(0).max(100).optional(),
   isCharging: z.boolean().optional(),
   platform: z.enum(['android', 'ios', 'web', 'unknown']).optional(),
 });
 
 const placeSchema = z.object({
-  name: z.string(),
-  description: z.string().optional(),
-  latitude: z.number(),
-  longitude: z.number(),
+  name: z.string().max(120),
+  description: z.string().max(500).optional(),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
   radiusMeters: z.number().min(20).max(5000),
   active: z.boolean().optional(),
   notifyOnArrive: z.boolean().optional(),
   notifyOnLeave: z.boolean().optional(),
 });
 
-async function getLatestRows(env: AppEnv['Bindings'], tenantId: string) {
+async function getLatestRows(
+  env: AppEnv['Bindings'],
+  tenantId: string,
+  limit: number,
+  offset: number,
+) {
   return queryAll<LatestRow>(
     env.DB,
     `SELECT l.*, u.email, u.name, u.avatar_path
        FROM location_latest l
        LEFT JOIN users u ON u.id = l.user_id
       WHERE l.tenant_id = ?
-      ORDER BY l.updated_at DESC`,
+      ORDER BY l.updated_at DESC
+      LIMIT ? OFFSET ?`,
+    [tenantId, limit, offset],
+  );
+}
+
+async function countLatestRows(env: AppEnv['Bindings'], tenantId: string) {
+  const row = await queryOne<{ count: number }>(
+    env.DB,
+    'SELECT COUNT(*) AS count FROM location_latest WHERE tenant_id = ?',
     [tenantId],
   );
+  return row?.count ?? 0;
 }
 
 async function getLatestRow(
@@ -188,27 +204,34 @@ async function notifyPlaceTransitions(
     'SELECT * FROM location_places WHERE tenant_id = ? AND active = 1',
     [tenantId],
   );
+  if (!places.length) return;
+  const presences = await queryAll<{ place_id: string; inside: number }>(
+    env.DB,
+    'SELECT place_id, inside FROM location_presences WHERE tenant_id = ? AND user_id = ?',
+    [tenantId, row.user_id],
+  );
+  const previousByPlace = new Map(
+    presences.map((presence) => [presence.place_id, presence.inside]),
+  );
+  const statements: D1PreparedStatement[] = [];
+  const alerts: Array<{ title: string; body: string }> = [];
+  const timestamp = now();
   for (const place of places) {
     const inside =
       distanceMeters(row.latitude, row.longitude, place.latitude, place.longitude) <=
       place.radius_meters;
-    const previous = await queryOne<{ inside: number }>(
-      env.DB,
-      'SELECT inside FROM location_presences WHERE tenant_id = ? AND user_id = ? AND place_id = ?',
-      [tenantId, row.user_id, place.id],
-    );
-    if (previous && (previous.inside === 1) === inside) continue;
-    const timestamp = now();
-    await execute(
-      env.DB,
-      `INSERT INTO location_presences (id, tenant_id, user_id, place_id, inside, user_name, place_name, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(tenant_id, user_id, place_id) DO UPDATE SET
-         inside = excluded.inside,
-         user_name = excluded.user_name,
-         place_name = excluded.place_name,
-         updated_at = excluded.updated_at`,
-      [
+    const previous = previousByPlace.get(place.id);
+    if (previous !== undefined && (previous === 1) === inside) continue;
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO location_presences (id, tenant_id, user_id, place_id, inside, user_name, place_name, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(tenant_id, user_id, place_id) DO UPDATE SET
+           inside = excluded.inside,
+           user_name = excluded.user_name,
+           place_name = excluded.place_name,
+           updated_at = excluded.updated_at`,
+      ).bind(
         crypto.randomUUID(),
         tenantId,
         row.user_id,
@@ -218,22 +241,29 @@ async function notifyPlaceTransitions(
         place.name,
         timestamp,
         timestamp,
-      ],
+      ),
     );
-    if (!previous) continue;
-    const notify = inside
-      ? place.notify_on_arrive === 1
-      : place.notify_on_leave === 1;
+    if (previous === undefined) continue;
+    const notify =
+      inside ? place.notify_on_arrive === 1 : place.notify_on_leave === 1;
     if (!notify) continue;
     const name = displayName(row);
-    await sendNotification(env, tenantId, {
+    alerts.push({
       title: 'Localização da família',
       body: inside ? `${name} chegou em ${place.name}.` : `${name} saiu de ${place.name}.`,
-      url: '/localizacao',
-      type: 'location',
-      excludeUserIds: [row.user_id],
     });
   }
+  if (statements.length) await env.DB.batch(statements);
+  await Promise.all(
+    alerts.map((alert) =>
+      sendNotification(env, tenantId, {
+        ...alert,
+        url: '/localizacao',
+        type: 'location',
+        excludeUserIds: [row.user_id!],
+      }),
+    ),
+  );
 }
 
 async function notifyLowBattery(
@@ -279,8 +309,22 @@ const locationAuth = createMiddleware<AppEnv>(async (c, next) => {
   await authMiddleware(c, next);
 });
 
+const locationEnabledGuard = createMiddleware<AppEnv>(async (c, next) => {
+  const principal = c.get('principal');
+  if (!principal?.tenant.locationEnabled) {
+    throw forbidden('Localização desativada para a família.');
+  }
+  await next();
+});
+
 const locationRoutes = new Hono<AppEnv>();
-locationRoutes.use('*', locationAuth, requireAccess('localizacao'), demoRestricted);
+locationRoutes.use(
+  '*',
+  locationAuth,
+  requireAccess('localizacao'),
+  demoRestricted,
+  locationEnabledGuard,
+);
 
 locationRoutes.post('/update', async (c) => {
   const principal = c.get('principal');
@@ -329,14 +373,19 @@ locationRoutes.post('/update', async (c) => {
   );
   const row = await getLatestRow(c.env, principal.tenantId, userId);
   if (row) {
-    await broadcastToTenant(
-      c.env,
-      principal.tenantId,
-      'location.updated',
-      locationDto(row),
+    runInBackground(
+      c,
+      (async () => {
+        await broadcastToTenant(
+          c.env,
+          principal.tenantId,
+          'location.updated',
+          locationDto(row),
+        );
+        await notifyPlaceTransitions(c.env, principal.tenantId, row);
+        await notifyLowBattery(c.env, principal.tenantId, row);
+      })(),
     );
-    await notifyPlaceTransitions(c.env, principal.tenantId, row);
-    await notifyLowBattery(c.env, principal.tenantId, row);
   }
   return envelope(c, { id: userId, message: 'Localização atualizada.' });
 });
@@ -380,16 +429,14 @@ locationRoutes.get('/latest', async (c) => {
   const principal = c.get('principal');
   const page = queryInt(c.req.query('page'), 1, 100000);
   const limit = Math.min(100, queryInt(c.req.query('limit'), 50, 100));
-  const rows = await getLatestRows(c.env, principal.tenantId);
-  const start = (page - 1) * limit;
+  const offset = (page - 1) * limit;
+  const [rows, total] = await Promise.all([
+    getLatestRows(c.env, principal.tenantId, limit, offset),
+    countLatestRows(c.env, principal.tenantId),
+  ]);
   return envelope(
     c,
-    paginated(
-      rows.slice(start, start + limit).map(locationDto),
-      rows.length,
-      page,
-      limit,
-    ),
+    paginated(rows.map(locationDto), total, page, limit),
   );
 });
 

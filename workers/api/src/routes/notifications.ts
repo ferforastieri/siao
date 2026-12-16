@@ -7,10 +7,19 @@ import {
   isTenantAdmin,
   requireTenantAdmin,
 } from '../auth';
-import { badRequest, envelope, notFound, paginated, parseBody, queryInt } from '../http';
+import {
+  badRequest,
+  envelope,
+  isSafeAppUrl,
+  notFound,
+  paginated,
+  parseBody,
+  queryInt,
+} from '../http';
 import { execute, jsonArray, now, queryAll, queryOne } from '../db';
 import { broadcastToTenant } from '../realtime-service';
 import { sendNotification } from '../jobs';
+import { isAllowedWebPushEndpoint } from '../push-endpoint';
 
 interface NotificationRow {
   id: string;
@@ -36,13 +45,24 @@ function notificationDto(row: NotificationRow, userId?: string) {
   };
 }
 
+const notificationUrlSchema = z.string().max(500).optional();
+
+function notificationUrl(value: string | undefined): string {
+  if (value === undefined || value.trim() === '') return '/';
+  const url = value.trim();
+  if (!isSafeAppUrl(url)) throw badRequest('URL da notificação inválida.');
+  return url;
+}
+
 const notificationSchema = z.object({
-  title: z.string(),
-  body: z.string().optional(),
-  url: z.string().optional(),
-  icon: z.string().optional(),
+  title: z.string().max(160),
+  body: z.string().max(1000).optional(),
+  url: notificationUrlSchema,
+  icon: z.string().max(500).optional(),
   type: z.enum(['manual', 'push', 'chat', 'location', 'letter', 'system']).optional(),
 });
+
+
 
 const notificationsRoutes = new Hono<AppEnv>();
 notificationsRoutes.use('*', authMiddleware);
@@ -59,10 +79,11 @@ notificationsRoutes.get('/', async (c) => {
   const [rows, total] = await Promise.all([
     queryAll<NotificationRow>(
       c.env.DB,
-      `SELECT * FROM (
-         SELECT *, ROW_NUMBER() OVER (PARTITION BY title, body, url, type ORDER BY created_at DESC) AS rn
-           FROM notifications WHERE tenant_id = ?${filter}
-       ) WHERE rn = 1 ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      `SELECT id, title, body, url, icon, type, read_by, MAX(created_at) AS created_at
+         FROM notifications
+        WHERE tenant_id = ?${filter}
+        GROUP BY title, body, url, type
+        ORDER BY created_at DESC LIMIT ? OFFSET ?`,
       [...params, limit, (page - 1) * limit],
     ),
     queryOne<{ count: number }>(
@@ -91,29 +112,29 @@ notificationsRoutes.post('/subscribe', demoRestricted, async (c) => {
     z.object({
       subscription: z
         .object({
-          token: z.string(),
+          token: z.string().max(4096),
           platform: z.enum(['web', 'android', 'ios', 'unknown']).optional(),
         })
         .optional(),
       webPush: z
         .object({
-          endpoint: z.string().url(),
-          keys: z.object({ p256dh: z.string(), auth: z.string() }),
+          endpoint: z.string().max(1000),
+          keys: z.object({
+            p256dh: z.string().max(200),
+            auth: z.string().max(200),
+          }),
         })
         .optional(),
-      userAgent: z.string().optional(),
+      userAgent: z.string().max(500).optional(),
     }),
   );
-  const userAgent = body.userAgent ?? c.req.header('user-agent') ?? null;
+  const userAgent = (body.userAgent ?? c.req.header('user-agent') ?? '').slice(0, 500) || null;
   if (body.webPush) {
     const { endpoint, keys } = body.webPush;
     if (
-      !endpoint.startsWith('https://') ||
-      endpoint.length > 1000 ||
+      !isAllowedWebPushEndpoint(endpoint) ||
       !keys.p256dh ||
-      keys.p256dh.length > 200 ||
-      !keys.auth ||
-      keys.auth.length > 200
+      !keys.auth
     ) {
       throw badRequest('Inscrição inválida.');
     }
@@ -132,6 +153,7 @@ notificationsRoutes.post('/subscribe', demoRestricted, async (c) => {
         [principal.tenantId, principal.id, keys.p256dh, keys.auth, userAgent, existing.id],
       );
     } else {
+      await trimDeviceSubscriptions(c.env.DB, principal.tenantId, principal.id);
       await execute(
         c.env.DB,
         `INSERT INTO push_subscriptions (id, tenant_id, endpoint, p256dh, auth, kind, user_id, platform, user_agent, created_at)
@@ -150,7 +172,10 @@ notificationsRoutes.post('/subscribe', demoRestricted, async (c) => {
     }
   }
   if (body.subscription) {
-    const token = body.subscription.token;
+    const token = body.subscription.token.trim();
+    if (!token || /[\u0000-\u001f\u007f]/.test(token)) {
+      throw badRequest('Inscrição inválida.');
+    }
     const existing = await queryOne<{ id: string }>(
       c.env.DB,
       'SELECT id FROM push_subscriptions WHERE tenant_id = ? AND fcm_token = ?',
@@ -170,6 +195,7 @@ notificationsRoutes.post('/subscribe', demoRestricted, async (c) => {
         ],
       );
     } else {
+      await trimDeviceSubscriptions(c.env.DB, principal.tenantId, principal.id);
       await execute(
         c.env.DB,
         `INSERT INTO push_subscriptions (id, tenant_id, fcm_token, kind, user_id, platform, user_agent, created_at)
@@ -190,11 +216,39 @@ notificationsRoutes.post('/subscribe', demoRestricted, async (c) => {
   return envelope(c, { ok: true, message: 'Notificações ativadas.' });
 });
 
+const maxSubscriptionsPerUser = 20;
+
+async function trimDeviceSubscriptions(
+  db: D1Database,
+  tenantId: string,
+  userId: string,
+): Promise<void> {
+  const row = await queryOne<{ count: number }>(
+    db,
+    'SELECT COUNT(*) AS count FROM push_subscriptions WHERE tenant_id = ? AND user_id = ?',
+    [tenantId, userId],
+  );
+  const excess = (row?.count ?? 0) - (maxSubscriptionsPerUser - 1);
+  if (excess <= 0) return;
+  await execute(
+    db,
+    `DELETE FROM push_subscriptions WHERE id IN (
+       SELECT id FROM push_subscriptions
+        WHERE tenant_id = ? AND user_id = ?
+        ORDER BY created_at ASC LIMIT ?
+     )`,
+    [tenantId, userId, excess],
+  );
+}
+
 notificationsRoutes.post('/unsubscribe', async (c) => {
   const principal = c.get('principal');
   const body = await parseBody(
     c,
-    z.object({ token: z.string().optional(), endpoint: z.string().optional() }),
+    z.object({
+      token: z.string().max(4096).optional(),
+      endpoint: z.string().max(1000).optional(),
+    }),
   );
   if (body.endpoint) {
     await execute(
@@ -202,7 +256,8 @@ notificationsRoutes.post('/unsubscribe', async (c) => {
       'DELETE FROM push_subscriptions WHERE tenant_id = ? AND endpoint = ?',
       [principal.tenantId, body.endpoint],
     );
-  } else if (body.token) {
+  }
+  if (body.token) {
     await execute(
       c.env.DB,
       'DELETE FROM push_subscriptions WHERE tenant_id = ? AND fcm_token = ?',
@@ -212,7 +267,7 @@ notificationsRoutes.post('/unsubscribe', async (c) => {
   return envelope(c, { ok: true, message: 'Notificações desativadas.' });
 });
 
-notificationsRoutes.delete('/', async (c) => {
+notificationsRoutes.delete('/', requireTenantAdmin, demoRestricted, async (c) => {
   const principal = c.get('principal');
   await execute(c.env.DB, 'DELETE FROM notifications WHERE tenant_id = ?', [principal.tenantId]);
   await broadcastToTenant(c.env, principal.tenantId, 'notifications.cleared', null);
@@ -292,13 +347,15 @@ notificationsRoutes.post('/schedule', requireTenantAdmin, demoRestricted, async 
   const body = await parseBody(
     c,
     z.object({
-      title: z.string(),
-      body: z.string().optional(),
-      url: z.string().optional(),
-      scheduledAt: z.string(),
+      title: z.string().max(160),
+      body: z.string().max(1000).optional(),
+      url: notificationUrlSchema,
+      scheduledAt: z.string().max(64),
     }),
   );
-  if (!body.title.trim()) throw badRequest('title é obrigatório');
+  const title = body.title.trim();
+  if (!title) throw badRequest('title é obrigatório');
+  const url = notificationUrl(body.url);
   const scheduledAt = new Date(body.scheduledAt);
   if (Number.isNaN(scheduledAt.getTime())) throw badRequest('scheduledAt inválido');
   if (scheduledAt.getTime() <= Date.now()) throw badRequest('scheduledAt deve ser no futuro');
@@ -311,9 +368,9 @@ notificationsRoutes.post('/schedule', requireTenantAdmin, demoRestricted, async 
     [
       id,
       principal.tenantId,
-      body.title.trim(),
-      body.body?.trim() ?? '',
-      body.url?.trim() || '/',
+      title,
+      body.body?.trim().slice(0, 1000) ?? '',
+      url,
       scheduledAt.getTime(),
       timestamp,
       timestamp,
@@ -337,13 +394,19 @@ notificationsRoutes.post('/send', requireTenantAdmin, demoRestricted, async (c) 
   const principal = c.get('principal');
   const body = await parseBody(
     c,
-    z.object({ title: z.string(), body: z.string().optional(), url: z.string().optional() }),
+    z.object({
+      title: z.string().max(160),
+      body: z.string().max(1000).optional(),
+      url: notificationUrlSchema,
+    }),
   );
-  if (!body.title) throw badRequest('title é obrigatório');
+  const title = body.title.trim();
+  if (!title) throw badRequest('title é obrigatório');
+  const url = notificationUrl(body.url);
   const row = await sendNotification(c.env, principal.tenantId, {
-    title: body.title,
-    body: body.body,
-    url: body.url,
+    title,
+    body: body.body?.trim().slice(0, 1000),
+    url,
     type: 'push',
   });
   return envelope(c, {
@@ -353,7 +416,7 @@ notificationsRoutes.post('/send', requireTenantAdmin, demoRestricted, async (c) 
   });
 });
 
-notificationsRoutes.delete('/scheduled/:id', requireTenantAdmin, async (c) => {
+notificationsRoutes.delete('/scheduled/:id', requireTenantAdmin, demoRestricted, async (c) => {
   const principal = c.get('principal');
   const result = await execute(
     c.env.DB,
@@ -404,7 +467,9 @@ notificationsRoutes.get('/:id', requireTenantAdmin, async (c) => {
 notificationsRoutes.post('/', requireTenantAdmin, demoRestricted, async (c) => {
   const principal = c.get('principal');
   const body = await parseBody(c, notificationSchema);
-  if (!body.title?.trim()) throw badRequest('title é obrigatório');
+  const title = body.title?.trim();
+  if (!title) throw badRequest('title é obrigatório');
+  const url = notificationUrl(body.url);
   const id = crypto.randomUUID();
   const timestamp = now();
   await execute(
@@ -414,9 +479,9 @@ notificationsRoutes.post('/', requireTenantAdmin, demoRestricted, async (c) => {
     [
       id,
       principal.tenantId,
-      body.title.trim(),
-      body.body?.trim() ?? '',
-      body.url?.trim() || '/',
+      title,
+      body.body?.trim().slice(0, 1000) ?? '',
+      url,
       body.icon ?? null,
       body.type ?? 'manual',
       timestamp,
@@ -432,22 +497,24 @@ notificationsRoutes.post('/', requireTenantAdmin, demoRestricted, async (c) => {
   return envelope(c, { message: 'Notificação salva.', ...dto });
 });
 
-notificationsRoutes.patch('/:id', requireTenantAdmin, async (c) => {
+notificationsRoutes.patch('/:id', requireTenantAdmin, demoRestricted, async (c) => {
   const principal = c.get('principal');
   const body = await parseBody(c, notificationSchema.partial());
   const sets: string[] = [];
   const params: unknown[] = [];
   if (body.title !== undefined) {
+    const title = body.title.trim();
+    if (!title) throw badRequest('title é obrigatório');
     sets.push('title = ?');
-    params.push(body.title.trim());
+    params.push(title);
   }
   if (body.body !== undefined) {
     sets.push('body = ?');
-    params.push(body.body.trim());
+    params.push(body.body.trim().slice(0, 1000));
   }
   if (body.url !== undefined) {
     sets.push('url = ?');
-    params.push(body.url.trim() || '/');
+    params.push(notificationUrl(body.url));
   }
   if (body.icon !== undefined) {
     sets.push('icon = ?');
@@ -476,7 +543,7 @@ notificationsRoutes.patch('/:id', requireTenantAdmin, async (c) => {
   return envelope(c, { message: 'Notificação atualizada.', ...dto });
 });
 
-notificationsRoutes.delete('/:id', requireTenantAdmin, async (c) => {
+notificationsRoutes.delete('/:id', requireTenantAdmin, demoRestricted, async (c) => {
   const principal = c.get('principal');
   const result = await execute(
     c.env.DB,

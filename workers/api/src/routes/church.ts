@@ -9,6 +9,11 @@ import {
   loadScriptureChapter,
 } from '../scriptures';
 import { loadStudyPage } from '../study-reader';
+import {
+  fetchOfficial,
+  isOfficialChurchHost,
+  readTextLimited,
+} from '../official-fetch';
 
 const MUSIC_API = 'https://www.churchofjesuschrist.org/media/music/api';
 const MUSIC_WEB = 'https://www.churchofjesuschrist.org/media/music/songs';
@@ -238,7 +243,7 @@ function toHymnSummary(raw: unknown): HymnSummary | null {
     section: asString(song.bookSectionTitle),
     authors: personNames(song.authors),
     composers: personNames(song.composers),
-    thumbnailUrl: thumbnailFromAssets(assets),
+    thumbnailUrl: sanitizeThumbnailUrl(thumbnailFromAssets(assets)),
     tags: asArray<unknown>(song.tags)
       .map((tag) => asString(tag))
       .filter(Boolean),
@@ -249,29 +254,75 @@ function toHymnSummary(raw: unknown): HymnSummary | null {
   };
 }
 
+function sanitizeOfficialUrl(
+  value: unknown,
+  options: { requirePdf?: boolean } = {},
+): string | null {
+  if (typeof value !== 'string') return null;
+  const raw = value.trim();
+  if (!raw) return null;
+  let target: URL;
+  try {
+    target = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (
+    target.protocol !== 'https:' ||
+    target.username ||
+    target.password ||
+    !isOfficialChurchHost(target.hostname)
+  ) {
+    return null;
+  }
+  if (options.requirePdf && !target.pathname.toLowerCase().endsWith('.pdf')) {
+    return null;
+  }
+  target.hash = '';
+  return target.toString();
+}
+
+function sanitizeThumbnailUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const raw = value.trim();
+  if (!raw) return null;
+  let target: URL;
+  try {
+    target = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (
+    target.protocol !== 'https:' ||
+    target.username ||
+    target.password ||
+    !isOfficialChurchHost(target.hostname)
+  ) {
+    return null;
+  }
+  target.hash = '';
+  return target.toString();
+}
+
 async function fetchMusicApi(params: Record<string, string>): Promise<unknown> {
   const url = new URL(MUSIC_API);
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value);
   }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
-  try {
-    const response = await fetch(url.toString(), {
-      headers: {
-        accept: 'application/json',
-        'user-agent':
-          'Mozilla/5.0 (compatible; Siao/1.0; +https://siao.fer.tec.br)',
-      },
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw new Error(`Upstream respondeu ${response.status}`);
-    }
-    return await response.json();
-  } finally {
-    clearTimeout(timeout);
+  const response = await fetchOfficial(url.toString(), {
+    headers: {
+      accept: 'application/json',
+      'user-agent':
+        'Mozilla/5.0 (compatible; Siao/1.0; +https://siao.fer.tec.br)',
+    },
+    timeoutMs: 8000,
+  });
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`Upstream respondeu ${response.status}`);
   }
+  const text = await readTextLimited(response, 5_000_000);
+  return JSON.parse(text);
 }
 
 async function getCachedJson<T>(
@@ -368,6 +419,12 @@ function normalizeSearch(value: string): string {
 
 function decodeHtmlAttribute(value: string): string {
   return value
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16) || 32),
+    )
+    .replace(/&#(\d+);/g, (_, code: string) =>
+      String.fromCodePoint(Number(code) || 32),
+    )
     .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
@@ -466,14 +523,47 @@ function parseAllowedReadUrl(raw: string | undefined): URL {
   return target;
 }
 
+function sanitizeReaderHtml(rawHtml: string): string {
+  return rawHtml
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<script\b[^>]*\/>/gi, '')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
+    .replace(/<(iframe|object|embed|form|base)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(iframe|object|embed|form|base)\b[^>]*\/?>/gi, '')
+    .replace(/<meta\b[^>]*>/gi, '')
+    .replace(/<platform-header\b[^>]*>[\s\S]*?<\/platform-header>/gi, '')
+    .replace(/<platform-header\b[^>]*\/>/gi, '')
+    .replace(/<platform-footer\b[^>]*>[\s\S]*?<\/platform-footer>/gi, '')
+    .replace(/<platform-footer\b[^>]*\/>/gi, '')
+    .replace(/<[^>]+>/g, (tag) => {
+      let safe = tag
+        .replace(/\s+on[a-z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(
+          /\s+(srcdoc|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
+          '',
+        );
+      safe = safe.replace(
+        /\s+(href|src|xlink:href|poster|action)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+        (match, attr: string, doubleQuoted?: string, singleQuoted?: string, bare?: string) => {
+          const value = decodeHtmlAttribute(
+            doubleQuoted ?? singleQuoted ?? bare ?? '',
+          ).trim();
+          const lowered = value.toLowerCase().replace(/[\u0000-\u0020]+/g, '');
+          const dangerous = /^(javascript|vbscript|data):/i.test(lowered);
+          if (!dangerous) return match;
+          return attr.toLowerCase() === 'href' ? ' href="#"' : '';
+        },
+      );
+      return safe;
+    });
+}
+
 function rewriteChurchPageHtml(
   rawHtml: string,
   pageUrl: URL,
   origin: string,
 ): string {
-  const withoutScripts = rawHtml
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<script\b[^>]*\/>/gi, '')
+  const withoutScripts = sanitizeReaderHtml(rawHtml)
     .replace(/<platform-header\b[^>]*>[\s\S]*?<\/platform-header>/gi, '')
     .replace(/<platform-header\b[^>]*\/>/gi, '')
     .replace(/<platform-footer\b[^>]*>[\s\S]*?<\/platform-footer>/gi, '')
@@ -483,21 +573,20 @@ function rewriteChurchPageHtml(
       /\bhref\s*=\s*(["'])(.*?)\1/i,
       (_match: string, _quote: string, href: string) => {
         const decoded = decodeHtmlAttribute(href).trim();
-        if (
-          !decoded ||
-          decoded.startsWith('#') ||
-          /^(javascript|mailto|tel|data):/i.test(decoded)
-        ) {
-          return `href="${escapeHtmlAttribute(decoded)}"`;
+        if (!decoded || decoded.startsWith('#')) {
+          return `href="${escapeHtmlAttribute(decoded || '#')}"`;
+        }
+        if (/^(javascript|vbscript|data):/i.test(decoded)) {
+          return 'href="#"';
         }
         let resolved: URL;
         try {
           resolved = new URL(decoded, pageUrl);
         } catch {
-          return `href="${escapeHtmlAttribute(decoded)}"`;
+          return 'href="#"';
         }
         if (resolved.protocol !== 'https:') {
-          return `href="${escapeHtmlAttribute(resolved.toString())}"`;
+          return 'href="#"';
         }
         const host = resolved.hostname.toLowerCase();
         if (host === 'www.churchofjesuschrist.org' || host === 'churchofjesuschrist.org') {
@@ -576,8 +665,8 @@ churchRoutes.get('/hymns', async (c) => {
   const collection = parseCollection(c.req.query('collection'));
   const page = queryInt(c.req.query('page'), 1, 100000);
   const limit = queryInt(c.req.query('limit'), 24, 60);
-  const section = (c.req.query('section') ?? '').trim();
-  const query = normalizeSearch(c.req.query('q') ?? '');
+  const section = (c.req.query('section') ?? '').trim().slice(0, 120);
+  const query = normalizeSearch((c.req.query('q') ?? '').slice(0, 100));
   try {
     const payload = await getCachedJson(
       c,
@@ -631,7 +720,7 @@ churchRoutes.get('/hymns', async (c) => {
 
 churchRoutes.get('/hymns/:slug', async (c) => {
   const slug = c.req.param('slug').trim();
-  if (!/^[a-z0-9-]+$/i.test(slug)) {
+  if (slug.length > 80 || !/^[a-z0-9-]+$/i.test(slug)) {
     throw badRequest('Hino inválido.');
   }
   const collection = parseCollection(c.req.query('collection'));
@@ -681,11 +770,14 @@ churchRoutes.get('/hymns/:slug', async (c) => {
   const assets = asArray<UpstreamAsset>(detail.assets);
   const pdfAsset =
     assets.find(
-      (asset) => asString(asset.assetType) === 'PDF' && asString(asset.distributionUrl),
+      (asset) =>
+        asString(asset.assetType) === 'PDF' &&
+        sanitizeOfficialUrl(asset.distributionUrl, { requirePdf: true }),
     ) ??
     assets.find(
       (asset) =>
-        asString(asset.assetType) === 'MOBILE_PDF' && asString(asset.distributionUrl),
+        asString(asset.assetType) === 'MOBILE_PDF' &&
+        sanitizeOfficialUrl(asset.distributionUrl, { requirePdf: true }),
     );
   const detailAudio = audioFromAssets(assets, {
     matchTitle: title,
@@ -699,6 +791,9 @@ churchRoutes.get('/hymns/:slug', async (c) => {
     }))
     .filter((verse) => verse.text.length > 0);
 
+  const sourceUrl =
+    sanitizeOfficialUrl(detail.url) ??
+    `${MUSIC_WEB}/${encodeURIComponent(slug)}?lang=por`;
   return envelope(c, {
     number: summary?.number ?? '',
     slug,
@@ -710,19 +805,19 @@ churchRoutes.get('/hymns/:slug', async (c) => {
       summary && summary.audio.length > 0
         ? summary.audio
         : detailAudio,
-    pdfUrl: asString(pdfAsset?.distributionUrl) || null,
-    sourceUrl:
-      asString(detail.url) ||
-      `${MUSIC_WEB}/${encodeURIComponent(slug)}?lang=por`,
-    thumbnailUrl: summary?.thumbnailUrl ?? thumbnailFromAssets(assets),
+    pdfUrl: sanitizeOfficialUrl(pdfAsset?.distributionUrl, { requirePdf: true }),
+    sourceUrl,
+    thumbnailUrl:
+      summary?.thumbnailUrl ??
+      sanitizeThumbnailUrl(thumbnailFromAssets(assets)),
   });
 });
 
 churchRoutes.get('/files', async (c) => {
   const page = queryInt(c.req.query('page'), 1, 100000);
   const limit = queryInt(c.req.query('limit'), 6, 24);
-  const category = (c.req.query('category') ?? '').trim();
-  const query = normalizeSearch(c.req.query('q') ?? '');
+  const category = (c.req.query('category') ?? '').trim().slice(0, 60);
+  const query = normalizeSearch((c.req.query('q') ?? '').slice(0, 100));
   const [albums, rows] = await Promise.all([
     queryAll<{ id: string; label: string }>(
       c.env.DB,
@@ -854,19 +949,22 @@ churchRoutes.get('/pdf', async (c) => {
     accept: 'application/pdf',
     'user-agent': 'Mozilla/5.0 (compatible; Siao/1.0; +https://siao.fer.tec.br)',
   };
-  if (range) headers.range = range;
+  if (range && /^bytes=\d*-\d*$/.test(range)) headers.range = range;
   let upstream: Response;
   try {
-    upstream = await fetch(target.toString(), { headers });
+    upstream = await fetchOfficial(target.toString(), {
+      headers,
+      timeoutMs: 12_000,
+    });
   } catch {
     throw unavailable('Não foi possível abrir o arquivo agora.');
   }
   if (!upstream.ok && upstream.status !== 206) {
+    await upstream.body?.cancel().catch(() => undefined);
     throw unavailable('Não foi possível abrir o arquivo agora.');
   }
   const responseHeaders = new Headers();
   for (const name of [
-    'content-type',
     'content-length',
     'content-range',
     'accept-ranges',
@@ -876,13 +974,12 @@ churchRoutes.get('/pdf', async (c) => {
     const value = upstream.headers.get(name);
     if (value) responseHeaders.set(name, value);
   }
-  if (!responseHeaders.has('content-type')) {
-    responseHeaders.set('content-type', 'application/pdf');
-  }
+  responseHeaders.set('content-type', 'application/pdf');
   if (!responseHeaders.has('accept-ranges')) {
     responseHeaders.set('accept-ranges', 'bytes');
   }
   responseHeaders.set('cache-control', 'private, max-age=3600');
+  responseHeaders.set('x-content-type-options', 'nosniff');
   return new Response(upstream.body, {
     status: upstream.status,
     headers: responseHeaders,
@@ -900,24 +997,33 @@ churchRoutes.get('/image', async (c) => {
   if (cached) return cached;
   let upstream: Response;
   try {
-    upstream = await fetch(target.toString(), {
+    upstream = await fetchOfficial(target.toString(), {
       headers: {
         accept: 'image/avif,image/webp,image/*,*/*;q=0.8',
         'user-agent': 'Mozilla/5.0 (compatible; Siao/1.0; +https://siao.fer.tec.br)',
       },
+      timeoutMs: 10_000,
     });
   } catch {
     throw unavailable('Não foi possível carregar a imagem agora.');
   }
-  if (!upstream.ok) {
+  const upstreamType = (upstream.headers.get('content-type') ?? '').toLowerCase();
+  const contentLength = Number(upstream.headers.get('content-length') ?? '');
+  if (
+    !upstream.ok ||
+    !upstreamType.startsWith('image/') ||
+    (Number.isFinite(contentLength) && contentLength > 10_000_000)
+  ) {
+    await upstream.body?.cancel().catch(() => undefined);
     throw unavailable('Não foi possível carregar a imagem agora.');
   }
   const headers = new Headers();
-  headers.set(
-    'content-type',
-    upstream.headers.get('content-type') ?? 'image/jpeg',
-  );
+  headers.set('content-type', upstreamType || 'image/jpeg');
   headers.set('cache-control', 'public, max-age=86400');
+  headers.set('x-content-type-options', 'nosniff');
+  if (upstream.headers.has('content-length')) {
+    headers.set('content-length', upstream.headers.get('content-length')!);
+  }
   const response = new Response(upstream.body, { status: 200, headers });
   c.executionCtx.waitUntil(
     cache.put(cacheKey, response.clone()).catch(() => undefined),
@@ -928,20 +1034,22 @@ churchRoutes.get('/image', async (c) => {
 churchRoutes.get('/read', async (c) => {
   const target = parseAllowedReadUrl(c.req.query('url'));
   const origin = new URL(c.req.url).origin;
-  const cacheKey = `church-read-v2-${encodeURIComponent(origin)}-${encodeURIComponent(target.toString())}`;
+  const cacheKey = `church-read-v3-${encodeURIComponent(origin)}-${encodeURIComponent(target.toString())}`;
   try {
     const html = await getCachedText(c, cacheKey, 30 * 60, async () => {
-      const upstream = await fetch(target.toString(), {
+      const upstream = await fetchOfficial(target.toString(), {
         headers: {
           accept: 'text/html,application/xhtml+xml',
           'user-agent':
             'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
         },
+        timeoutMs: 12_000,
       });
       if (!upstream.ok) {
+        await upstream.body?.cancel().catch(() => undefined);
         throw new Error(`Upstream respondeu ${upstream.status}`);
       }
-      const rawHtml = await upstream.text();
+      const rawHtml = await readTextLimited(upstream, 2_000_000);
       return rewriteChurchPageHtml(rawHtml, target, origin);
     });
     return new Response(html, {
@@ -949,6 +1057,10 @@ churchRoutes.get('/read', async (c) => {
       headers: {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'private, max-age=300',
+        'content-security-policy':
+          "default-src 'none'; img-src https://*.churchofjesuschrist.org https://churchofjesuschrist.org data:; style-src 'unsafe-inline' https://*.churchofjesuschrist.org https://churchofjesuschrist.org; font-src https://*.churchofjesuschrist.org https://churchofjesuschrist.org; script-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self' https://*.churchofjesuschrist.org https://churchofjesuschrist.org; form-action 'none'; connect-src 'none'",
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer',
       },
     });
   } catch {

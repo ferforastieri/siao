@@ -94,30 +94,30 @@ function completionDto(row: CompletionRow) {
 }
 
 const questionSchema = z.object({
-  question: z.string(),
-  options: z.array(z.string()),
-  correctIndex: z.number(),
+  question: z.string().max(500),
+  options: z.array(z.string().max(300)).max(10),
+  correctIndex: z.number().int().min(0).max(10),
   active: z.boolean().optional(),
 });
 
 const wordSchema = z.object({
-  word: z.string(),
+  word: z.string().max(60),
   active: z.boolean().optional(),
 });
 
 const miniSchema = z.object({
   type: z.enum(miniTypes),
-  title: z.string(),
-  instructions: z.string().optional(),
-  items: z.array(z.string()),
+  title: z.string().max(160),
+  instructions: z.string().max(2000).optional(),
+  items: z.array(z.string().max(300)).max(60),
   active: z.boolean().optional(),
 });
 
 const completionSchema = z.object({
-  game: z.string(),
-  playerName: z.string().optional(),
-  score: z.number().optional(),
-  total: z.number().optional(),
+  game: z.string().max(60),
+  playerName: z.string().max(120).optional(),
+  score: z.number().int().min(0).max(1_000_000).optional(),
+  total: z.number().int().min(0).max(1_000_000).optional(),
 });
 
 function normalizeWord(value: string) {
@@ -272,6 +272,9 @@ gamesRoutes.post('/quiz', requireTenantAdmin, async (c) => {
   const question = body.question.trim();
   const options = body.options.map((option) => option.trim()).filter(Boolean);
   if (!question || !options.length) throw badRequest('Preencha a pergunta e as opções.');
+  if (body.correctIndex < 0 || body.correctIndex >= options.length) {
+    throw badRequest('Índice da resposta correta inválido.');
+  }
   const id = crypto.randomUUID();
   const timestamp = now();
   await execute(

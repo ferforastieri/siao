@@ -2,8 +2,16 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { authMiddleware, requireAccess } from '../auth';
-import { badRequest, envelope, notFound, paginated, parseBody, queryInt } from '../http';
-import { execute, iso, jsonArray, now, queryAll, queryOne } from '../db';
+import {
+  badRequest,
+  envelope,
+  notFound,
+  paginated,
+  parseBody,
+  queryInt,
+  runInBackground,
+} from '../http';
+import { execute, iso, jsonArray, jsonValue, now, queryAll, queryOne } from '../db';
 import { sendNotification } from '../jobs';
 import { broadcastToTenant, syncTenantMusicRoom } from '../realtime-service';
 import { resolvePlaylistId } from './playlists';
@@ -54,9 +62,9 @@ function notaDto(row: NotaRow) {
 }
 
 const notaSchema = z.object({
-  titulo: z.string(),
-  conteudo: z.string(),
-  data: z.string().optional(),
+  titulo: z.string().max(300),
+  conteudo: z.string().max(200_000),
+  data: z.string().max(64).optional(),
 });
 
 async function findNota(c: Ctx, id: string): Promise<NotaRow | null> {
@@ -171,9 +179,9 @@ function cartaDto(row: CartaRow) {
 }
 
 const cartaSchema = z.object({
-  titulo: z.string(),
-  conteudo: z.string(),
-  data: z.string().optional(),
+  titulo: z.string().max(300),
+  conteudo: z.string().max(200_000),
+  data: z.string().max(64).optional(),
 });
 
 function cartaRoutes(tipo: 'letter' | 'journey', accessKey: 'cartas' | 'nossaHistoria') {
@@ -230,12 +238,15 @@ function cartaRoutes(tipo: 'letter' | 'journey', accessKey: 'cartas' | 'nossaHis
     const row = await find(c, id);
     if (tipo === 'letter') {
       const authorName = principal.name?.trim() || principal.email || 'Alguém';
-      await sendNotification(c.env, principal.tenantId, {
-        title: 'Nova carta de amor',
-        body: `${authorName} escreveu: ${titulo}`,
-        url: '/carta-de-amor',
-        type: 'letter',
-      });
+      runInBackground(
+        c,
+        sendNotification(c.env, principal.tenantId, {
+          title: 'Nova carta de amor',
+          body: `${authorName} escreveu: ${titulo}`,
+          url: '/carta-de-amor',
+          type: 'letter',
+        }),
+      );
     }
     return envelope(c, {
       message: tipo === 'letter' ? 'Texto salvo.' : 'Capítulo salvo.',
@@ -332,14 +343,14 @@ function musicaDto(row: MusicaRow) {
 }
 
 const musicaSchema = z.object({
-  titulo: z.string().optional(),
-  artista: z.string().optional(),
-  youtubeUrl: z.string().optional(),
-  linkSpotify: z.string().optional(),
-  momento: z.string().optional(),
-  descricao: z.string().optional(),
-  playlistId: z.string().optional(),
-  data: z.string().optional(),
+  titulo: z.string().max(200).optional(),
+  artista: z.string().max(200).optional(),
+  youtubeUrl: z.string().max(500).optional(),
+  linkSpotify: z.string().max(500).optional(),
+  momento: z.string().max(120).optional(),
+  descricao: z.string().max(4000).optional(),
+  playlistId: z.string().max(100).optional(),
+  data: z.string().max(64).optional(),
 });
 
 const musicasRoutes = new Hono<AppEnv>();
@@ -572,13 +583,13 @@ function listItemDto(row: ListItemRow) {
 }
 
 const listSchema = z.object({
-  title: z.string(),
-  description: z.string().nullish(),
+  title: z.string().max(160),
+  description: z.string().max(2000).nullish(),
 });
 
 const listItemSchema = z.object({
-  listId: z.string(),
-  text: z.string(),
+  listId: z.string().max(100),
+  text: z.string().max(2000),
   checked: z.boolean().optional(),
 });
 
@@ -705,24 +716,38 @@ listsRoutes.post('/:listId/items', async (c) => {
   const body = await parseBody(c, listItemSchema);
   const text = body.text.trim();
   if (!text) throw badRequest('text é obrigatório');
+  const listId = c.req.param('listId');
+  const list = await findList(c, listId);
+  if (!list) throw notFound('Lista não encontrada.');
   const id = crypto.randomUUID();
   const timestamp = now();
-  await execute(
-    c.env.DB,
-    `INSERT INTO family_list_items (id, tenant_id, list_id, text, checked, created_by, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, principal.tenantId, c.req.param('listId'), text, body.checked ? 1 : 0, principal.id, timestamp, timestamp],
-  );
-  await execute(c.env.DB, 'UPDATE family_lists SET updated_at = ? WHERE tenant_id = ? AND id = ?', [
-    timestamp,
-    principal.tenantId,
-    c.req.param('listId'),
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO family_list_items (id, tenant_id, list_id, text, checked, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      id,
+      principal.tenantId,
+      listId,
+      text,
+      body.checked ? 1 : 0,
+      principal.id,
+      timestamp,
+      timestamp,
+    ),
+    c.env.DB.prepare(
+      'UPDATE family_lists SET updated_at = ? WHERE tenant_id = ? AND id = ?',
+    ).bind(timestamp, principal.tenantId, listId),
   ]);
-  const row = (await queryOne<ListItemRow>(
-    c.env.DB,
-    'SELECT * FROM family_list_items WHERE tenant_id = ? AND id = ?',
-    [principal.tenantId, id],
-  ))!;
+  const row: ListItemRow = {
+    id,
+    list_id: listId,
+    text,
+    checked: body.checked ? 1 : 0,
+    created_by: principal.id,
+    created_at: timestamp,
+    updated_at: timestamp,
+  };
   const dto = listItemDto(row);
   await broadcastToTenant(c.env, principal.tenantId, 'lists.items.created', dto);
   return envelope(c, { message: 'Item adicionado.', ...dto });
@@ -771,21 +796,21 @@ listsRoutes.delete('/items/:id', async (c) => {
     'SELECT list_id FROM family_list_items WHERE tenant_id = ? AND id = ?',
     [principal.tenantId, id],
   );
-  const result = await execute(
-    c.env.DB,
-    'DELETE FROM family_list_items WHERE tenant_id = ? AND id = ?',
-    [principal.tenantId, id],
-  );
-  const ok = result.meta.changes === 1;
+  if (!row) return envelope(c, { ok: false, message: 'Item não encontrado.' });
+  const timestamp = now();
+  const results = await c.env.DB.batch([
+    c.env.DB.prepare(
+      'DELETE FROM family_list_items WHERE tenant_id = ? AND id = ?',
+    ).bind(principal.tenantId, id),
+    c.env.DB.prepare(
+      'UPDATE family_lists SET updated_at = ? WHERE tenant_id = ? AND id = ?',
+    ).bind(timestamp, principal.tenantId, row.list_id),
+  ]);
+  const ok = (results[0]?.meta.changes ?? 0) === 1;
   if (ok) {
-    await execute(c.env.DB, 'UPDATE family_lists SET updated_at = ? WHERE tenant_id = ? AND id = ?', [
-      now(),
-      principal.tenantId,
-      row?.list_id ?? '',
-    ]);
     await broadcastToTenant(c.env, principal.tenantId, 'lists.items.deleted', {
       id,
-      listId: row?.list_id,
+      listId: row.list_id,
     });
   }
   return envelope(c, { ok, message: 'Item removido.' });
@@ -829,20 +854,28 @@ const defaultEvents = [
 ];
 
 function homeDto(row: Partial<HomeRow>) {
-  const events = typeof row.events === 'string' ? JSON.parse(row.events) : defaultEvents;
+  const parsedEvents = jsonValue<unknown>(row.events, defaultEvents);
+  const events = Array.isArray(parsedEvents) ? parsedEvents : defaultEvents;
   const galleryOrder = Math.max(
     0,
     Math.min(events.length, Math.floor(row.gallery_order ?? events.length)),
   );
   return {
-    events: (events as Array<Record<string, unknown>>).map((event) => ({
-      title: event.title,
-      icon: event.icon,
-      date: new Date(Number(event.date)).toISOString(),
-      message: event.message,
-      hidden: event.hidden === true,
-      countDirection: event.countDirection === 'backward' ? 'backward' : 'forward',
-    })),
+    events: events
+      .filter((event): event is Record<string, unknown> =>
+        typeof event === 'object' && event !== null && !Array.isArray(event),
+      )
+      .map((event) => {
+        const parsedDate = new Date(Number(event.date));
+        return {
+          title: event.title,
+          icon: event.icon,
+          date: (Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate).toISOString(),
+          message: event.message,
+          hidden: event.hidden === true,
+          countDirection: event.countDirection === 'backward' ? 'backward' : 'forward',
+        };
+      }),
     galleryImages: typeof row.gallery_images === 'string' ? jsonArray(row.gallery_images) : [],
     galleryOrder,
     galleryTitle: (row.gallery_title ?? 'Nossas memórias').trim() || 'Nossas memórias',
@@ -852,21 +885,23 @@ function homeDto(row: Partial<HomeRow>) {
 }
 
 const homeSchema = z.object({
-  events: z.array(
-    z.object({
-      title: z.string().optional(),
-      icon: z.string().optional(),
-      date: z.string().optional(),
-      message: z.string().optional(),
-      countDirection: z.string().optional(),
-      hidden: z.boolean().optional(),
-    }),
-  ),
-  galleryImages: z.array(z.string()).optional(),
+  events: z
+    .array(
+      z.object({
+        title: z.string().max(160).optional(),
+        icon: z.string().max(32).optional(),
+        date: z.string().max(64).optional(),
+        message: z.string().max(2000).optional(),
+        countDirection: z.string().max(20).optional(),
+        hidden: z.boolean().optional(),
+      }),
+    )
+    .max(30),
+  galleryImages: z.array(z.string().max(512)).max(200).optional(),
   galleryOrder: z.number().optional(),
-  galleryTitle: z.string().optional(),
+  galleryTitle: z.string().max(120).optional(),
   galleryTitleVisible: z.boolean().optional(),
-  galleryTitleLayout: z.string().optional(),
+  galleryTitleLayout: z.string().max(20).optional(),
 });
 
 const homeRoutes = new Hono<AppEnv>();
@@ -883,7 +918,7 @@ homeRoutes.get('/', async (c) => {
   const timestamp = now();
   await execute(
     c.env.DB,
-    `INSERT INTO home_settings (id, tenant_id, key, events, gallery_images, gallery_order, gallery_title, gallery_title_visible, gallery_title_layout, created_at, updated_at)
+    `INSERT OR IGNORE INTO home_settings (id, tenant_id, key, events, gallery_images, gallery_order, gallery_title, gallery_title_visible, gallery_title_layout, created_at, updated_at)
      VALUES (?, ?, 'home', ?, '[]', ?, 'Nossas memórias', 1, 'arc', ?, ?)`,
     [crypto.randomUUID(), principal.tenantId, JSON.stringify(defaultEvents), defaultEvents.length, timestamp, timestamp],
   );

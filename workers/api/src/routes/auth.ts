@@ -6,6 +6,7 @@ import {
   authMiddleware,
   demoRestricted,
   ensureCsrf,
+  isTenantAdmin,
   loadPrincipal,
   REFRESH_COOKIE,
   setSessionCookies,
@@ -21,12 +22,13 @@ import {
   updateAvatar,
   updateProfile,
 } from '../auth-service';
-import { badRequest, envelope, parseBody } from '../http';
+import { assertContentLength, badRequest, envelope, forbidden, parseBody } from '../http';
 import { verifyTurnstile } from '../turnstile';
-import { signedMediaUrl, serveMedia } from '../media';
+import { isTenantMediaPath, signedMediaUrl, serveMedia } from '../media';
 import { createWsTicket } from '../ws-ticket';
 import { createLocationToken } from '../location-token';
 import { execute, now, queryOne } from '../db';
+import { disconnectUserInTenant } from '../realtime-service';
 
 const authRoutes = new Hono<AppEnv>();
 
@@ -109,7 +111,10 @@ authRoutes.post('/refresh', async (c) => {
 });
 
 authRoutes.post('/logout', async (c) => {
-  await logout(c.env, getCookie(c, REFRESH_COOKIE) ?? '');
+  const session = await logout(c.env, getCookie(c, REFRESH_COOKIE) ?? '');
+  if (session?.tenant_id) {
+    await disconnectUserInTenant(c.env, session.tenant_id, session.user_id);
+  }
   clearSessionCookies(c, c.env);
   return envelope(c, { message: 'Sessão encerrada.' });
 });
@@ -130,14 +135,26 @@ authRoutes.post('/ws-ticket', authMiddleware, async (c) => {
   return envelope(c, { ticket, expiresIn: 60 });
 });
 
-authRoutes.post('/location-token', authMiddleware, async (c) => {
+authRoutes.post('/location-token', authMiddleware, demoRestricted, async (c) => {
   const principal = c.get('principal');
+  if (!principal.tenant.locationEnabled) {
+    throw forbidden('Localização desativada para a família.');
+  }
+  if (!isTenantAdmin(principal) && !principal.access.includes('localizacao')) {
+    throw forbidden('Acesso não liberado para este recurso.');
+  }
+  if (!principal.locationSharing) {
+    throw forbidden('Seu compartilhamento de localização está pausado.');
+  }
   const token = await createLocationToken(c.env, principal.id, principal.tenantId);
   return envelope(c, { token, expiresIn: 30 * 24 * 60 * 60 });
 });
 
 authRoutes.post('/switch-tenant', authMiddleware, async (c) => {
-  const body = await parseBody(c, z.object({ tenantId: z.string().min(1, 'tenantId é obrigatório') }));
+  const body = await parseBody(
+    c,
+    z.object({ tenantId: z.string().min(1, 'tenantId é obrigatório').max(100) }),
+  );
   const principal = c.get('principal');
   const session = await switchTenant(
     c.env,
@@ -154,7 +171,10 @@ authRoutes.post('/switch-tenant', authMiddleware, async (c) => {
 });
 
 authRoutes.patch('/me', authMiddleware, demoRestricted, async (c) => {
-  const body = await parseBody(c, z.object({ name: z.string().max(120).optional() }));
+  const body = await parseBody(
+    c,
+    z.object({ name: z.string().trim().min(1).max(120).optional() }),
+  );
   const principal = c.get('principal');
   const user = await updateProfile(c.env, principal.id, body);
   const updated = await loadPrincipal(c.env, principal.id, principal.tenantId);
@@ -227,8 +247,27 @@ authRoutes.patch('/navigation', authMiddleware, async (c) => {
   return envelope(c, { message: 'Menu atualizado.', user: updated });
 });
 
+function hasImageMagic(bytes: Uint8Array, mime: string): boolean {
+  if (mime === 'image/jpeg') {
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (mime === 'image/png') {
+    const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+    return bytes.length >= signature.length && signature.every((value, index) => bytes[index] === value);
+  }
+  if (mime === 'image/webp') {
+    return (
+      bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+      String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
+    );
+  }
+  return false;
+}
+
 authRoutes.post('/avatar', authMiddleware, demoRestricted, async (c) => {
   const principal = c.get('principal');
+  assertContentLength(c, 11 * 1024 * 1024);
   let form: FormData;
   try {
     form = await c.req.formData();
@@ -242,12 +281,20 @@ authRoutes.post('/avatar', authMiddleware, demoRestricted, async (c) => {
     throw badRequest('Tipo de arquivo não permitido');
   }
   if (file.size > 10_000_000) throw badRequest('Arquivo excede o limite permitido');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!hasImageMagic(bytes, mime)) {
+    throw badRequest('Arquivo de imagem inválido');
+  }
   const extension = mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
   const key = `tenants/${principal.tenantId}/avatar/${crypto.randomUUID()}${extension}`;
-  await c.env.MEDIA.put(key, await file.arrayBuffer(), {
+  await c.env.MEDIA.put(key, bytes, {
     httpMetadata: { contentType: mime },
   });
+  const oldPath = principal.avatarPath;
   const user = await updateAvatar(c.env, principal.id, key);
+  if (oldPath && oldPath.startsWith(`tenants/${principal.tenantId}/avatar/`)) {
+    await c.env.MEDIA.delete(oldPath).catch(() => undefined);
+  }
   const updated = await loadPrincipal(c.env, principal.id, principal.tenantId);
   return envelope(c, {
     message: 'Foto do perfil atualizada.',
@@ -268,8 +315,10 @@ authRoutes.post('/avatar', authMiddleware, demoRestricted, async (c) => {
 authRoutes.get('/avatar', authMiddleware, async (c) => {
   const principal = c.get('principal');
   const path = c.req.query('path');
-  if (!path) throw badRequest('Caminho inválido');
-  if (!path.startsWith(`tenants/${principal.tenantId}/avatar/`)) {
+  if (
+    !isTenantMediaPath(principal.tenantId, path) ||
+    !path.startsWith(`tenants/${principal.tenantId}/avatar/`)
+  ) {
     throw badRequest('Caminho inválido');
   }
   const signed = await signedMediaUrl(c.env, path);

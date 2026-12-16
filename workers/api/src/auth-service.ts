@@ -86,20 +86,28 @@ export async function createUser(
   const id = crypto.randomUUID();
   const timestamp = now();
   const passwordHash = await hashPassword(data.password);
-  await execute(
-    env.DB,
-    `INSERT INTO users (id, email, password_hash, name, role, access, platform_role, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'friends', '[]', ?, ?, ?)`,
-    [
-      id,
-      email,
-      passwordHash,
-      data.name?.trim() || null,
-      data.platformRole ?? null,
-      timestamp,
-      timestamp,
-    ],
-  );
+  try {
+    await execute(
+      env.DB,
+      `INSERT INTO users (id, email, password_hash, name, role, access, platform_role, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'friends', '[]', ?, ?, ?)`,
+      [
+        id,
+        email,
+        passwordHash,
+        data.name?.trim() || null,
+        data.platformRole ?? null,
+        timestamp,
+        timestamp,
+      ],
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (/unique/i.test(message) && /email/i.test(message)) {
+      throw conflict('Este email já está cadastrado.');
+    }
+    throw error;
+  }
   return (await findUserById(env, id))!;
 }
 
@@ -195,6 +203,10 @@ export async function register(
   }
 }
 
+// Hash descartável usado para manter o tempo de resposta parecido quando o
+// email não existe, dificultando a enumeração de contas.
+const DUMMY_PASSWORD_HASH = `pbkdf2$100000$${'00'.repeat(16)}$${'00'.repeat(32)}`;
+
 export async function login(
   env: Env,
   input: { email: string; password: string; tenantSlug?: string; userAgent?: string },
@@ -202,6 +214,7 @@ export async function login(
   const email = normalizeEmail(input.email);
   const user = await findUserByEmail(env, email);
   if (!user || !user.passwordHash) {
+    await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
     throw unauthorized('Email ou senha inválidos.');
   }
   const valid = await verifyPassword(input.password, user.passwordHash);
@@ -225,12 +238,15 @@ export async function refresh(env: Env, token: string, userAgent?: string) {
   );
 }
 
-export async function logout(env: Env, refreshToken: string): Promise<void> {
-  if (!refreshToken) return;
+export async function logout(
+  env: Env,
+  refreshToken: string,
+): Promise<{ user_id: string; tenant_id: string | null } | null> {
+  if (!refreshToken) return null;
   const tokenHash = await hashToken(refreshToken);
-  const session = await queryOne<{ user_id: string }>(
+  const session = await queryOne<{ user_id: string; tenant_id: string | null }>(
     env.DB,
-    'SELECT user_id FROM auth_sessions WHERE token_hash = ?',
+    'SELECT user_id, tenant_id FROM auth_sessions WHERE token_hash = ?',
     [tokenHash],
   );
   await revokeSession(env, tokenHash);
@@ -239,6 +255,7 @@ export async function logout(env: Env, refreshToken: string): Promise<void> {
       session.user_id,
     ]);
   }
+  return session ?? null;
 }
 
 export async function switchTenant(

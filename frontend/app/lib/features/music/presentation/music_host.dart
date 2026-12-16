@@ -140,6 +140,7 @@ class MusicMiniPlayer extends StatelessWidget {
                                       child: thumbnail.isNotEmpty
                                           ? Image.network(
                                               thumbnail,
+                                              cacheWidth: 128,
                                               fit: BoxFit.cover,
                                               errorBuilder: (_, __, ___) =>
                                                   _FallbackArt(

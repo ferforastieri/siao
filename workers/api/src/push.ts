@@ -1,7 +1,8 @@
 import { importPKCS8, SignJWT } from 'jose';
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 import type { Env } from './env';
-import { execute, queryAll } from './db';
+import { queryAll } from './db';
+import { isAllowedWebPushEndpoint } from './push-endpoint';
 
 interface ServiceAccount {
   project_id: string;
@@ -38,15 +39,52 @@ interface PushResult {
 const empty: PushResult = { sent: 0, deliveredUserIds: [] };
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
+let cachedAccountRaw: string | null = null;
+let cachedAccount: ServiceAccount | null = null;
 
 function serviceAccount(env: Env): ServiceAccount | null {
   if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return null;
+  if (cachedAccountRaw === env.FIREBASE_SERVICE_ACCOUNT_JSON) return cachedAccount;
   try {
-    return JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON) as ServiceAccount;
+    cachedAccount = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON) as ServiceAccount;
+    cachedAccountRaw = env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    return cachedAccount;
   } catch {
     console.error(JSON.stringify({ level: 'error', message: 'FCM service account inválido' }));
     return null;
   }
+}
+
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit = {},
+  timeoutMs = 8000,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function forEachConcurrent<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  let cursor = 0;
+  const runners = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (cursor < items.length) {
+        const index = cursor++;
+        await worker(items[index]);
+      }
+    },
+  );
+  await Promise.all(runners);
 }
 
 async function googleAccessToken(env: Env, account: ServiceAccount): Promise<string | null> {
@@ -65,7 +103,7 @@ async function googleAccessToken(env: Env, account: ServiceAccount): Promise<str
       .setIssuedAt(issuedAt)
       .setExpirationTime(issuedAt + 3600)
       .sign(key);
-    const response = await fetch('https://oauth2.googleapis.com/token', {
+    const response = await fetchWithTimeout('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -157,56 +195,61 @@ async function deliverFcm(
   const token = await googleAccessToken(env, account);
   if (!token) return empty;
   const deliveredUserIds = new Set<string>();
+  const staleIds: string[] = [];
   let sent = 0;
-  await Promise.all(
-    targets.map(async (subscription) => {
-      try {
-        const response = await fetch(
-          `https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,
-          {
-            method: 'POST',
-            headers: {
-              authorization: `Bearer ${token}`,
-              'content-type': 'application/json',
-            },
-            body: JSON.stringify(messageBody(subscription.fcm_token!, payload)),
+  await forEachConcurrent(targets, 8, async (subscription) => {
+    try {
+      const response = await fetchWithTimeout(
+        `https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,
+        {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${token}`,
+            'content-type': 'application/json',
           },
-        );
-        if (response.ok) {
-          sent += 1;
-          if (subscription.user_id) deliveredUserIds.add(subscription.user_id);
-          return;
-        }
-        const text = await response.text();
-        if (
-          response.status === 404 ||
-          text.includes('UNREGISTERED') ||
-          text.includes('INVALID_ARGUMENT')
-        ) {
-          await execute(env.DB, 'DELETE FROM push_subscriptions WHERE id = ?', [
-            subscription.id,
-          ]);
-        } else {
-          console.error(
-            JSON.stringify({
-              level: 'warn',
-              message: 'Falha no envio FCM',
-              status: response.status,
-              body: text.substring(0, 200),
-            }),
-          );
-        }
-      } catch (error) {
+          body: JSON.stringify(messageBody(subscription.fcm_token!, payload)),
+        },
+      );
+      if (response.ok) {
+        sent += 1;
+        if (subscription.user_id) deliveredUserIds.add(subscription.user_id);
+        await response.body?.cancel().catch(() => undefined);
+        return;
+      }
+      const text = await response.text();
+      if (
+        response.status === 404 ||
+        text.includes('UNREGISTERED') ||
+        text.includes('INVALID_ARGUMENT')
+      ) {
+        staleIds.push(subscription.id);
+      } else {
         console.error(
           JSON.stringify({
             level: 'warn',
-            message: 'Erro no envio FCM',
-            error: error instanceof Error ? error.message : String(error),
+            message: 'Falha no envio FCM',
+            status: response.status,
+            body: text.substring(0, 200),
           }),
         );
       }
-    }),
-  );
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          level: 'warn',
+          message: 'Erro no envio FCM',
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  });
+  if (staleIds.length) {
+    await env.DB.batch(
+      staleIds.map((id) =>
+        env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(id),
+      ),
+    );
+  }
   return { sent, deliveredUserIds: [...deliveredUserIds] };
 }
 
@@ -216,7 +259,11 @@ async function deliverWeb(
   payload: PushPayload,
 ): Promise<PushResult> {
   const targets = subscriptions.filter(
-    (subscription) => subscription.endpoint && subscription.p256dh && subscription.auth,
+    (subscription) =>
+      subscription.endpoint &&
+      subscription.p256dh &&
+      subscription.auth &&
+      isAllowedWebPushEndpoint(subscription.endpoint),
   );
   if (
     !env.VAPID_PUBLIC_KEY ||
@@ -236,52 +283,55 @@ async function deliverWeb(
   if (payload.senderId) data.senderId = payload.senderId;
   if (payload.senderName) data.senderName = payload.senderName;
   const deliveredUserIds = new Set<string>();
+  const staleIds: string[] = [];
   let sent = 0;
-  await Promise.all(
-    targets.map(async (subscription) => {
-      try {
-        const built = await buildPushPayload(
-          {
-            data,
-            options: { ttl: 86400, urgency: 'normal' as const },
-          },
-          {
-            endpoint: subscription.endpoint!,
-            expirationTime: null,
-            keys: { p256dh: subscription.p256dh!, auth: subscription.auth! },
-          },
-          {
-            subject: env.VAPID_SUBJECT!,
-            publicKey: env.VAPID_PUBLIC_KEY!,
-            privateKey: env.VAPID_PRIVATE_KEY!,
-          },
-        );
-        const response = await fetch(subscription.endpoint!, {
-          method: built.method,
-          headers: built.headers,
-          body: built.body,
-        });
-        if (response.ok) {
-          sent += 1;
-          if (subscription.user_id) deliveredUserIds.add(subscription.user_id);
-          return;
-        }
-        if (response.status === 404 || response.status === 410) {
-          await execute(env.DB, 'DELETE FROM push_subscriptions WHERE id = ?', [
-            subscription.id,
-          ]);
-        }
-      } catch (error) {
-        console.error(
-          JSON.stringify({
-            level: 'warn',
-            message: 'Erro no envio Web Push',
-            error: error instanceof Error ? error.message : String(error),
-          }),
-        );
+  await forEachConcurrent(targets, 8, async (subscription) => {
+    try {
+      const built = await buildPushPayload(
+        {
+          data,
+          options: { ttl: 86400, urgency: 'normal' as const },
+        },
+        {
+          endpoint: subscription.endpoint!,
+          expirationTime: null,
+          keys: { p256dh: subscription.p256dh!, auth: subscription.auth! },
+        },
+        {
+          subject: env.VAPID_SUBJECT!,
+          publicKey: env.VAPID_PUBLIC_KEY!,
+          privateKey: env.VAPID_PRIVATE_KEY!,
+        },
+      );
+      const response = await fetchWithTimeout(subscription.endpoint!, {
+        method: built.method,
+        headers: built.headers,
+        body: built.body,
+      });
+      if (response.ok) {
+        sent += 1;
+        if (subscription.user_id) deliveredUserIds.add(subscription.user_id);
+      } else if (response.status === 404 || response.status === 410) {
+        staleIds.push(subscription.id);
       }
-    }),
-  );
+      await response.body?.cancel().catch(() => undefined);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          level: 'warn',
+          message: 'Erro no envio Web Push',
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  });
+  if (staleIds.length) {
+    await env.DB.batch(
+      staleIds.map((id) =>
+        env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(id),
+      ),
+    );
+  }
   return { sent, deliveredUserIds: [...deliveredUserIds] };
 }
 

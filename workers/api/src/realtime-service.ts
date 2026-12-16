@@ -10,7 +10,8 @@ import {
   sendMessage,
   typing,
 } from './chat-service';
-import { badRequest } from './http';
+import { badRequest, forbidden } from './http';
+import type { ChatBackground } from './chat-service';
 
 export interface RealtimeSession {
   userId: string;
@@ -27,6 +28,7 @@ export interface RealtimeBroadcast {
   data: unknown;
   conversationId?: string;
   exceptUserId?: string;
+  onlyUserIds?: string[];
 }
 
 export interface RealtimeResult {
@@ -36,12 +38,18 @@ export interface RealtimeResult {
   conversationId?: string;
 }
 
+export interface RealtimeOptions extends ChatBackground {}
+
 export async function routeRealtimeEvent(
   env: Env,
   session: RealtimeSession,
   event: string,
   payload: unknown,
+  options: RealtimeOptions = {},
 ): Promise<RealtimeResult> {
+  if (!session.isAdmin && !session.access.includes('chat')) {
+    throw forbidden('Acesso não liberado para este recurso.');
+  }
   const data = (payload ?? {}) as Record<string, any>;
 
   switch (event) {
@@ -73,20 +81,26 @@ export async function routeRealtimeEvent(
       if (typeof data.conversationId !== 'string' || !data.conversationId) {
         throw badRequest('conversationId é obrigatório');
       }
-      return sendMessage(env, session, data.conversationId, {
-        text: typeof data.text === 'string' ? data.text : undefined,
-        mediaUrl: typeof data.mediaUrl === 'string' ? data.mediaUrl : undefined,
-        mediaType:
-          data.mediaType === 'image' ||
-          data.mediaType === 'video' ||
-          data.mediaType === 'sticker' ||
-          data.mediaType === 'music'
-            ? data.mediaType
-            : undefined,
-        senderName: typeof data.senderName === 'string' ? data.senderName : undefined,
-        replyToMessageId:
-          typeof data.replyToMessageId === 'string' ? data.replyToMessageId : undefined,
-      });
+      return sendMessage(
+        env,
+        session,
+        data.conversationId,
+        {
+          text: typeof data.text === 'string' ? data.text : undefined,
+          mediaUrl: typeof data.mediaUrl === 'string' ? data.mediaUrl : undefined,
+          mediaType:
+            data.mediaType === 'image' ||
+            data.mediaType === 'video' ||
+            data.mediaType === 'sticker' ||
+            data.mediaType === 'music'
+              ? data.mediaType
+              : undefined,
+          senderName: typeof data.senderName === 'string' ? data.senderName : undefined,
+          replyToMessageId:
+            typeof data.replyToMessageId === 'string' ? data.replyToMessageId : undefined,
+        },
+        options,
+      );
     }
 
     case 'chat.message.edit': {
@@ -151,4 +165,35 @@ export async function syncTenantMusicRoom(
     method: 'POST',
     headers: { 'x-tenant-id': tenantId },
   });
+}
+
+export async function disconnectUserInTenant(
+  env: Env,
+  tenantId: string,
+  userId: string,
+): Promise<void> {
+  try {
+    const stub = env.REALTIME.get(env.REALTIME.idFromName(tenantId));
+    await stub.fetch('https://realtime.internal/disconnect-user', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userId }),
+    });
+  } catch {
+    // Encerrar a sessão não pode falhar por causa do tempo real.
+  }
+}
+
+export async function disconnectTenantSockets(
+  env: Env,
+  tenantId: string,
+): Promise<void> {
+  try {
+    const stub = env.REALTIME.get(env.REALTIME.idFromName(tenantId));
+    await stub.fetch('https://realtime.internal/disconnect-tenant', {
+      method: 'POST',
+    });
+  } catch {
+    // Suspender a família não pode falhar por causa do tempo real.
+  }
 }

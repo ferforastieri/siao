@@ -19,7 +19,16 @@ class MusicPlaybackController extends ChangeNotifier
     with WidgetsBindingObserver {
   static const _leftRoomKey = 'music.leftRoom';
 
+  String? _sessionKey;
+
+  String? _currentSessionKey() {
+    final user = auth.user;
+    if (user == null) return null;
+    return '${user.id}:${user.tenantKey ?? ''}';
+  }
+
   MusicPlaybackController(this.socket, this.auth, this.toast) {
+    _sessionKey = _currentSessionKey();
     socket.on('music.room.updated', _handleRoomEvent);
     socket.on('connect', _handleSocketConnect);
     socket.on('disconnect', _handleSocketDisconnect);
@@ -118,9 +127,7 @@ class MusicPlaybackController extends ChangeNotifier
     position.value = Duration.zero;
     duration.value = Duration.zero;
     playerState.value = PlayerState.unknown;
-    if (_player != null) {
-      unawaited(_player!.stopVideo().catchError((_) {}));
-    }
+    _releasePlayer();
     notifyListeners();
     await _persistLeftRoom(true);
     try {
@@ -198,32 +205,54 @@ class MusicPlaybackController extends ChangeNotifier
   }
 
   void _handleAuthChanged() {
+    final nextKey = _currentSessionKey();
+    if (nextKey != _sessionKey) {
+      final hadSession = _sessionKey != null;
+      _sessionKey = nextKey;
+      if (hadSession || nextKey == null) _stopForLogout();
+    }
     if (auth.user == null) {
-      _stopForLogout();
+      if (room.hasTrack || _player != null) _stopForLogout();
     } else if (_needsResync && canAccessPlaylist) {
       _needsResync = false;
       unawaited(refreshRoom());
     }
   }
 
-  void _stopForLogout() {
-    room = const MusicRoomState();
+  void _releasePlayer() {
+    _playerSub?.cancel();
+    _playerSub = null;
+    _videoSub?.cancel();
+    _videoSub = null;
+    final player = _player;
+    _player = null;
+    if (player != null) {
+      unawaited(player.stopVideo().catchError((_) {}));
+      unawaited(player.close().catchError((_) {}));
+    }
     _loadedItemId = null;
     _loadedYoutubeId = null;
     _endedGuardItemId = null;
+    _errorVideoId = null;
     _showJoinPrompt = false;
-    _leftRoom = false;
-    _pendingRoom = null;
-    unawaited(_persistLeftRoom(false));
     _joinPromptTimer?.cancel();
+    _joinPromptTimer = null;
     _driftTimer?.cancel();
     _driftTimer = null;
     position.value = Duration.zero;
     duration.value = Duration.zero;
     playerState.value = PlayerState.unknown;
-    if (_player != null) {
-      unawaited(_player!.stopVideo().catchError((_) {}));
-    }
+  }
+
+  void _stopForLogout() {
+    room = const MusicRoomState();
+    _leftRoom = false;
+    _pendingRoom = null;
+    _realtimeOffline = false;
+    _needsResync = false;
+    _syncToken++;
+    unawaited(_persistLeftRoom(false));
+    _releasePlayer();
     notifyListeners();
   }
 
@@ -260,25 +289,8 @@ class MusicPlaybackController extends ChangeNotifier
     final anchor = DateTime.now();
     _roomAnchor = anchor;
     if (next.hasTrack && _leftRoom) {
-      final hadLocalTrack = _loadedItemId != null;
       _syncToken++;
-      _loadedItemId = null;
-      _loadedYoutubeId = null;
-      _endedGuardItemId = null;
-      _errorVideoId = null;
-      _showJoinPrompt = false;
-      _joinPromptTimer?.cancel();
-      _joinPromptTimer = null;
-      _driftTimer?.cancel();
-      _driftTimer = null;
-      if (hadLocalTrack) {
-        position.value = Duration.zero;
-        duration.value = Duration.zero;
-        playerState.value = PlayerState.unknown;
-        if (_player != null) {
-          unawaited(_player!.stopVideo().catchError((_) {}));
-        }
-      }
+      _releasePlayer();
       notifyListeners();
       return;
     }
@@ -314,25 +326,12 @@ class MusicPlaybackController extends ChangeNotifier
         }
       }
     } else {
-      final hadTrack = _loadedItemId != null;
       if (_leftRoom) {
         _leftRoom = false;
         unawaited(_persistLeftRoom(false));
       }
-      _loadedItemId = null;
-      _loadedYoutubeId = null;
-      _endedGuardItemId = null;
-      _errorVideoId = null;
-      _showJoinPrompt = false;
-      _joinPromptTimer?.cancel();
-      _driftTimer?.cancel();
-      _driftTimer = null;
-      position.value = Duration.zero;
-      duration.value = Duration.zero;
+      _releasePlayer();
       notifyListeners();
-      if (hadTrack && _player != null) {
-        unawaited(_player!.stopVideo().catchError((_) {}));
-      }
     }
   }
 
@@ -645,7 +644,9 @@ class MusicPlaybackController extends ChangeNotifier
     _joinPromptTimer?.cancel();
     _playerSub?.cancel();
     _videoSub?.cancel();
-    if (_player != null) unawaited(_player!.close());
+    final player = _player;
+    _player = null;
+    if (player != null) unawaited(player.close());
     position.dispose();
     duration.dispose();
     playerState.dispose();

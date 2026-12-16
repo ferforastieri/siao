@@ -9,6 +9,7 @@ import '../../../core/auth/authenticated_media.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
+import '../../../core/update/update_checker.dart';
 import 'package:family_ui/family_ui.dart';
 import '../../../core/widgets/app_fixed_header_scroll_view.dart';
 import '../../../core/widgets/app_page_header.dart';
@@ -26,11 +27,13 @@ class ProfilePage extends StatelessWidget {
     required this.auth,
     required this.repository,
     required this.toast,
+    this.updateChecker,
   });
 
   final AuthController auth;
   final FamilyRepository repository;
   final ToastController toast;
+  final UpdateChecker? updateChecker;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +57,7 @@ class ProfilePage extends StatelessWidget {
                   auth: auth,
                   repository: repository,
                   toast: toast,
+                  updateChecker: updateChecker,
                   onEditProfile: () => showAppSheet<void>(
                     context: context,
                     builder: (_) => EditProfileSheet(auth: auth, toast: toast),
@@ -76,6 +80,7 @@ class _SignedProfileCard extends StatefulWidget {
     required this.auth,
     required this.repository,
     required this.toast,
+    required this.updateChecker,
     required this.onEditProfile,
     required this.onAdminFamily,
     required this.onAdminSite,
@@ -85,6 +90,7 @@ class _SignedProfileCard extends StatefulWidget {
   final AuthController auth;
   final FamilyRepository repository;
   final ToastController toast;
+  final UpdateChecker? updateChecker;
   final VoidCallback onEditProfile;
   final VoidCallback onAdminFamily;
   final VoidCallback onAdminSite;
@@ -97,6 +103,18 @@ class _SignedProfileCard extends StatefulWidget {
 class _SignedProfileCardState extends State<_SignedProfileCard> {
   bool uploadingAvatar = false;
   bool signingOut = false;
+  bool downloadingUpdate = false;
+
+  Future<void> _downloadUpdate() async {
+    final checker = widget.updateChecker;
+    if (checker == null || downloadingUpdate) return;
+    setState(() => downloadingUpdate = true);
+    try {
+      await checker.downloadUpdate();
+    } finally {
+      if (mounted) setState(() => downloadingUpdate = false);
+    }
+  }
 
   Future<void> _signOut() async {
     if (signingOut) return;
@@ -220,6 +238,30 @@ class _SignedProfileCardState extends State<_SignedProfileCard> {
                   ),
                 ),
               ),
+              if (widget.updateChecker != null)
+                ListenableBuilder(
+                  listenable: widget.updateChecker!,
+                  builder: (context, _) {
+                    final checker = widget.updateChecker!;
+                    final release = checker.latestRelease;
+                    if (release == null ||
+                        !checker.updateAvailable ||
+                        !UpdateChecker.supportsApkUpdates) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: _ProfileActionTile(
+                        icon: FamilyIcons.downloadOutlined,
+                        label: 'Nova versão ${release.version} disponível',
+                        description: downloadingUpdate
+                            ? 'Iniciando download do APK...'
+                            : 'Baixar o APK atualizado direto do GitHub.',
+                        onTap: () => _downloadUpdate(),
+                      ),
+                    );
+                  },
+                ),
             ],
           ),
         ),
@@ -370,6 +412,7 @@ class _ProfileHero extends StatelessWidget {
                             headers: authenticatedMediaHeaders(),
                             width: 62,
                             height: 62,
+                            cacheWidth: 160,
                             fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => _InitialAvatar(
                               initial: initial,

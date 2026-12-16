@@ -2,8 +2,18 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import Stripe from 'stripe';
 import type { AppEnv } from '../env';
-import { authMiddleware } from '../auth';
-import { badRequest, envelope, parseBody } from '../http';
+import { corsOrigins } from '../env';
+import {
+  authMiddleware,
+  demoRestricted,
+  requireTenantAdmin,
+} from '../auth';
+import {
+  badRequest,
+  envelope,
+  parseBody,
+  readTextLimited,
+} from '../http';
 import { execute, now, queryOne } from '../db';
 
 interface PriceRow {
@@ -45,7 +55,16 @@ billingRoutes.get('/prices', async (c) => {
   });
 });
 
-billingRoutes.post('/checkout', authMiddleware, async (c) => {
+function publicOrigin(c: Parameters<typeof envelope>[0]): string {
+  return corsOrigins(c.env)[0] ?? new URL(c.req.url).origin;
+}
+
+billingRoutes.post(
+  '/checkout',
+  authMiddleware,
+  requireTenantAdmin,
+  demoRestricted,
+  async (c) => {
   const principal = c.get('principal');
   const body = await parseBody(
     c,
@@ -82,7 +101,7 @@ billingRoutes.post('/checkout', authMiddleware, async (c) => {
     );
   }
 
-  const origin = new URL(c.req.url).origin;
+  const origin = publicOrigin(c);
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
     payment_method_types: ['card'],
@@ -94,10 +113,17 @@ billingRoutes.post('/checkout', authMiddleware, async (c) => {
     metadata: { tenant_id: tenant.id, plan: body.plan },
     subscription_data: { metadata: { tenant_id: tenant.id, plan: body.plan } },
   });
+  if (!session.url) throw badRequest('Não foi possível iniciar o pagamento.');
   return envelope(c, { url: session.url });
-});
+  },
+);
 
-billingRoutes.post('/portal', authMiddleware, async (c) => {
+billingRoutes.post(
+  '/portal',
+  authMiddleware,
+  requireTenantAdmin,
+  demoRestricted,
+  async (c) => {
   const principal = c.get('principal');
   const tenant = await queryOne<TenantBillingRow>(
     c.env.DB,
@@ -107,13 +133,15 @@ billingRoutes.post('/portal', authMiddleware, async (c) => {
   if (!tenant?.stripe_customer_id) {
     throw badRequest('Nenhuma assinatura encontrada.');
   }
-  const origin = new URL(c.req.url).origin;
+  const origin = publicOrigin(c);
   const session = await client(c.env).billingPortal.sessions.create({
     customer: tenant.stripe_customer_id,
     return_url: `${origin}/#/perfil`,
   });
+  if (!session.url) throw badRequest('Não foi possível abrir o portal de cobrança.');
   return envelope(c, { url: session.url });
-});
+  },
+);
 
 async function applySubscription(
   env: AppEnv['Bindings'],
@@ -164,7 +192,7 @@ billingRoutes.post('/webhook', async (c) => {
   let event: Stripe.Event;
   try {
     event = await client(c.env).webhooks.constructEventAsync(
-      await c.req.text(),
+      await readTextLimited(c, 1024 * 1024),
       signature,
       c.env.STRIPE_WEBHOOK_SECRET,
       undefined,
@@ -218,7 +246,15 @@ billingRoutes.post('/webhook', async (c) => {
       [event.id, now()],
     );
     return c.text('OK');
-  } catch {
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'Falha ao processar webhook do Stripe',
+        eventId: event.id,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
     return c.text('Retry later', 500);
   }
 });

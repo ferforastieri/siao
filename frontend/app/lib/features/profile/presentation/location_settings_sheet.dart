@@ -36,7 +36,7 @@ class _LocationSettingsSheetState extends State<LocationSettingsSheet> {
       await widget.repository.setLocationSharing(enabled);
       await widget.auth.refreshMe();
       if (enabled) {
-        await widget.location.bootstrap();
+        await widget.location.bootstrap(requestPermission: true);
       } else {
         widget.location.stop();
       }

@@ -1073,6 +1073,7 @@ class _FloatingHomePhoto extends StatelessWidget {
                   Image.network(
                     url,
                     headers: authenticatedMediaHeaders(),
+                    cacheWidth: 900,
                     fit: BoxFit.cover,
                     loadingBuilder: (context, child, progress) {
                       if (progress == null) return child;
@@ -1170,6 +1171,7 @@ class _HomePhotoViewer extends StatelessWidget {
               child: Image.network(
                 url,
                 headers: authenticatedMediaHeaders(),
+                cacheWidth: 1600,
                 fit: BoxFit.contain,
                 loadingBuilder: (context, child, progress) {
                   if (progress == null) return child;

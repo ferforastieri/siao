@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import '../core/api/http_api_client.dart';
 import '../core/church/church_models.dart';
 import '../core/church/scripture_models.dart';
+import '../core/files/xfile_upload.dart';
 import '../core/socket/socket_client.dart';
 import 'models.dart';
 
@@ -98,20 +99,70 @@ class FamilyRepository {
   }
 
   Future<String> uploadPhotoFile(XFile file) async {
-    final data = await api.post<Map<String, dynamic>>(
-      '/fotos/upload',
-      data: FormData.fromMap({
-        'file': MultipartFile.fromBytes(
-          await file.readAsBytes(),
-          filename: file.name,
-        ),
-      }),
+    final contentType = _contentTypeForUpload(file);
+    final length = await file.length();
+    final prepared = await api.post<Map<String, dynamic>>(
+      '/fotos/upload-url',
+      data: {'contentType': contentType},
     );
-    final relativePath = data['relativePath']?.toString();
+    final key = prepared['key']?.toString() ?? '';
+    final uploadUrl = Uri.tryParse(prepared['url']?.toString() ?? '');
+    if (key.isEmpty || uploadUrl == null) {
+      throw Exception('O servidor não retornou o endereço de envio.');
+    }
+    await putSignedXFile(
+      uploadUrl,
+      file,
+      contentType: contentType,
+      contentLength: length,
+    );
+    final completed = await api.post<Map<String, dynamic>>(
+      '/fotos/upload-complete',
+      data: {'key': key},
+    );
+    final relativePath = completed['relativePath']?.toString();
     if (relativePath == null || relativePath.isEmpty) {
       throw Exception('O servidor não retornou o arquivo enviado.');
     }
     return relativePath;
+  }
+
+  String _contentTypeForUpload(XFile file) {
+    final extension = file.name.contains('.')
+        ? file.name.split('.').last.toLowerCase()
+        : '';
+    const byExtension = <String, String>{
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+      'gif': 'image/gif',
+      'mp4': 'video/mp4',
+      'webm': 'video/webm',
+      'pdf': 'application/pdf',
+      'txt': 'text/plain',
+      'csv': 'text/csv',
+      'doc': 'application/msword',
+      'docx':
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'xls': 'application/vnd.ms-excel',
+      'xlsx':
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'ppt': 'application/vnd.ms-powerpoint',
+      'pptx':
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'zip': 'application/zip',
+    };
+    final inferred = byExtension[extension];
+    if (inferred != null) return inferred;
+    final explicit = file.mimeType?.trim().toLowerCase();
+    if (explicit != null && explicit.isNotEmpty) {
+      if (explicit == 'image/jpg' || explicit == 'image/pjpeg') {
+        return 'image/jpeg';
+      }
+      if (byExtension.values.toSet().contains(explicit)) return explicit;
+    }
+    throw Exception('Tipo de arquivo não permitido.');
   }
 
   Future<List<QuizQuestion>> listQuizQuestions() async {
@@ -648,10 +699,7 @@ class FamilyRepository {
     await api.post<Map<String, dynamic>>(
       '/platform/logo',
       data: FormData.fromMap({
-        'file': MultipartFile.fromBytes(
-          await file.readAsBytes(),
-          filename: 'site-logo.png',
-        ),
+        'file': await multipartFileFromXFile(file, filename: 'site-logo.png'),
       }),
     );
   }
@@ -660,10 +708,7 @@ class FamilyRepository {
     await api.post<Map<String, dynamic>>(
       '/tenant/branding/logo',
       data: FormData.fromMap({
-        'file': MultipartFile.fromBytes(
-          await file.readAsBytes(),
-          filename: 'family-logo.png',
-        ),
+        'file': await multipartFileFromXFile(file, filename: 'family-logo.png'),
       }),
     );
   }

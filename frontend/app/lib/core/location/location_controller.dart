@@ -30,26 +30,24 @@ class LocationController with WidgetsBindingObserver {
   bool _openedBackgroundSettings = false;
   bool _openedLocationSettings = false;
   String? _activeLocationToken;
+  String? _sessionKey;
 
-  Future<void> requestStartupPermissions() async {
-    _bindLifecycleListener();
-    if (kIsWeb) return;
-    try {
-      await _ensurePermission(request: true);
-    } catch (_) {
-      //
-    }
+  String? _currentSessionKey() {
+    final user = auth.user;
+    if (user == null) return null;
+    return '${user.id}:${user.tenantKey ?? ''}';
   }
 
-  Future<void> bootstrap() async {
+  Future<void> bootstrap({bool requestPermission = false}) async {
     _bindAuthListener();
     _bindLifecycleListener();
+    _sessionKey ??= _currentSessionKey();
     if (kIsWeb) {
       stop();
       return;
     }
     if (auth.user == null) return;
-    if (!auth.user!.locationSharing) {
+    if (!auth.user!.locationSharing || !auth.user!.locationEnabled) {
       stop();
       return;
     }
@@ -62,7 +60,7 @@ class LocationController with WidgetsBindingObserver {
     if (_starting) return;
     _starting = true;
     try {
-      final permission = await _ensurePermission(request: false);
+      final permission = await _ensurePermission(request: requestPermission);
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
         return;
@@ -114,6 +112,12 @@ class LocationController with WidgetsBindingObserver {
   }
 
   void _handleAuthChanged() {
+    final nextKey = _currentSessionKey();
+    final previousKey = _sessionKey;
+    if (nextKey != previousKey) {
+      _sessionKey = nextKey;
+      if (previousKey != null) stop();
+    }
     if (auth.user != null) {
       unawaited(bootstrap());
     } else {
@@ -201,8 +205,12 @@ class LocationController with WidgetsBindingObserver {
   Future<void> _sendPosition(Position position) async {
     if (auth.user == null) return;
     try {
-      final batteryLevel = await _safeBatteryLevel();
-      final batteryState = await _safeBatteryState();
+      final batteryResults = await Future.wait<Object?>([
+        _safeBatteryLevel(),
+        _safeBatteryState(),
+      ]);
+      final batteryLevel = batteryResults[0] as int?;
+      final batteryState = batteryResults[1] as BatteryState?;
       await api.post<Map<String, dynamic>>(
         '/location/update',
         data: {

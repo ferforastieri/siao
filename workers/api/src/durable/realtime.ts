@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../env';
 import { queryAll } from '../db';
 import { routeRealtimeEvent, type RealtimeSession } from '../realtime-service';
+import { ApiError, badRequest, forbidden } from '../http';
 import { parseYoutubeVideoId, youtubeThumbnailUrl } from '../youtube';
 
 interface MusicTrackRow {
@@ -75,8 +76,32 @@ export class TenantRealtime extends DurableObject<Env> {
         data: unknown;
         conversationId?: string;
         exceptUserId?: string;
+        onlyUserIds?: string[];
       };
-      this.broadcast(body.event, body.data, body.conversationId, body.exceptUserId);
+      this.broadcast(
+        body.event,
+        body.data,
+        body.conversationId,
+        body.exceptUserId,
+        body.onlyUserIds,
+      );
+      return new Response(null, { status: 204 });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/disconnect-user') {
+      let userId = '';
+      try {
+        const body = (await request.json()) as { userId?: unknown };
+        userId = typeof body.userId === 'string' ? body.userId : '';
+      } catch {
+        userId = '';
+      }
+      if (userId) this.closeSockets(userId, 4001, 'Sessão encerrada.');
+      return new Response(null, { status: 204 });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/disconnect-tenant') {
+      this.closeSockets(null, 4002, 'Família suspensa.');
       return new Response(null, { status: 204 });
     }
 
@@ -113,6 +138,10 @@ export class TenantRealtime extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (typeof message !== 'string') return;
+    if (message.length > 100_000) {
+      ws.send(JSON.stringify({ event: 'exception', data: { message: 'Payload inválido.' } }));
+      return;
+    }
     let payload: { id?: string | number; event?: string; data?: unknown };
     try {
       payload = JSON.parse(message);
@@ -126,6 +155,22 @@ export class TenantRealtime extends DurableObject<Env> {
       return;
     }
     const session = (ws.deserializeAttachment() ?? {}) as RealtimeSession;
+    const background = (promise: Promise<unknown>) => {
+      const safe = promise.catch((error) => {
+        console.error(
+          JSON.stringify({
+            level: 'error',
+            message: 'Tarefa em segundo plano do tempo real falhou',
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      });
+      try {
+        this.ctx.waitUntil(safe);
+      } catch {
+        void safe;
+      }
+    };
     if (payload.event.startsWith('music.room.')) {
       try {
         const result = await this.handleMusicEvent(
@@ -143,18 +188,45 @@ export class TenantRealtime extends DurableObject<Env> {
           }),
         );
       } catch (error) {
+        const safeMessage =
+          error instanceof ApiError ? error.message : 'Erro no servidor.';
+        if (!(error instanceof ApiError)) {
+          console.error(
+            JSON.stringify({
+              level: 'error',
+              message: 'Erro em evento de música',
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
         ws.send(
           JSON.stringify({
             id: payload.id,
             ok: false,
-            message: error instanceof Error ? error.message : 'Erro no servidor.',
+            message: safeMessage,
           }),
         );
       }
       return;
     }
     try {
-      const result = await routeRealtimeEvent(this.env, session, payload.event, payload.data);
+      const result = await routeRealtimeEvent(
+        this.env,
+        session,
+        payload.event,
+        payload.data,
+        {
+          schedule: background,
+          broadcast: (event, data, options) =>
+            this.broadcast(
+              event,
+              data,
+              options?.conversationId,
+              options?.exceptUserId,
+              options?.onlyUserIds,
+            ),
+        },
+      );
       if (result.conversationId && !session.conversationIds.includes(result.conversationId)) {
         session.conversationIds = [...session.conversationIds, result.conversationId];
         ws.serializeAttachment(session);
@@ -165,6 +237,7 @@ export class TenantRealtime extends DurableObject<Env> {
           broadcast.data,
           broadcast.conversationId,
           broadcast.exceptUserId,
+          broadcast.onlyUserIds,
         );
       }
       ws.send(
@@ -176,11 +249,23 @@ export class TenantRealtime extends DurableObject<Env> {
         }),
       );
     } catch (error) {
+      const safeMessage =
+        error instanceof ApiError ? error.message : 'Erro no servidor.';
+      if (!(error instanceof ApiError)) {
+        console.error(
+          JSON.stringify({
+            level: 'error',
+            message: 'Erro em evento de tempo real',
+            event: payload.event,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
       ws.send(
         JSON.stringify({
           id: payload.id,
           ok: false,
-          message: error instanceof Error ? error.message : 'Erro no servidor.',
+          message: safeMessage,
         }),
       );
     }
@@ -265,6 +350,24 @@ export class TenantRealtime extends DurableObject<Env> {
     return tracks;
   }
 
+  private closeSockets(
+    userId: string | null,
+    code: number,
+    reason: string,
+  ): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (userId) {
+        const session = (ws.deserializeAttachment() ?? {}) as RealtimeSession;
+        if (session.userId !== userId) continue;
+      }
+      try {
+        ws.close(code, reason);
+      } catch {
+        // já fechado
+      }
+    }
+  }
+
   private async handleMusicEvent(
     ws: WebSocket,
     session: RealtimeSession,
@@ -272,7 +375,7 @@ export class TenantRealtime extends DurableObject<Env> {
     payload: unknown,
   ): Promise<{ data: unknown; message: string }> {
     if (!session.isAdmin && !session.access.includes('playlist')) {
-      throw new Error('Acesso não liberado para este recurso.');
+      throw forbidden('Acesso não liberado para este recurso.');
     }
     const stored = await this.readMusicRoom();
     const current = stored ?? emptyMusicRoom(Date.now());
@@ -292,7 +395,7 @@ export class TenantRealtime extends DurableObject<Env> {
       return { data: current, message: 'Requisição concluída.' };
     }
     if (event !== 'music.room.action') {
-      throw new Error(`Evento não suportado: ${event}`);
+      throw badRequest(`Evento não suportado: ${event}`);
     }
     const action = typeof data.action === 'string' ? data.action : '';
     if (action === 'leave') {
@@ -359,7 +462,7 @@ export class TenantRealtime extends DurableObject<Env> {
           (action === 'play' && current.itemId ? findTrack(current.itemId) : null) ??
           scopedTracks[0] ??
           null;
-        if (!selected) throw new Error('A playlist ainda não tem músicas para tocar.');
+        if (!selected) throw badRequest('A playlist ainda não tem músicas para tocar.');
         const keepPosition =
           action === 'play' && !data.itemId && selected.id === current.itemId;
         next = withTrack(
@@ -395,7 +498,7 @@ export class TenantRealtime extends DurableObject<Env> {
             current.playlistId ?? requestedPlaylistId,
           );
           if (!scopedTracks.length) {
-            throw new Error('A playlist ainda não tem músicas para tocar.');
+            throw badRequest('A playlist ainda não tem músicas para tocar.');
           }
           next = withTrack(scopedTracks[0], true, 0);
         } else {
@@ -479,7 +582,7 @@ export class TenantRealtime extends DurableObject<Env> {
         break;
       }
       default:
-        throw new Error('Ação inválida.');
+        throw badRequest('Ação inválida.');
     }
 
     if (changed) {
@@ -535,16 +638,36 @@ export class TenantRealtime extends DurableObject<Env> {
     }
   }
 
+  private canReceive(session: RealtimeSession, event: string): boolean {
+    const hasAccess = (key: string) =>
+      session.isAdmin || session.access.includes(key);
+    if (event.startsWith('location.')) return hasAccess('localizacao');
+    if (event.startsWith('lists.')) return hasAccess('listas');
+    if (
+      event.startsWith('musicas.') ||
+      event.startsWith('playlists.') ||
+      event.startsWith('music.room.')
+    ) {
+      return hasAccess('playlist');
+    }
+    if (event.startsWith('chat.')) return hasAccess('chat');
+    return true;
+  }
+
   private broadcast(
     event: string,
     data: unknown,
     conversationId?: string,
     exceptUserId?: string,
+    onlyUserIds?: string[],
   ): void {
     const encoded = JSON.stringify({ event, data });
+    const allowedUsers = onlyUserIds ? new Set(onlyUserIds) : null;
     for (const ws of this.ctx.getWebSockets()) {
       const session = (ws.deserializeAttachment() ?? {}) as RealtimeSession;
       if (exceptUserId && session.userId === exceptUserId) continue;
+      if (allowedUsers && !allowedUsers.has(session.userId)) continue;
+      if (!this.canReceive(session, event)) continue;
       if (conversationId && !session.conversationIds?.includes(conversationId)) continue;
       try {
         ws.send(encoded);

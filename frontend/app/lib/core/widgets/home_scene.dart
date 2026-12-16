@@ -96,6 +96,8 @@ class _HomeSceneBackgroundState extends State<HomeSceneBackground>
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -113,7 +115,7 @@ class _HomeSceneBackgroundState extends State<HomeSceneBackground>
           child: _ScenePhoto(
             key: ValueKey(widget.scene),
             scene: widget.scene,
-            animation: _controller,
+            animation: reduceMotion ? null : _controller,
           ),
         ),
         Positioned.fill(
@@ -154,10 +156,24 @@ class _ScenePhoto extends StatelessWidget {
   });
 
   final HomeScene scene;
-  final Animation<double> animation;
+  final Animation<double>? animation;
 
   @override
   Widget build(BuildContext context) {
+    final image = RepaintBoundary(
+      child: Image.asset(
+        scene.asset,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (context, error, stackTrace) => const ColoredBox(
+          color: Color(0xfffefbf3),
+        ),
+      ),
+    );
+    final animation = this.animation;
+    if (animation == null) {
+      return ClipRect(child: image);
+    }
     final curved = CurvedAnimation(
       parent: animation,
       curve: Curves.easeInOutSine,
@@ -175,16 +191,7 @@ class _ScenePhoto extends StatelessWidget {
             ),
           );
         },
-        child: RepaintBoundary(
-          child: Image.asset(
-            scene.asset,
-            fit: BoxFit.cover,
-            filterQuality: FilterQuality.medium,
-            errorBuilder: (context, error, stackTrace) => const ColoredBox(
-              color: Color(0xfffefbf3),
-            ),
-          ),
-        ),
+        child: image,
       ),
     );
   }

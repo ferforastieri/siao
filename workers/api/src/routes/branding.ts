@@ -7,7 +7,7 @@ import {
   requirePlatformAdmin,
   requireTenantAdmin,
 } from '../auth';
-import { badRequest, envelope, parseBody } from '../http';
+import { assertContentLength, badRequest, envelope, parseBody } from '../http';
 import { execute, now, queryOne } from '../db';
 
 interface SettingsRow {
@@ -94,7 +94,7 @@ const publicRoutes = new Hono<AppEnv>();
 
 publicRoutes.get('/branding/logo', async (c) => {
   const row = await settings(c.env);
-  const image = await imageFromR2(c, row.logo_path, 'no-cache');
+  const image = await imageFromR2(c, row.logo_path, 'public, max-age=300');
   return image ?? c.redirect('/assets/family-logo.png', 302);
 });
 
@@ -132,7 +132,13 @@ tenantBrandingRoutes.post(
   demoRestricted,
   async (c) => {
     const principal = c.get('principal');
-    const form = await c.req.formData();
+    assertContentLength(c, maxLogoSize + 1024 * 1024);
+    let form: FormData;
+    try {
+      form = await c.req.formData();
+    } catch {
+      throw badRequest('Nenhum arquivo enviado.');
+    }
     const logo = await storeLogo(
       c,
       form,
@@ -191,7 +197,13 @@ platformBrandingRoutes.put('/settings', async (c) => {
 });
 
 platformBrandingRoutes.post('/logo', async (c) => {
-  const form = await c.req.formData();
+  assertContentLength(c, maxLogoSize + 1024 * 1024);
+  let form: FormData;
+  try {
+    form = await c.req.formData();
+  } catch {
+    throw badRequest('Nenhum arquivo enviado.');
+  }
   const logo = await storeLogo(c, form, 'platform/branding/logo');
   const current = await settings(c.env);
   await execute(

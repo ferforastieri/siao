@@ -58,6 +58,12 @@ class _LocationPageState extends State<LocationPage> {
     socket.on('location.settings', _handleLocationSettings);
     socket.on('connect', _handleSocketConnect);
     socket.on('disconnect', _handleSocketDisconnect);
+    final user = widget.auth.user;
+    if (user != null && user.locationEnabled && user.locationSharing) {
+      unawaited(
+        widget.location.bootstrap(requestPermission: true).catchError((_) {}),
+      );
+    }
     unawaited(_load());
   }
 

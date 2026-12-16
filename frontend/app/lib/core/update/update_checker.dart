@@ -1,16 +1,22 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../toast/toast_controller.dart';
+import 'apk_downloader.dart';
 
 const _latestReleaseApi =
     'https://api.github.com/repos/ferforastieri/siao/releases/latest';
 const _latestReleasePage =
     'https://github.com/ferforastieri/siao/releases/latest';
+const _releasePathPrefix = '/ferforastieri/siao/releases/';
+const _cacheKey = 'update.latestRelease';
+const _cacheCheckedAtKey = 'update.latestReleaseCheckedAt';
+const _cacheTtl = Duration(hours: 6);
 
 typedef ReleaseFetcher = Future<Map<String, dynamic>?> Function();
 typedef InstalledVersionReader = Future<String?> Function();
@@ -30,6 +36,17 @@ class ReleaseInfo {
   String get downloadUrl => apkUrl ?? pageUrl;
 }
 
+bool _isAllowedReleaseUrl(String? value, {required bool apk}) {
+  if (value == null) return false;
+  final uri = Uri.tryParse(value.trim());
+  if (uri == null || uri.scheme != 'https') return false;
+  if (uri.host.toLowerCase() != 'github.com') return false;
+  if (uri.userInfo.isNotEmpty) return false;
+  if (!uri.path.startsWith(_releasePathPrefix)) return false;
+  if (apk && !uri.path.toLowerCase().endsWith('.apk')) return false;
+  return true;
+}
+
 ReleaseInfo? parseLatestRelease(Map<String, dynamic> json) {
   final tag = (json['tag_name'] as String?)?.trim();
   final name = (json['name'] as String?)?.trim();
@@ -44,7 +61,7 @@ ReleaseInfo? parseLatestRelease(Map<String, dynamic> json) {
       final url = asset['browser_download_url'];
       if (assetName.toLowerCase().endsWith('.apk')) {
         assetVersion ??= _semverFrom(assetName);
-        if (url is String && url.trim().isNotEmpty) {
+        if (url is String && _isAllowedReleaseUrl(url, apk: true)) {
           if (assetName == 'app-release.apk') {
             apkUrl = url.trim();
           } else {
@@ -58,10 +75,13 @@ ReleaseInfo? parseLatestRelease(Map<String, dynamic> json) {
   final version = _semverFrom(tag) ?? _semverFrom(name) ?? assetVersion;
   if (version == null) return null;
 
-  final page = (json['html_url'] as String?)?.trim();
+  final rawPage = json['html_url'];
+  final page = rawPage is String && _isAllowedReleaseUrl(rawPage, apk: false)
+      ? rawPage.trim()
+      : _latestReleasePage;
   return ReleaseInfo(
     version: version,
-    pageUrl: page?.isNotEmpty == true ? page! : _latestReleasePage,
+    pageUrl: page,
     apkUrl: apkUrl,
   );
 }
@@ -103,9 +123,9 @@ List<int> _versionParts(String value) {
 
 /// Consulta a última release do GitHub sem bloquear a inicialização.
 ///
-/// Qualquer falha de rede, limite de requisições ou resposta inesperada é
-/// silenciosa: o app continua funcionando normalmente.
-class UpdateChecker {
+/// A checagem só faz sentido para o APK Android. Falhas de rede, limite de
+/// requisições ou respostas inesperadas são silenciosas.
+class UpdateChecker extends ChangeNotifier {
   UpdateChecker({
     required this.toast,
     ReleaseFetcher? fetchRelease,
@@ -113,27 +133,63 @@ class UpdateChecker {
     LinkOpener? openLink,
   })  : _fetchRelease = fetchRelease ?? _fetchLatestRelease,
         _installedVersion = installedVersion ?? _readInstalledVersion,
-        _openLink = openLink ?? _launch;
+        _openLink = openLink ?? openUpdateDownload,
+        _useCache = fetchRelease == null;
 
   final ToastController toast;
   final ReleaseFetcher _fetchRelease;
   final InstalledVersionReader _installedVersion;
   final LinkOpener _openLink;
+  final bool _useCache;
   final Set<String> _notifiedVersions = {};
   bool _checking = false;
+  bool _disposed = false;
 
-  Future<void> check() async {
+  ReleaseInfo? latestRelease;
+  String? installedVersion;
+  bool checking = false;
+
+  static bool get supportsApkUpdates =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  bool get updateAvailable {
+    final release = latestRelease;
+    final installed = installedVersion;
+    if (release == null || installed == null || installed.trim().isEmpty) {
+      return false;
+    }
+    return isNewerVersion(release.version, installed);
+  }
+
+  Future<void> check({bool force = false}) async {
     if (_checking) return;
     _checking = true;
+    checking = true;
+    _notify();
     try {
-      final installed = await _installedVersion();
-      if (installed == null || installed.trim().isEmpty) return;
+      final installed =
+          (installedVersion ??= (await _installedVersion())?.trim()) ?? '';
+      if (installed.isEmpty) return;
 
-      final json = await _fetchRelease();
+      Map<String, dynamic>? json;
+      if (!force && _useCache) {
+        json = await _readCachedRelease();
+      }
+      if (json == null) {
+        try {
+          json = await _fetchRelease();
+        } catch (_) {
+          json = null;
+        }
+        if (json != null && _useCache) {
+          await _writeCachedRelease(json);
+        }
+      }
       if (json == null) return;
 
       final release = parseLatestRelease(json);
       if (release == null) return;
+      latestRelease = release;
       if (!isNewerVersion(release.version, installed)) return;
       if (!_notifiedVersions.add(release.version)) return;
 
@@ -147,21 +203,94 @@ class UpdateChecker {
       // A atualização é um aviso opcional. Nunca interrompe a abertura do app.
     } finally {
       _checking = false;
+      checking = false;
+      _notify();
     }
   }
 
-  Future<void> _openSafely(Uri uri) async {
+  /// Inicia o download direto do APK quando há uma atualização pendente.
+  Future<bool> downloadUpdate() async {
+    var release = latestRelease;
+    if (release == null || !updateAvailable) {
+      await check(force: true);
+      release = latestRelease;
+    }
+    if (release == null) {
+      toast.error('Não foi possível verificar a atualização.');
+      return false;
+    }
+    if (!updateAvailable) {
+      toast.info('Você já está na versão mais recente.');
+      return false;
+    }
+    final opened = await _openSafely(Uri.parse(release.downloadUrl));
+    if (opened) {
+      toast.info(
+        'Download do APK iniciado. Acompanhe a notificação para instalar.',
+      );
+    } else {
+      toast.error('Não foi possível iniciar o download do APK.');
+    }
+    return opened;
+  }
+
+  Future<bool> _openSafely(Uri uri) async {
     try {
-      await _openLink(uri);
+      return await _openLink(uri);
     } catch (_) {
-      // O link é opcional; se o sistema não abrir, o toast apenas fecha.
+      return false;
+    }
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  static Future<Map<String, dynamic>?> _readCachedRelease() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final checkedAt = prefs.getInt(_cacheCheckedAtKey);
+      if (checkedAt == null) return null;
+      if (DateTime.now().millisecondsSinceEpoch - checkedAt >
+          _cacheTtl.inMilliseconds) {
+        return null;
+      }
+      final raw = prefs.getString(_cacheKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {
+      // Cache opcional: em caso de falha, consulta o GitHub.
+    }
+    return null;
+  }
+
+  static Future<void> _writeCachedRelease(Map<String, dynamic> json) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_cacheKey, jsonEncode(json));
+      await prefs.setInt(
+        _cacheCheckedAtKey,
+        DateTime.now().millisecondsSinceEpoch,
+      );
+    } catch (_) {
+      // Sem cache persistente o app continua funcionando normalmente.
     }
   }
 
   static Future<Map<String, dynamic>?> _fetchLatestRelease() async {
     final response = await http.get(
       Uri.parse(_latestReleaseApi),
-      headers: const {'Accept': 'application/vnd.github+json'},
+      headers: const {
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'Siao-App',
+      },
     ).timeout(const Duration(seconds: 8));
 
     if (response.statusCode != 200) return null;
@@ -173,7 +302,4 @@ class UpdateChecker {
     final info = await PackageInfo.fromPlatform();
     return info.version;
   }
-
-  static Future<bool> _launch(Uri uri) =>
-      launchUrl(uri, mode: LaunchMode.platformDefault);
 }

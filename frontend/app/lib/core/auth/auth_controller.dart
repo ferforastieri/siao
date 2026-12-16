@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/models.dart';
 import '../config/app_config.dart';
+import '../files/xfile_upload.dart';
 import '../retry/retry_with_backoff.dart';
 import '../socket/socket_client.dart';
 import 'cookie_transport.dart';
@@ -33,6 +34,9 @@ class AuthController extends ChangeNotifier {
   /// is kept in that case; a network failure is not a sign-out.
   bool offline = false;
   String? csrfToken;
+
+  /// Executado antes de encerrar a sessão (ex.: cancelar push do aparelho).
+  Future<void> Function()? beforeSignOut;
   Completer<bool>? _refreshCompleter;
   bool _refreshRejected = false;
   Object? _refreshFailure;
@@ -162,16 +166,18 @@ class AuthController extends ChangeNotifier {
       'POST',
       '/auth/avatar',
       data: FormData.fromMap({
-        'file': MultipartFile.fromBytes(
-          await file.readAsBytes(),
-          filename: file.name,
-        ),
+        'file': await multipartFileFromXFile(file, filename: file.name),
       }),
     );
     _setUser(response['user']);
   }
 
   Future<void> signOut() async {
+    try {
+      await beforeSignOut?.call();
+    } catch (_) {
+      // O cancelamento de push é melhor esforço.
+    }
     try {
       await _post('/auth/logout', const {}, retry: false);
     } catch (_) {

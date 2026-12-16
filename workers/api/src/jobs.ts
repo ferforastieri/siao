@@ -3,6 +3,7 @@ import { execute, now, queryAll, queryOne } from './db';
 import { broadcastToTenant } from './realtime-service';
 import { sendPushToTenant } from './push';
 import { maybeSyncChurchContent, syncChurchContent } from './church-content';
+import { safeAppUrl } from './http';
 
 interface NotificationRow {
   id: string;
@@ -31,6 +32,9 @@ export async function sendNotification(
   if (!input.title?.trim()) throw new Error('title é obrigatório');
   const id = crypto.randomUUID();
   const timestamp = now();
+  const title = input.title.trim().slice(0, 160);
+  const body = input.body?.trim().slice(0, 1000) ?? '';
+  const url = safeAppUrl(input.url);
   await execute(
     env.DB,
     `INSERT INTO notifications (id, tenant_id, title, body, url, icon, type, read_by, created_at)
@@ -38,9 +42,9 @@ export async function sendNotification(
     [
       id,
       tenantId,
-      input.title.trim(),
-      input.body?.trim() ?? '',
-      input.url?.trim() || '/',
+      title,
+      body,
+      url,
       input.icon ?? null,
       input.type ?? 'manual',
       timestamp,
@@ -49,9 +53,9 @@ export async function sendNotification(
   const row: NotificationRow = {
     id,
     tenant_id: tenantId,
-    title: input.title.trim(),
-    body: input.body?.trim() ?? '',
-    url: input.url?.trim() || '/',
+    title,
+    body,
+    url,
     icon: input.icon ?? null,
     type: input.type ?? 'manual',
     read_by: '[]',
@@ -123,6 +127,29 @@ async function processScheduledNotification(env: Env, id: string): Promise<void>
     scheduled_at: number;
   }>(env.DB, 'SELECT * FROM scheduled_notifications WHERE id = ?', [id]);
   if (!row || row.status !== 'pending' || row.scheduled_at > Date.now()) return;
+  const tenant = await queryOne<{
+    status: string;
+    is_demo: number;
+    expires_at: number | null;
+  }>(
+    env.DB,
+    'SELECT status, is_demo, expires_at FROM tenants WHERE id = ?',
+    [row.tenant_id],
+  );
+  if (
+    !tenant ||
+    tenant.status !== 'active' ||
+    (tenant.is_demo === 1 &&
+      tenant.expires_at !== null &&
+      tenant.expires_at <= Date.now())
+  ) {
+    await execute(
+      env.DB,
+      `UPDATE scheduled_notifications SET status = 'failed', error = ?, updated_at = ? WHERE id = ?`,
+      ['Família indisponível', now(), id],
+    );
+    return;
+  }
   try {
     await sendNotification(env, row.tenant_id, {
       title: row.title,
@@ -155,18 +182,34 @@ export async function handleScheduled(env: Env): Promise<void> {
   for (const row of due) {
     await processScheduledNotification(env, row.id);
   }
-  await purgeExpired(env);
-  await cleanupDemos(env);
-  try {
-    await maybeSyncChurchContent(env);
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: 'error',
-        message: 'Falha ao verificar sincronização de conteúdo da Igreja',
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
+  const minute = new Date().getUTCMinutes();
+  if (minute % 10 === 0) {
+    try {
+      await purgeExpired(env);
+      await cleanupDemos(env);
+      await maybeSyncChurchContent(env);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          message: 'Falha na manutenção agendada',
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  }
+  if (minute === 0) {
+    try {
+      await cleanupStaleQuarantine(env);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          message: 'Falha ao limpar quarentena antiga',
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
   }
 }
 
@@ -179,7 +222,25 @@ export async function purgeExpired(env: Env): Promise<void> {
     ).bind(timestamp - 180 * 24 * 60 * 60 * 1000),
     env.DB.prepare('DELETE FROM ws_tickets WHERE expires_at < ?').bind(timestamp),
     env.DB.prepare('DELETE FROM location_tokens WHERE expires_at < ?').bind(timestamp),
+    env.DB.prepare('DELETE FROM stripe_events WHERE created_at < ?').bind(
+      timestamp - 90 * 24 * 60 * 60 * 1000,
+    ),
   ]);
+}
+
+async function cleanupStaleQuarantine(env: Env): Promise<void> {
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  let cursor: string | undefined;
+  let pages = 0;
+  do {
+    const page = await env.MEDIA.list({ prefix: 'quarantine/', limit: 500, cursor });
+    const stale = page.objects
+      .filter((object) => object.uploaded.getTime() < cutoff)
+      .map((object) => object.key);
+    if (stale.length) await env.MEDIA.delete(stale);
+    cursor = page.truncated ? page.cursor : undefined;
+    pages += 1;
+  } while (cursor && pages < 4);
 }
 
 export async function cleanupDemos(env: Env): Promise<void> {
@@ -226,6 +287,7 @@ const tenantTables = [
   'notifications',
   'push_subscriptions',
   'scheduled_notifications',
+  'ws_tickets',
 ];
 
 async function deleteTenantFiles(env: Env, tenantId: string): Promise<void> {

@@ -207,6 +207,7 @@ const tenantTables = [
   'notifications',
   'push_subscriptions',
   'scheduled_notifications',
+  'ws_tickets',
 ];
 
 export async function deleteTenantData(env: Env, tenantId: string): Promise<void> {
@@ -537,6 +538,10 @@ export async function acceptInvitation(env: Env, userId: string, rawToken: strin
   );
   if (!user || user.email !== invitation.email) {
     throw forbidden('Este convite pertence a outro email.');
+  }
+  const tenant = await findTenantById(env, invitation.tenant_id);
+  if (!tenant || tenant.status !== 'active') {
+    throw forbidden('Esta família não está disponível.');
   }
   const existing = await findMembership(env, invitation.tenant_id, userId);
   if (!existing) {

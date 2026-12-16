@@ -32,25 +32,42 @@ mapRoutes.get('/tiles/:z/:x/:y', async (c) => {
   );
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
-  const upstream = await fetch(
-    `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
-    {
-      headers: {
-        'User-Agent': 'Siao/1.0 (family map; +https://siao.fer.tec.br)',
-        Referer: 'https://siao.fer.tec.br',
-        Accept: 'image/png,image/*;q=0.8',
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  let upstream: Response;
+  try {
+    upstream = await fetch(
+      `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+      {
+        headers: {
+          'User-Agent': 'Siao/1.0 (family map; +https://siao.fer.tec.br)',
+          Referer: 'https://siao.fer.tec.br',
+          Accept: 'image/png,image/*;q=0.8',
+        },
+        signal: controller.signal,
       },
-    },
-  );
+    );
+  } catch {
+    clearTimeout(timeout);
+    return c.text('Tile indisponível', 502);
+  }
+  clearTimeout(timeout);
   if (!upstream.ok) {
+    await upstream.body?.cancel().catch(() => undefined);
+    return c.text('Tile indisponível', 502);
+  }
+  const upstreamType = upstream.headers.get('content-type') ?? 'image/png';
+  if (!upstreamType.toLowerCase().startsWith('image/')) {
+    await upstream.body?.cancel().catch(() => undefined);
     return c.text('Tile indisponível', 502);
   }
   const headers = new Headers();
-  headers.set('content-type', upstream.headers.get('content-type') ?? 'image/png');
+  headers.set('content-type', upstreamType);
   headers.set('cache-control', 'public, max-age=86400, immutable');
   headers.set('access-control-allow-origin', '*');
+  headers.set('x-content-type-options', 'nosniff');
   const response = new Response(upstream.body, { status: 200, headers });
-  c.executionCtx.waitUntil(cache.put(cacheKey, response.clone()));
+  c.executionCtx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => undefined));
   return response;
 });
 

@@ -13,8 +13,9 @@ Widget buildChurchPlatformEmbed({
       final iframe = element as web.HTMLIFrameElement;
       iframe.src = src;
       iframe.setAttribute('title', title);
+      iframe.setAttribute('sandbox', 'allow-same-origin allow-popups allow-popups-to-escape-sandbox');
       iframe.setAttribute('allow', 'fullscreen');
-      iframe.setAttribute('referrerpolicy', 'origin');
+      iframe.setAttribute('referrerpolicy', 'no-referrer');
       iframe.style.border = '0';
       iframe.style.width = '100%';
       iframe.style.height = '100%';

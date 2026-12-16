@@ -1,3 +1,5 @@
+import { fetchOfficialText } from './official-fetch';
+
 const SCRIPTURE_BASE = 'https://www.churchofjesuschrist.org/study/scriptures';
 const UPSTREAM_HEADERS = {
   accept: 'text/html,application/xhtml+xml',
@@ -85,20 +87,11 @@ function firstText(html: string, pattern: RegExp): string | null {
 }
 
 async function fetchOfficialHtml(url: string): Promise<string> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
-  try {
-    const response = await fetch(url, {
-      headers: UPSTREAM_HEADERS,
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw new Error(`Upstream respondeu ${response.status}`);
-    }
-    return await response.text();
-  } finally {
-    clearTimeout(timeout);
-  }
+  return fetchOfficialText(url, {
+    headers: UPSTREAM_HEADERS,
+    timeoutMs: 12_000,
+    maxBytes: 2_000_000,
+  });
 }
 
 function parseVolumeBooks(volumeId: string, html: string): ScriptureBook[] {

@@ -5,6 +5,13 @@ export function canSignMedia(env: Env): boolean {
   return Boolean(env.MEDIA_BASE_URL && env.MEDIA_SIGNING_SECRET);
 }
 
+export function isTenantMediaPath(tenantId: string, path: string | null | undefined): path is string {
+  if (!path || path.length > 512 || path.startsWith('/')) return false;
+  if (path.includes('..') || path.includes('\\') || path.includes('//')) return false;
+  if (!/^[A-Za-z0-9._/-]+$/.test(path)) return false;
+  return path.startsWith(`tenants/${tenantId}/`);
+}
+
 export async function signedMediaUrl(env: Env, key: string, expiresIn = 300): Promise<string | null> {
   if (!canSignMedia(env)) return null;
   const expires = Math.floor(Date.now() / 1000) + expiresIn;
@@ -23,6 +30,7 @@ export async function serveMedia(env: Env, key: string): Promise<Response> {
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('etag', object.httpEtag);
+  headers.set('content-length', String(object.size));
   headers.set('cache-control', 'private, max-age=300');
   headers.set('content-disposition', 'inline');
   headers.set('x-content-type-options', 'nosniff');

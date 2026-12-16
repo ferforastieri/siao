@@ -1,10 +1,19 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { authMiddleware, requireAccess } from '../auth';
-import { badRequest, envelope, forbidden, notFound, paginated, parseBody, queryInt } from '../http';
+import { authMiddleware, constantTimeEqual, requireAccess } from '../auth';
+import {
+  assertContentLength,
+  badRequest,
+  envelope,
+  forbidden,
+  notFound,
+  paginated,
+  parseBody,
+  queryInt,
+} from '../http';
 import { execute, iso, now, queryAll, queryOne } from '../db';
-import { serveMedia, signedMediaUrl } from '../media';
+import { isTenantMediaPath, serveMedia, signedMediaUrl } from '../media';
 import { hmacHex } from '../hmac';
 
 interface FotoRow {
@@ -34,12 +43,12 @@ function fotoDto(row: FotoRow) {
 }
 
 const fotoSchema = z.object({
-  url: z.string(),
+  url: z.string().max(512),
   tipo: z.enum(['imagem', 'video', 'arquivo']),
-  texto: z.string().optional(),
-  album: z.string().optional(),
-  fileName: z.string().optional(),
-  data: z.string().optional(),
+  texto: z.string().max(4000).optional(),
+  album: z.string().max(120).optional(),
+  fileName: z.string().max(255).optional(),
+  data: z.string().max(64).optional(),
 });
 
 const fotosRoutes = new Hono<AppEnv>();
@@ -129,7 +138,7 @@ function typeFilter(tipo?: string) {
 }
 
 function searchFilter(query?: string) {
-  const value = query?.trim().toLowerCase();
+  const value = query?.trim().toLowerCase().slice(0, 100);
   if (!value) return { sql: '', params: [] as unknown[] };
   const like = `%${value}%`;
   return {
@@ -201,16 +210,16 @@ fotosRoutes.get('/albums', async (c) => {
 });
 
 fotosRoutes.get('/file-url', async (c) => {
+  const principal = c.get('principal');
   const path = c.req.query('path');
-  if (!path) throw badRequest('Caminho inválido');
+  if (!isTenantMediaPath(principal.tenantId, path)) throw badRequest('Caminho inválido');
   return envelope(c, { url: await signedMediaUrl(c.env, path) });
 });
 
 fotosRoutes.get('/file', async (c) => {
   const principal = c.get('principal');
   const path = c.req.query('path');
-  if (!path) throw badRequest('Caminho inválido');
-  if (!path.startsWith(`tenants/${principal.tenantId}/`)) throw badRequest('Caminho inválido');
+  if (!isTenantMediaPath(principal.tenantId, path)) throw badRequest('Caminho inválido');
   const signed = await signedMediaUrl(c.env, path);
   if (signed) return c.redirect(signed, 302);
   return serveMedia(c.env, path);
@@ -219,6 +228,7 @@ fotosRoutes.get('/file', async (c) => {
 fotosRoutes.post('/upload', async (c) => {
   const principal = c.get('principal');
   await assertPhotoQuota(c, principal);
+  assertContentLength(c, 33 * 1024 * 1024);
   let form: FormData;
   try {
     form = await c.req.formData();
@@ -248,15 +258,23 @@ fotosRoutes.post('/upload', async (c) => {
 fotosRoutes.post('/upload-url', async (c) => {
   const principal = c.get('principal');
   await assertPhotoQuota(c, principal);
-  const body = await parseBody(c, z.object({ contentType: z.string() }));
+  const pending = await c.env.MEDIA.list({
+    prefix: `quarantine/${principal.tenantId}/fotos/`,
+    limit: 11,
+  });
+  if (pending.objects.length >= 10) {
+    throw forbidden('Muitos envios pendentes. Conclua ou aguarde antes de enviar outro arquivo.');
+  }
+  const body = await parseBody(c, z.object({ contentType: z.string().max(120) }));
   const mime = body.contentType.toLowerCase();
   if (!isAllowedUpload(mime)) {
     throw badRequest('Tipo de arquivo não permitido');
   }
   const extension = extensionFor(mime);
+  if (!extension) throw badRequest('Tipo de arquivo inválido');
   const key = `quarantine/${principal.tenantId}/fotos/${crypto.randomUUID()}${extension}`;
   const expires = Math.floor(Date.now() / 1000) + 300;
-  const secret = c.env.MEDIA_SIGNING_SECRET ?? c.env.JWT_SECRET;
+  const secret = c.env.MEDIA_SIGNING_SECRET ?? `${c.env.JWT_SECRET}:uploads`;
   const signature = await hmacHex(secret, `${key}:${expires}`);
   const url = new URL(`/api/uploads/${key}`, c.req.url);
   url.searchParams.set('expires', String(expires));
@@ -267,13 +285,27 @@ fotosRoutes.post('/upload-url', async (c) => {
 fotosRoutes.post('/upload-complete', async (c) => {
   const principal = c.get('principal');
   await assertPhotoQuota(c, principal);
-  const body = await parseBody(c, z.object({ key: z.string() }));
-  if (!body.key.startsWith(`quarantine/${principal.tenantId}/`)) {
+  const body = await parseBody(c, z.object({ key: z.string().max(512) }));
+  if (!/^quarantine\/[A-Za-z0-9-]+\/fotos\/[A-Za-z0-9-]+\.(jpg|png|webp|gif|mp4|webm|pdf|txt|csv|doc|docx|xls|xlsx|ppt|pptx|zip)$/.test(body.key)) {
+    throw badRequest('Objeto de quarentena inválido');
+  }
+  if (!body.key.startsWith(`quarantine/${principal.tenantId}/fotos/`)) {
     throw badRequest('Objeto de quarentena inválido');
   }
   const object = await c.env.MEDIA.get(body.key);
   if (!object) throw badRequest('Arquivo não encontrado');
+  const mime = (object.httpMetadata?.contentType ?? '').toLowerCase();
+  if (!isAllowedUpload(mime)) {
+    throw badRequest('Tipo de arquivo não permitido');
+  }
+  if (object.size > maxUploadSize(mime)) {
+    throw badRequest('Arquivo excede o limite permitido');
+  }
   const filename = body.key.split('/').pop()!;
+  const extension = `.${filename.split('.').pop()!.toLowerCase()}`;
+  if (extensionFor(mime) !== extension) {
+    throw badRequest('Tipo de arquivo inválido');
+  }
   const destination = `tenants/${principal.tenantId}/fotos/${filename}`;
   await c.env.MEDIA.put(destination, object.body, {
     httpMetadata: object.httpMetadata,
@@ -308,6 +340,9 @@ fotosRoutes.post('/', async (c) => {
   const body = await parseBody(c, fotoSchema);
   const url = body.url.trim();
   if (!url) throw badRequest('url é obrigatória');
+  if (!isTenantMediaPath(principal.tenantId, url)) {
+    throw badRequest('Arquivo inválido.');
+  }
   const id = crypto.randomUUID();
   const timestamp = now();
   const data = body.data ? new Date(body.data).getTime() : null;
@@ -344,8 +379,12 @@ fotosRoutes.put('/:id', async (c) => {
   const sets: string[] = [];
   const params: unknown[] = [];
   if (body.url !== undefined) {
+    const value = body.url.trim();
+    if (!isTenantMediaPath(principal.tenantId, value)) {
+      throw badRequest('Arquivo inválido.');
+    }
     sets.push('url = ?');
-    params.push(body.url.trim());
+    params.push(value);
   }
   if (body.tipo !== undefined) {
     sets.push('tipo = ?');
@@ -402,24 +441,50 @@ fotosRoutes.delete('/:id', async (c) => {
 const uploadsRoutes = new Hono<AppEnv>();
 
 uploadsRoutes.put('/:key{.+}', async (c) => {
-  const key = decodeURIComponent(c.req.param('key'));
-  if (!key.startsWith('quarantine/')) throw badRequest('Caminho inválido');
+  let key: string;
+  try {
+    key = decodeURIComponent(c.req.param('key'));
+  } catch {
+    throw badRequest('Caminho inválido');
+  }
+  if (
+    !/^quarantine\/[A-Za-z0-9-]+\/fotos\/[A-Za-z0-9-]+\.(jpg|png|webp|gif|mp4|webm|pdf|txt|csv|doc|docx|xls|xlsx|ppt|pptx|zip)$/.test(
+      key,
+    )
+  ) {
+    throw badRequest('Caminho inválido');
+  }
   const expires = Number(c.req.query('expires'));
   const signature = c.req.query('signature') ?? '';
   const timestamp = Math.floor(Date.now() / 1000);
   if (!Number.isFinite(expires) || expires < timestamp || expires > timestamp + 600) {
     throw badRequest('URL expirada.');
   }
-  const secret = c.env.MEDIA_SIGNING_SECRET ?? c.env.JWT_SECRET;
+  const secret = c.env.MEDIA_SIGNING_SECRET ?? `${c.env.JWT_SECRET}:uploads`;
   const expected = await hmacHex(secret, `${key}:${expires}`);
-  if (expected !== signature) throw badRequest('Assinatura inválida.');
+  if (!constantTimeEqual(expected, signature)) throw badRequest('Assinatura inválida.');
   const mime = (c.req.header('content-type') ?? '').toLowerCase();
   if (!isAllowedUpload(mime)) {
     throw badRequest('Tipo de arquivo não permitido');
   }
-  await c.env.MEDIA.put(key, c.req.raw.body, {
+  const extension = `.${key.split('.').pop()!.toLowerCase()}`;
+  if (extensionFor(mime) !== extension) {
+    throw badRequest('Tipo de arquivo inválido');
+  }
+  const contentLength = Number(c.req.header('content-length') ?? '');
+  const maxSize = maxUploadSize(mime);
+  if (!Number.isFinite(contentLength) || contentLength <= 0) {
+    throw badRequest('Tamanho do arquivo não informado.');
+  }
+  if (contentLength > maxSize) {
+    throw badRequest('Arquivo excede o limite permitido');
+  }
+  const body = c.req.raw.body;
+  if (!body) throw badRequest('Nenhum arquivo enviado');
+  await c.env.MEDIA.put(key, body, {
     httpMetadata: { contentType: mime },
   });
+  c.header('Cache-Control', 'no-store');
   return c.json({ ok: true, key });
 });
 

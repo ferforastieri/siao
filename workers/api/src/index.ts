@@ -4,7 +4,7 @@ import { getCookie } from 'hono/cookie';
 import type { AppEnv, Env, JobMessage } from './env';
 import { corsOrigins } from './env';
 import { CSRF_COOKIE, authMiddleware, constantTimeEqual, loadPrincipal, principalFromRequest } from './auth';
-import { ApiError, errorResponse, unauthorized } from './http';
+import { ApiError, errorResponse, forbidden, unauthorized } from './http';
 import { authRoutes } from './routes/auth';
 import {
   invitationRoutes,
@@ -50,6 +50,17 @@ app.use('*', async (c, next) => {
 app.use('/api/*', secureHeaders({ crossOriginResourcePolicy: 'cross-origin' }));
 
 app.use('/api/*', async (c, next) => {
+  await next();
+  try {
+    if (!c.res.headers.has('cache-control')) {
+      c.res.headers.set('cache-control', 'no-store');
+    }
+  } catch {
+    // Respostas imutáveis (ex.: redirecionamentos) mantêm seus próprios headers.
+  }
+});
+
+app.use('/api/*', async (c, next) => {
   const origin = c.req.header('origin');
   const allowed = corsOrigins(c.env);
   if (origin && allowed.includes(origin)) {
@@ -91,10 +102,38 @@ app.use('/api/*', async (c, next) => {
   await next();
 });
 
+function skipRateLimit(path: string, method: string): boolean {
+  if (path.startsWith('/api/map/tiles/')) return true;
+  if (path === '/api/health' || path.startsWith('/api/health/')) return true;
+  if (method === 'GET' || method === 'HEAD') {
+    if (
+      path === '/api/fotos/file' ||
+      path === '/api/auth/avatar' ||
+      path === '/api/tenant/branding/logo' ||
+      path === '/api/public/branding/logo' ||
+      path.startsWith('/api/church/image')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function rateLimitKey(path: string): string {
+  const segments = path.split('/').filter(Boolean);
+  return `/${segments.slice(0, 3).join('/')}`;
+}
+
 app.use('/api/*', async (c, next) => {
-  if (c.req.path.startsWith('/api/map/tiles/')) return next();
-  const isAuth = c.req.path === '/api/auth/login' || c.req.path === '/api/auth/register';
-  const limit = isAuth ? 10 : Number(c.env.THROTTLE_LIMIT ?? 120);
+  const path = c.req.path;
+  if (skipRateLimit(path, c.req.method)) return next();
+  const isAuth = path === '/api/auth/login' || path === '/api/auth/register';
+  const isDemo = path === '/api/public/demo-sessions';
+  const limit = isAuth
+    ? 10
+    : isDemo
+      ? 5
+      : Number(c.env.THROTTLE_LIMIT ?? 120);
   const windowMs = Number(c.env.THROTTLE_TTL_MS ?? 60000);
   if (!Number.isFinite(limit) || limit <= 0 || !Number.isFinite(windowMs) || windowMs <= 0) {
     return next();
@@ -107,7 +146,11 @@ app.use('/api/*', async (c, next) => {
       retryAfter: number;
     }>;
   };
-  const result = await stub.hit(c.req.path, limit, windowMs);
+  const result = await stub.hit(
+    `${c.req.method}:${rateLimitKey(path)}`,
+    limit,
+    windowMs,
+  );
   if (!result.allowed) {
     c.header('Retry-After', String(result.retryAfter));
     throw new ApiError(429, 'Muitas tentativas. Aguarde um pouco e tente novamente.');
@@ -128,10 +171,17 @@ app.get('/api/health/ready', async (c) => {
     await queryOne(c.env.DB, 'SELECT 1 AS ok');
     return c.json({ ok: true, d1: 'up', timestamp: new Date().toISOString() });
   } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'Banco indisponível na verificação de prontidão',
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
     return c.json(
       {
         ok: false,
-        message: error instanceof Error ? error.message : 'Banco indisponível',
+        message: 'Banco indisponível',
         timestamp: new Date().toISOString(),
       },
       503,
@@ -165,6 +215,10 @@ app.route('/api/tenant/branding', tenantBrandingRoutes);
 app.route('/api/platform', platformBrandingRoutes);
 
 app.get('/ws', async (c) => {
+  const origin = c.req.header('origin');
+  if (origin && !corsOrigins(c.env).includes(origin)) {
+    throw forbidden('Origem não permitida.');
+  }
   const ticket = c.req.query('ticket');
   let principal;
   if (ticket) {

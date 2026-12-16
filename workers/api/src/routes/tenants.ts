@@ -21,7 +21,11 @@ import {
 } from '../tenants';
 import { badRequest, envelope, notFound, paginated, parseBody, queryInt } from '../http';
 import { queryAll, queryOne } from '../db';
-import { broadcastToTenant } from '../realtime-service';
+import {
+  broadcastToTenant,
+  disconnectTenantSockets,
+  disconnectUserInTenant,
+} from '../realtime-service';
 
 const tenantRoutes = new Hono<AppEnv>();
 tenantRoutes.use('*', authMiddleware);
@@ -121,7 +125,7 @@ tenantRoutes.post('/invitations', requireTenantAdmin, demoRestricted, async (c) 
       email: z.string().email().max(200),
       role: z.enum(['admin', 'member']).optional(),
       relationship: z.enum(['husband', 'wife', 'children', 'friends']).optional(),
-      access: z.array(z.string()).optional(),
+      access: z.array(z.string().max(40)).max(12).optional(),
     }),
   );
   const principal = c.get('principal');
@@ -136,7 +140,7 @@ tenantRoutes.delete('/invitations/:id', requireTenantAdmin, demoRestricted, asyn
 
 const invitationRoutes = new Hono<AppEnv>();
 invitationRoutes.use('*', authMiddleware);
-invitationRoutes.post('/:token/accept', async (c) => {
+invitationRoutes.post('/:token/accept', demoRestricted, async (c) => {
   const principal = c.get('principal');
   const tenant = await acceptInvitation(c.env, principal.id, c.req.param('token'));
   return envelope(c, tenant);
@@ -169,30 +173,41 @@ userRoutes.patch('/:id', demoRestricted, async (c) => {
     z.object({
       membershipRole: z.enum(['admin', 'member']).optional(),
       role: z.enum(['husband', 'wife', 'children', 'friends']).optional(),
-      access: z.array(z.string()).optional(),
+      access: z.array(z.string().max(40)).max(12).optional(),
     }),
   );
   const principal = c.get('principal');
+  const changedMemberId = c.req.param('id');
   const user = await updateMember(
     c.env,
     principal.tenantId,
     principal.id,
-    c.req.param('id'),
+    changedMemberId,
     body,
   );
   if (!user) throw notFound('Usuário não encontrado');
+  if (
+    changedMemberId !== principal.id &&
+    (body.membershipRole !== undefined ||
+      body.access !== undefined ||
+      body.role !== undefined)
+  ) {
+    await disconnectUserInTenant(c.env, principal.tenantId, changedMemberId);
+  }
   return envelope(c, { message: 'Usuário atualizado.', ...user });
 });
 
 userRoutes.delete('/:id', demoRestricted, async (c) => {
   const principal = c.get('principal');
+  const removedId = c.req.param('id');
   const ok = await removeMember(
     c.env,
     principal.tenantId,
     principal.id,
-    c.req.param('id'),
+    removedId,
   );
   if (!ok) throw notFound('Usuário não encontrado');
+  await disconnectUserInTenant(c.env, principal.tenantId, removedId);
   return envelope(c, { ok, message: 'Usuário removido.' });
 });
 
@@ -251,6 +266,9 @@ platformRoutes.patch('/tenants/:id/status', async (c) => {
   const body = await parseBody(c, z.object({ status: z.enum(['active', 'suspended']) }));
   const tenant = await updateTenant(c.env, c.req.param('id'), { status: body.status });
   if (!tenant) throw notFound('Família não encontrada.');
+  if (body.status === 'suspended') {
+    await disconnectTenantSockets(c.env, tenant.id);
+  }
   return envelope(c, tenant);
 });
 

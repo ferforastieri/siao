@@ -323,6 +323,10 @@ class _MusicPageState extends State<MusicPage> {
   }
 
   Future<void> _openShareSheet(MusicSharePayload payload) {
+    if (widget.auth.user?.canAccess('chat') != true) {
+      widget.toast.error('Seu perfil não tem acesso às conversas.');
+      return Future<void>.value();
+    }
     return showAppSheet<void>(
       context: context,
       builder: (_) => _ShareMusicSheet(
@@ -849,6 +853,7 @@ class _MusicPageState extends State<MusicPage> {
                     child: thumbnail.isNotEmpty
                         ? Image.network(
                             thumbnail,
+                            cacheWidth: 160,
                             fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => _fallbackArt(palette),
                           )
@@ -1341,6 +1346,7 @@ class _PlaylistCover extends StatelessWidget {
           if (thumbnail.isNotEmpty)
             Image.network(
               thumbnail,
+              cacheWidth: 600,
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => fallback,
             )
@@ -1594,6 +1600,7 @@ class _TrackTile extends StatelessWidget {
                         if (thumbnail.isNotEmpty)
                           Image.network(
                             thumbnail,
+                            cacheWidth: 160,
                             fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => _fallbackThumb(
                               palette,
@@ -2100,6 +2107,7 @@ class _ShareMusicSheetState extends State<_ShareMusicSheet> {
                     child: widget.payload.thumbnailUrl?.isNotEmpty == true
                         ? Image.network(
                             widget.payload.thumbnailUrl!,
+                            cacheWidth: 160,
                             fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => Icon(
                               FamilyIcons.musicNoteOutlined,

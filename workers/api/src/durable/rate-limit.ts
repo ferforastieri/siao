@@ -8,12 +8,25 @@ export interface RateLimitResult {
 }
 
 export class RateLimiter extends DurableObject<Env> {
-  async hit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
-    const sql = this.ctx.storage.sql;
-    sql.exec(
+  private initialized = false;
+  private hits = 0;
+
+  private ensureSchema(): void {
+    if (this.initialized) return;
+    this.ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL)',
     );
+    this.initialized = true;
+  }
+
+  async hit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
+    this.ensureSchema();
+    const sql = this.ctx.storage.sql;
     const timestamp = Date.now();
+    this.hits += 1;
+    if (this.hits % 256 === 0) {
+      sql.exec('DELETE FROM counters WHERE reset_at <= ?', timestamp);
+    }
     const row = sql
       .exec('SELECT count, reset_at FROM counters WHERE key = ?', key)
       .toArray()[0] as { count: number; reset_at: number } | undefined;

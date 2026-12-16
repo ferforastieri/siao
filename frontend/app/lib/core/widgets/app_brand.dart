@@ -74,6 +74,7 @@ class AppBrandLogo extends StatelessWidget {
           AppConfig.apiUri(path).toString(),
           width: width,
           height: height,
+          cacheWidth: 512,
           fit: fit,
           headers: isFamilyLogo ? authenticatedMediaHeaders() : null,
           errorBuilder: (context, error, stackTrace) => fallback,

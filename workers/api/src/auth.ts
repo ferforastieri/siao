@@ -274,6 +274,9 @@ export async function loadPrincipal(
   if (row.tenant_status !== 'active') {
     throw forbidden('Este ambiente está indisponível.');
   }
+  if (row.is_demo === 1 && row.expires_at && row.expires_at <= Date.now()) {
+    throw forbidden('Esta demonstração expirou.');
+  }
   let theme: TenantTheme = {
     primaryColor: '#9F4D4D',
     fontFamily: 'nunitoSans',

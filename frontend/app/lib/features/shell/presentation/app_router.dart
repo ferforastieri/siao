@@ -8,6 +8,7 @@ import '../../../core/notifications/notifications_controller.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/toast/toast_controller.dart';
+import '../../../core/update/update_checker.dart';
 import '../../../data/family_repository.dart';
 import '../../admin/presentation/admin_page.dart';
 import '../../chat/presentation/chat_page.dart';
@@ -34,8 +35,9 @@ GoRouter buildRouter(
   ThemeController theme,
   ToastController toast,
   FamilyRepository repository,
-  LocationController location,
-) {
+  LocationController location, [
+  UpdateChecker? updateChecker,
+]) {
   return GoRouter(
     navigatorKey: notifications.navigatorKey,
     initialLocation: '/',
@@ -281,6 +283,7 @@ GoRouter buildRouter(
               auth: auth,
               repository: repository,
               toast: toast,
+              updateChecker: updateChecker,
             )),
           ),
           GoRoute(

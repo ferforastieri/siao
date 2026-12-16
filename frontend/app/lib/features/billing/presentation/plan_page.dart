@@ -79,6 +79,7 @@ class _PlanPageState extends State<PlanPage> {
       builder: (context, _) {
         final user = widget.auth.user;
         final currentPlan = user?.planCode ?? 'free';
+        final canManage = user?.isAdmin == true && currentPlan != 'demo';
         return Scaffold(
           backgroundColor: Colors.transparent,
           body: LoveBackground(
@@ -92,7 +93,8 @@ class _PlanPageState extends State<PlanPage> {
                 _CurrentPlanCard(
                   plan: currentPlan,
                   palette: palette,
-                  onManage: currentPlan == 'monthly' || currentPlan == 'yearly'
+                  onManage: canManage &&
+                          (currentPlan == 'monthly' || currentPlan == 'yearly')
                       ? _portal
                       : null,
                 ),
@@ -134,8 +136,9 @@ class _PlanPageState extends State<PlanPage> {
                                 'Fotos sem limite',
                                 'Todas as funções liberadas',
                               ],
-                              onSelect:
-                                  opening ? null : () => _checkout('monthly'),
+                              onSelect: opening || !canManage
+                                  ? null
+                                  : () => _checkout('monthly'),
                             ),
                           if (byPlan['yearly'] != null)
                             _PlanCard(
@@ -149,8 +152,9 @@ class _PlanPageState extends State<PlanPage> {
                                 'Todas as funções liberadas',
                                 'Melhor custo-benefício',
                               ],
-                              onSelect:
-                                  opening ? null : () => _checkout('yearly'),
+                              onSelect: opening || !canManage
+                                  ? null
+                                  : () => _checkout('yearly'),
                             ),
                         ];
                         return wide
@@ -179,7 +183,9 @@ class _PlanPageState extends State<PlanPage> {
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'O plano Grátis é o ponto de partida. Você pode mudar de plano quando quiser.',
+                  canManage
+                      ? 'O plano Grátis é o ponto de partida. Você pode mudar de plano quando quiser.'
+                      : 'Apenas administradores da família podem alterar o plano.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: palette.muted, height: 1.4),
                 ),

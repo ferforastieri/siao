@@ -1594,6 +1594,7 @@ class _PlatformSettingsTabState extends State<_PlatformSettingsTab> {
                         AppConfig.apiUri(
                           '/public/branding/logo?v=${logoVersion ?? 0}',
                         ).toString(),
+                        cacheWidth: 192,
                         width: 64,
                         height: 64,
                         fit: BoxFit.cover,
@@ -2763,6 +2764,7 @@ class _HomeGalleryThumbs extends StatelessWidget {
                   child: Image.network(
                     _adminHomeMediaUrl(preview[index]),
                     headers: authenticatedMediaHeaders(),
+                    cacheWidth: 128,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) =>
                         const Icon(FamilyIcons.brokenImageOutlined, size: 18),
@@ -3621,6 +3623,7 @@ class _HomeGalleryEditor extends StatelessWidget {
                         child: Image.network(
                           _adminHomeMediaUrl(image),
                           headers: authenticatedMediaHeaders(),
+                          cacheWidth: 256,
                           width: 128,
                           height: 104,
                           fit: BoxFit.cover,

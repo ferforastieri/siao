@@ -20,6 +20,9 @@ self.addEventListener('notificationclick', function (event) {
   event.notification.close();
   var url =
     (event.notification.data && event.notification.data.url) || '/';
+  if (typeof url !== 'string' || url.charAt(0) !== '/' || url.indexOf('//') === 0) {
+    url = '/';
+  }
   event.waitUntil(
     (async function () {
       var windows = await clients.matchAll({

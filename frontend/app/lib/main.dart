@@ -23,6 +23,8 @@ import 'features/shell/presentation/app_router.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  PaintingBinding.instance.imageCache.maximumSize = 200;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 64 << 20;
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
@@ -43,7 +45,7 @@ Future<void> main() async {
   final toast = ToastController();
   final updateChecker = UpdateChecker(toast: toast);
   final queryReset = ValueNotifier(0);
-  String? lastUserId;
+  String? lastSessionKey;
   String? lastPreferencesUserId;
   await auth.restoreCachedUser();
   await theme.bootstrap();
@@ -56,24 +58,20 @@ Future<void> main() async {
         theme: theme,
         toast: toast,
         location: location,
-        repository: repository),
+        repository: repository,
+        updateChecker: updateChecker),
   ));
 
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(updateChecker.check());
-    Future<void>(() async {
-      await notifications.requestStartupPermissions();
-      await location.requestStartupPermissions();
-    }).catchError((_) {});
-  });
+  if (UpdateChecker.supportsApkUpdates) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(updateChecker.check());
+    });
+  }
 
   var protectedServicesStarted = false;
   Future<void> startProtectedServices() async {
     if (auth.user == null) return;
-    if (protectedServicesStarted) {
-      unawaited(notifications.ensureDeviceRegistered());
-      return;
-    }
+    if (protectedServicesStarted) return;
     protectedServicesStarted = true;
     unawaited(notifications.bootstrap().catchError((_) {}));
     unawaited(location.bootstrap().catchError((_) {}));
@@ -95,18 +93,29 @@ Future<void> main() async {
           )
           .then((_) {});
 
+  auth.beforeSignOut = () async {
+    await notifications.unsubscribeCurrentDevice();
+  };
+
   auth.addListener(() {
-    final userId = auth.user?.id;
-    if (userId != lastUserId) {
-      lastUserId = userId;
-      if (userId == null) protectedServicesStarted = false;
+    final user = auth.user;
+    final sessionKey =
+        user == null ? null : '${user.id}:${user.tenantKey ?? ''}';
+    if (sessionKey != lastSessionKey) {
+      lastSessionKey = sessionKey;
+      if (user == null) {
+        protectedServicesStarted = false;
+        theme.reset();
+      }
       queryReset.value++;
+      chat.reset();
+      notifications.reset();
+      if (user != null) unawaited(startProtectedServices());
     }
+    final userId = user?.id;
     if (userId != lastPreferencesUserId) {
       lastPreferencesUserId = userId;
-      if (userId == null) {
-        theme.reset();
-      } else {
+      if (userId != null) {
         unawaited(
           repository
               .getPreferences()
@@ -115,7 +124,6 @@ Future<void> main() async {
         );
       }
     }
-    unawaited(startProtectedServices());
   });
 
   Future<void>(() async {
@@ -134,6 +142,7 @@ class MyFamilyApp extends StatefulWidget {
     required this.toast,
     required this.location,
     required this.repository,
+    this.updateChecker,
   });
 
   final AuthController auth;
@@ -143,6 +152,7 @@ class MyFamilyApp extends StatefulWidget {
   final ToastController toast;
   final LocationController location;
   final FamilyRepository repository;
+  final UpdateChecker? updateChecker;
 
   @override
   State<MyFamilyApp> createState() => _MyFamilyAppState();
@@ -151,6 +161,8 @@ class MyFamilyApp extends StatefulWidget {
 class _MyFamilyAppState extends State<MyFamilyApp> {
   late final GoRouter _router;
   late final MusicPlaybackController _music;
+  ThemeData? _cachedTheme;
+  (ThemeMode, AppFontChoice, int, ThemeColorChoice)? _cachedThemeKey;
 
   @override
   void initState() {
@@ -168,6 +180,7 @@ class _MyFamilyAppState extends State<MyFamilyApp> {
       widget.toast,
       widget.repository,
       widget.location,
+      widget.updateChecker,
     );
   }
 
@@ -175,6 +188,25 @@ class _MyFamilyAppState extends State<MyFamilyApp> {
   void dispose() {
     _music.dispose();
     super.dispose();
+  }
+
+  ThemeData _themeFor(ThemeController themes) {
+    final key = (
+      themes.mode,
+      themes.font,
+      themes.primary.toARGB32(),
+      themes.color,
+    );
+    if (_cachedTheme == null || _cachedThemeKey != key) {
+      _cachedThemeKey = key;
+      _cachedTheme = buildAppTheme(
+        color: themes.color,
+        mode: themes.mode,
+        font: themes.font,
+        primary: themes.primary,
+      );
+    }
+    return _cachedTheme!;
   }
 
   @override
@@ -193,12 +225,7 @@ class _MyFamilyAppState extends State<MyFamilyApp> {
               title: 'Sião',
               debugShowCheckedModeBanner: false,
               scrollBehavior: const AppScrollBehavior(),
-              theme: buildAppTheme(
-                color: themes.color,
-                mode: themes.mode,
-                font: themes.font,
-                primary: themes.primary,
-              ),
+              theme: _themeFor(themes),
               routerConfig: _router,
               builder: (context, child) => _AppTextScale(
                 child: ToastOverlay(

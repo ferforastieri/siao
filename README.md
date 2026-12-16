@@ -59,7 +59,7 @@ a mesma coisa.
   revistas e materiais para a família.
 - Jogar quizzes e mini jogos em família.
 - Receber notificações no aplicativo e no navegador.
-- Receber um aviso curto quando houver uma versão nova do app no GitHub.
+- Receber um aviso curto e baixar o APK direto do GitHub pela tela de perfil quando houver uma versão nova do app.
 - Convidar pessoas e definir o que cada uma pode acessar.
 
 ## Arquitetura

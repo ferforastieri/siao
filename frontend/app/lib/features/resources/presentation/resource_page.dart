@@ -961,6 +961,7 @@ class _FamilyAlbumCard extends StatelessWidget {
               Image.network(
                 coverUrl!,
                 headers: authenticatedMediaHeaders(),
+                cacheWidth: 600,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => _fallback(palette),
               )
@@ -1687,6 +1688,7 @@ class _PhotoCard extends StatelessWidget {
                   : Image.network(
                       _photoUrl(item),
                       headers: authenticatedMediaHeaders(),
+                      cacheWidth: 640,
                       fit: BoxFit.cover,
                       loadingBuilder: (context, child, loadingProgress) {
                         if (loadingProgress == null) return child;
@@ -2734,6 +2736,7 @@ class _PhotoViewer extends StatelessWidget {
                                 child: Image.network(
                                   _photoUrl(item),
                                   headers: authenticatedMediaHeaders(),
+                                  cacheWidth: 1600,
                                   fit: BoxFit.contain,
                                   loadingBuilder:
                                       (context, child, loadingProgress) {

@@ -220,17 +220,19 @@ class NotificationsController extends ChangeNotifier {
   String? fcmToken;
   String? pushError;
   bool _bootstrapped = false;
+  bool _listenersBound = false;
   bool _pushListenersBound = false;
   Future<void>? _configurePushFuture;
   String? _pendingUrl;
   bool _pushPermissionRequested = false;
+  Map<String, dynamic>? _webPushSubscription;
 
   int get badgeCount =>
       notifications.where((notification) => !notification.read).length;
 
-  Future<void> bootstrap() async {
-    if (_bootstrapped) return;
-    _bootstrapped = true;
+  void _bindSocketListeners() {
+    if (_listenersBound) return;
+    _listenersBound = true;
     socket.on('notifications.created', (data) {
       if (data is Map) {
         final item = AppNotification.fromJson(Map<String, dynamic>.from(data));
@@ -276,6 +278,47 @@ class NotificationsController extends ChangeNotifier {
         unawaited(configurePush());
       }
     });
+  }
+
+  /// Limpa estado do usuário anterior ao trocar de conta/família.
+  void reset() {
+    notifications.clear();
+    loading = false;
+    pushReady = false;
+    pushError = null;
+    _pendingUrl = null;
+    _bootstrapped = false;
+    _configurePushFuture = null;
+    notifyListeners();
+  }
+
+  Future<void> unsubscribeCurrentDevice() async {
+    final token = fcmToken?.trim();
+    final endpoint = _webPushSubscription?['endpoint']?.toString();
+    if ((token == null || token.isEmpty) &&
+        (endpoint == null || endpoint.isEmpty)) {
+      return;
+    }
+    try {
+      await api
+          .post<Map<String, dynamic>>(
+            '/notifications/unsubscribe',
+            data: {
+              if (endpoint != null && endpoint.isNotEmpty) 'endpoint': endpoint,
+              if (token != null && token.isNotEmpty) 'token': token,
+            },
+          )
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {
+      // Melhor esforço: o logout continua mesmo se a rede falhar.
+    }
+    pushReady = false;
+  }
+
+  Future<void> bootstrap() async {
+    if (_bootstrapped) return;
+    _bootstrapped = true;
+    _bindSocketListeners();
 
     await configurePush();
     try {
@@ -438,6 +481,7 @@ class NotificationsController extends ChangeNotifier {
       if (kIsWeb) {
         final subscription = await subscribeWebPush(AppConfig.webPushPublicKey);
         if (subscription != null) {
+          _webPushSubscription = subscription;
           await _subscribeWebPush(subscription);
           pushReady = true;
           notifyListeners();
