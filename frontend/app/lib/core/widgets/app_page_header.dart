@@ -13,7 +13,7 @@ class AppHeaderActionsScope extends InheritedWidget {
     required this.onTheme,
     required this.notificationCount,
     required this.chatUnreadCount,
-    this.showLogo = false,
+    this.showChat = true,
     required super.child,
   });
 
@@ -23,7 +23,7 @@ class AppHeaderActionsScope extends InheritedWidget {
   final VoidCallback onTheme;
   final int notificationCount;
   final int chatUnreadCount;
-  final bool showLogo;
+  final bool showChat;
 
   static AppHeaderActionsScope? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<AppHeaderActionsScope>();
@@ -37,7 +37,7 @@ class AppHeaderActionsScope extends InheritedWidget {
         onTheme != oldWidget.onTheme ||
         notificationCount != oldWidget.notificationCount ||
         chatUnreadCount != oldWidget.chatUnreadCount ||
-        showLogo != oldWidget.showLogo;
+        showChat != oldWidget.showChat;
   }
 }
 
@@ -101,20 +101,22 @@ class AppPageHeader extends StatelessWidget {
                     palette: palette,
                     desktop: desktop,
                   )
-                : mobileActions?.showLogo == true
-                    ? AppHeaderLogoButton(
-                        onPressed: mobileActions?.onHome ?? () {},
-                        tooltip: 'Início',
-                        semanticsLabel: 'Início',
-                      )
-                    : AppHeaderIconButton(
-                        onPressed: () => mobileActions?.onChat(),
-                        icon: _HeaderBadge(
-                          count: mobileActions?.chatUnreadCount ?? 0,
-                          child: const Icon(FamilyIcons.chatBubbleOutline),
-                        ),
-                        tooltip: 'Conversas',
-                      );
+                : AppHeaderLogoButton(
+                    onPressed: mobileActions?.onHome ?? () {},
+                    tooltip: 'Início',
+                    semanticsLabel: 'Início',
+                  );
+        final chatAction =
+            !desktop && mobileActions != null && mobileActions.showChat
+                ? AppHeaderIconButton(
+                    onPressed: mobileActions.onChat,
+                    icon: _HeaderBadge(
+                      count: mobileActions.chatUnreadCount,
+                      child: const Icon(FamilyIcons.chatBubbleOutline),
+                    ),
+                    tooltip: 'Conversas',
+                  )
+                : null;
         final notification = !desktop && mobileActions != null
             ? AppHeaderIconButton(
                 onPressed: mobileActions.onNotifications,
@@ -168,12 +170,16 @@ class AppPageHeader extends StatelessWidget {
             ],
           ),
         );
+        final trailingActions = <Widget>[
+          if (chatAction != null) chatAction,
+          if (notification != null) notification,
+        ];
         final titleRow = Row(
           children: [
             titleBlock,
-            if (notification != null) ...[
+            for (final trailing in trailingActions) ...[
               const SizedBox(width: 8),
-              notification,
+              trailing,
             ],
           ],
         );
@@ -194,9 +200,9 @@ class AppPageHeader extends StatelessWidget {
                       titleBlock,
                       const SizedBox(width: 8),
                       action,
-                      if (notification != null) ...[
+                      for (final trailing in trailingActions) ...[
                         const SizedBox(width: 8),
-                        notification,
+                        trailing,
                       ],
                     ],
                   );
