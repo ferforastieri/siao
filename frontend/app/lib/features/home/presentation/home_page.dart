@@ -23,11 +23,13 @@ class HomePage extends StatefulWidget {
     required this.repository,
     required this.theme,
     required this.onNavigate,
+    this.user,
   });
 
   final FamilyRepository repository;
   final ThemeController theme;
   final ValueChanged<String> onNavigate;
+  final AppUser? user;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -184,6 +186,10 @@ class _HomePageState extends State<HomePage> {
                           galleryTitleVisible,
                           galleryTitleLayout,
                         );
+                        final shortcuts = _homeShortcuts(
+                          widget.user,
+                          includeLocation: !mobile,
+                        );
                         return Column(
                           children: [
                             if (!mobile && !shortDesktop) ...[
@@ -211,6 +217,13 @@ class _HomePageState extends State<HomePage> {
                                   ],
                                 ],
                               ),
+                            if (shortcuts.isNotEmpty) ...[
+                              const SizedBox(height: 24),
+                              _HomeShortcutBlocks(
+                                shortcuts: shortcuts,
+                                onNavigate: widget.onNavigate,
+                              ),
+                            ],
                           ],
                         );
                       },
@@ -235,6 +248,186 @@ class _HomePageState extends State<HomePage> {
           },
         ),
       ),
+    );
+  }
+}
+
+class _HomeShortcut {
+  const _HomeShortcut({
+    required this.label,
+    required this.description,
+    required this.path,
+    required this.icon,
+  });
+
+  final String label;
+  final String description;
+  final String path;
+  final IconData icon;
+}
+
+List<_HomeShortcut> _homeShortcuts(
+  AppUser? user, {
+  bool includeLocation = false,
+}) {
+  if (user == null) return const [];
+  return [
+    if (user.canAccess('cartas'))
+      const _HomeShortcut(
+        label: 'Carta de Amor',
+        description: 'Cartas e declarações especiais.',
+        path: '/carta-de-amor',
+        icon: FamilyIcons.cardGiftcardOutlined,
+      ),
+    if (user.canAccess('nossaHistoria'))
+      const _HomeShortcut(
+        label: 'Nossa Jornada',
+        description: 'Capítulos e registros da história da família.',
+        path: '/nossa-historia',
+        icon: FamilyIcons.menuBookOutlined,
+      ),
+    if (user.canAccess('jogos'))
+      const _HomeShortcut(
+        label: 'Jogos do Amor',
+        description: 'Jogos simples para se divertir juntos.',
+        path: '/jogos',
+        icon: FamilyIcons.sportsEsportsOutlined,
+      ),
+    if (user.canAccess('listas'))
+      const _HomeShortcut(
+        label: 'Listas',
+        description: 'Compras, tarefas e combinados.',
+        path: '/listas',
+        icon: FamilyIcons.checklistOutlined,
+      ),
+    if (user.canAccess('notas'))
+      const _HomeShortcut(
+        label: 'Notas',
+        description: 'Ideias, lembretes e registros soltos.',
+        path: '/notas',
+        icon: FamilyIcons.stickyNote2Outlined,
+      ),
+    if (includeLocation && user.canAccess('localizacao'))
+      const _HomeShortcut(
+        label: 'Localização',
+        description: 'Mapa da família e bateria de cada pessoa.',
+        path: '/localizacao',
+        icon: FamilyIcons.locationOnOutlined,
+      ),
+  ];
+}
+
+class _HomeShortcutBlocks extends StatelessWidget {
+  const _HomeShortcutBlocks({
+    required this.shortcuts,
+    required this.onNavigate,
+  });
+
+  final List<_HomeShortcut> shortcuts;
+  final ValueChanged<String> onNavigate;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 12.0;
+        final columns = constraints.maxWidth >= 900
+            ? 5
+            : constraints.maxWidth >= 560
+                ? 3
+                : 2;
+        final count = shortcuts.length < columns ? shortcuts.length : columns;
+        final rawWidth = (constraints.maxWidth - gap * (count - 1)) / count;
+        final itemWidth = rawWidth > 220 ? 220.0 : rawWidth;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 2, bottom: 10),
+              child: Text(
+                'Mais do Sião',
+                style: TextStyle(
+                  color: palette.primary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final shortcut in shortcuts)
+                  SizedBox(
+                    width: itemWidth,
+                    height: 132,
+                    child: Material(
+                      color: palette.card.withValues(alpha: .92),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        side: BorderSide(
+                          color: palette.border.withValues(alpha: .8),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => onNavigate(shortcut.path),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: palette.primary.withValues(alpha: .10),
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                                child: Icon(
+                                  shortcut.icon,
+                                  color: palette.primary,
+                                  size: 21,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                shortcut.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: palette.foreground,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.1,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Expanded(
+                                child: Text(
+                                  shortcut.description,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: palette.muted,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.25,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 }

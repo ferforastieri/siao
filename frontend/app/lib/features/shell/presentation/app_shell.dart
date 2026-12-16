@@ -9,7 +9,6 @@ import '../../../core/navigation/app_navigation.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/toast/toast_controller.dart';
-import '../../../core/widgets/app_fixed_header_scroll_view.dart';
 import '../../../core/widgets/app_page_header.dart';
 import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/home_scene.dart';
@@ -53,9 +52,14 @@ class AppShell extends StatelessWidget {
             body: Builder(
               builder: (shellContext) => AppHeaderActionsScope(
                 onNotifications: () => _openNotificationsSheet(shellContext),
+                onChat: () => _openChat(shellContext),
                 onHome: () => shellContext.openAppRoute('/inicio'),
                 onTheme: () => _openThemeSheet(shellContext),
                 notificationCount: notifications.badgeCount,
+                chatUnreadCount:
+                    auth.user == null || auth.user!.canAccess('chat')
+                        ? chat.unreadCount
+                        : 0,
                 child: MusicHostLayer(
                   currentLocation: currentLocation,
                   child: child,
@@ -68,7 +72,6 @@ class AppShell extends StatelessWidget {
                     color: loveBackgroundBottomColor(context),
                     child: _MobileBottomNavigation(
                       auth: auth,
-                      chatUnreadCount: chat.unreadCount,
                       currentLocation: currentLocation,
                       onLogin: () => _openLogin(context),
                     ),
@@ -127,6 +130,19 @@ class AppShell extends StatelessWidget {
     );
   }
 
+  void _openChat(BuildContext context) {
+    final user = auth.user;
+    if (user == null) {
+      _openLogin(context);
+      return;
+    }
+    if (!user.canAccess('chat')) {
+      toast.error('Seu perfil não tem acesso às conversas.');
+      return;
+    }
+    context.openAppRoute('/chat');
+  }
+
   void _openThemeSheet(BuildContext context) {
     showAppSheet<void>(
       context: context,
@@ -161,12 +177,6 @@ class _DesktopMainNavigation extends StatelessWidget {
     final user = auth.user;
     final canPhotos = user == null || user.canAccess('memorias');
     final canMusic = user == null || user.canAccess('playlist');
-    final hasMore = user?.canAccess('cartas') == true ||
-        user?.canAccess('nossaHistoria') == true ||
-        user?.canAccess('jogos') == true ||
-        user?.canAccess('listas') == true ||
-        user?.canAccess('notas') == true ||
-        user?.canAccess('localizacao') == true;
     final canChat = user == null || user.canAccess('chat');
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 760),
@@ -205,7 +215,7 @@ class _DesktopMainNavigation extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: _DesktopChatLogo(
+            child: _DesktopChatButton(
               selected: _isSelected('/chat', currentLocation),
               badgeCount: canChat ? chatUnreadCount : 0,
               onTap: () {
@@ -238,23 +248,17 @@ class _DesktopMainNavigation extends StatelessWidget {
                 ),
                 Flexible(
                   child: _DesktopNavPill(
-                    icon: FamilyIcons.appsOutlined,
-                    selectedIcon: FamilyIcons.apps,
-                    label: 'Mais',
+                    icon: FamilyIcons.personOutline,
+                    selectedIcon: FamilyIcons.person,
+                    label: 'Perfil',
                     selected: currentLocation == '/perfil' ||
-                        currentLocation == '/carta-de-amor' ||
-                        currentLocation == '/nossa-historia' ||
-                        _isSelected('/atalhos/mais', currentLocation) ||
-                        (hasMore &&
-                            (currentLocation == '/jogos' ||
-                                currentLocation == '/listas' ||
-                                currentLocation == '/notas' ||
-                                currentLocation == '/localizacao')),
+                        currentLocation == '/plano' ||
+                        currentLocation.startsWith('/admin'),
                     onTap: () {
                       if (user == null) {
                         onLogin();
                       } else {
-                        context.openAppRoute('/atalhos/mais');
+                        context.openAppRoute('/perfil');
                       }
                     },
                   ),
@@ -268,8 +272,8 @@ class _DesktopMainNavigation extends StatelessWidget {
   }
 }
 
-class _DesktopChatLogo extends StatelessWidget {
-  const _DesktopChatLogo({
+class _DesktopChatButton extends StatelessWidget {
+  const _DesktopChatButton({
     required this.selected,
     required this.badgeCount,
     required this.onTap,
@@ -283,18 +287,18 @@ class _DesktopChatLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     return Tooltip(
-      message: 'Chat',
+      message: 'Conversas',
       child: Semantics(
         button: true,
-        label: 'Abrir chat',
+        label: 'Abrir conversas',
         child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            width: 64,
-            height: 64,
-            padding: const EdgeInsets.all(8),
+            width: 54,
+            height: 54,
+            padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
               color: palette.card,
               shape: BoxShape.circle,
@@ -312,7 +316,11 @@ class _DesktopChatLogo extends StatelessWidget {
             ),
             child: _BadgeIcon(
               count: badgeCount,
-              child: const AppBrandLogo(fit: BoxFit.contain),
+              child: Icon(
+                FamilyIcons.chatBubbleOutline,
+                color: palette.primary,
+                size: 26,
+              ),
             ),
           ),
         ),
@@ -537,13 +545,11 @@ class _ThemeSheet extends StatelessWidget {
 class _MobileBottomNavigation extends StatelessWidget {
   const _MobileBottomNavigation({
     required this.auth,
-    required this.chatUnreadCount,
     required this.currentLocation,
     required this.onLogin,
   });
 
   final AuthController auth;
-  final int chatUnreadCount;
   final String currentLocation;
   final VoidCallback onLogin;
 
@@ -553,12 +559,6 @@ class _MobileBottomNavigation extends StatelessWidget {
     final user = auth.user;
     final canPhotos = user == null || user.canAccess('memorias');
     final canMusic = user == null || user.canAccess('playlist');
-    final hasMore = user?.canAccess('cartas') == true ||
-        user?.canAccess('nossaHistoria') == true ||
-        user?.canAccess('jogos') == true ||
-        user?.canAccess('listas') == true ||
-        user?.canAccess('notas') == true ||
-        user?.canAccess('localizacao') == true;
     return SafeArea(
       top: false,
       child: ClipRRect(
@@ -608,40 +608,44 @@ class _MobileBottomNavigation extends StatelessWidget {
                 ),
                 Expanded(
                   child: Center(
-                    child: InkWell(
-                      onTap: () {
-                        if (user == null) {
-                          onLogin();
-                        } else if (user.canAccess('chat')) {
-                          context.openAppRoute('/chat');
-                        }
-                      },
-                      customBorder: const CircleBorder(),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        width: 58,
-                        height: 58,
-                        padding: const EdgeInsets.all(7),
-                        decoration: BoxDecoration(
-                          color: palette.card,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: _isSelected('/chat', currentLocation)
-                                ? palette.primary
-                                : palette.border,
-                            width: 2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: palette.primary.withValues(alpha: .14),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
+                    child: Tooltip(
+                      message: 'Início',
+                      child: Semantics(
+                        button: true,
+                        label: 'Início',
+                        child: InkWell(
+                          onTap: () {
+                            if (user == null) {
+                              onLogin();
+                            } else {
+                              context.openAppRoute('/inicio');
+                            }
+                          },
+                          customBorder: const CircleBorder(),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            width: 58,
+                            height: 58,
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: palette.card,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: currentLocation == '/inicio'
+                                    ? palette.primary
+                                    : palette.border,
+                                width: 2,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: palette.primary.withValues(alpha: .14),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        child: _BadgeIcon(
-                          count: chatUnreadCount,
-                          child: const AppBrandLogo(fit: BoxFit.contain),
+                            child: const AppBrandLogo(fit: BoxFit.contain),
+                          ),
                         ),
                       ),
                     ),
@@ -661,22 +665,17 @@ class _MobileBottomNavigation extends StatelessWidget {
                   },
                 ),
                 _MobileNavButton(
-                  icon: FamilyIcons.appsOutlined,
-                  selectedIcon: FamilyIcons.apps,
-                  label: 'Mais',
+                  icon: FamilyIcons.personOutline,
+                  selectedIcon: FamilyIcons.person,
+                  label: 'Perfil',
                   selected: currentLocation == '/perfil' ||
-                      currentLocation == '/carta-de-amor' ||
-                      currentLocation == '/nossa-historia' ||
-                      _isSelected('/atalhos/mais', currentLocation) ||
-                      (hasMore &&
-                          (currentLocation == '/jogos' ||
-                              currentLocation == '/listas' ||
-                              currentLocation == '/notas')),
+                      currentLocation == '/plano' ||
+                      currentLocation.startsWith('/admin'),
                   onTap: () {
                     if (user == null) {
                       onLogin();
                     } else {
-                      context.openAppRoute('/atalhos/mais');
+                      context.openAppRoute('/perfil');
                     }
                   },
                 ),
@@ -736,66 +735,6 @@ class _MobileNavButton extends StatelessWidget {
       ),
     );
   }
-}
-
-class MobileOptionsPage extends StatelessWidget {
-  const MobileOptionsPage({
-    super.key,
-    required this.title,
-    required this.items,
-  });
-
-  final String title;
-  final List<MobileOptionItem> items;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [palette.bgStart, palette.bgEnd],
-        ),
-      ),
-      child: AppFixedHeaderScrollView(
-        header: AppPageHeader(
-          title: title,
-          subtitle: 'Escolha uma opção.',
-          icon: FamilyIcons.favoriteOutline,
-        ),
-        headerGap: 12,
-        children: [
-          for (final item in items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: FamilyActionCard(
-                title: item.label,
-                description: item.description,
-                icon: item.icon,
-                onTap: () => context.openAppRoute(item.path),
-                maxWidth: 1200,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class MobileOptionItem {
-  const MobileOptionItem({
-    required this.label,
-    required this.description,
-    required this.path,
-    required this.icon,
-  });
-
-  final String label;
-  final String description;
-  final String path;
-  final IconData icon;
 }
 
 class _BadgeIcon extends StatelessWidget {

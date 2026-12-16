@@ -1,4 +1,3 @@
-import 'package:family_ui/family_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -151,67 +150,14 @@ GoRouter buildRouter(
           ),
           GoRoute(
             path: '/atalhos/mais',
-            pageBuilder: (context, state) => _page(MobileOptionsPage(
-              title: 'Mais opções',
-              items: [
-                if (auth.user != null)
-                  const MobileOptionItem(
-                    label: 'Perfil',
-                    description: 'Sua conta, foto e preferências.',
-                    path: '/perfil',
-                    icon: FamilyIcons.tuneOutlined,
-                  ),
-                if (auth.user?.canAccess('cartas') == true)
-                  const MobileOptionItem(
-                    label: 'Carta de Amor',
-                    description: 'Cartas e declarações especiais.',
-                    path: '/carta-de-amor',
-                    icon: FamilyIcons.cardGiftcardOutlined,
-                  ),
-                if (auth.user?.canAccess('nossaHistoria') == true)
-                  const MobileOptionItem(
-                    label: 'Nossa Jornada',
-                    description:
-                        'Capítulos e registros da história da família.',
-                    path: '/nossa-historia',
-                    icon: FamilyIcons.menuBookOutlined,
-                  ),
-                if (auth.user?.canAccess('jogos') == true)
-                  const MobileOptionItem(
-                    label: 'Jogos do Amor',
-                    description: 'Jogos simples para se divertir juntos.',
-                    path: '/jogos',
-                    icon: FamilyIcons.sportsEsportsOutlined,
-                  ),
-                if (auth.user?.canAccess('listas') == true)
-                  const MobileOptionItem(
-                    label: 'Listas',
-                    description: 'Compras, tarefas e combinados.',
-                    path: '/listas',
-                    icon: FamilyIcons.checklistOutlined,
-                  ),
-                if (auth.user?.canAccess('notas') == true)
-                  const MobileOptionItem(
-                    label: 'Notas',
-                    description: 'Ideias, lembretes e registros soltos.',
-                    path: '/notas',
-                    icon: FamilyIcons.stickyNote2Outlined,
-                  ),
-                if (auth.user?.canAccess('localizacao') == true)
-                  const MobileOptionItem(
-                    label: 'Localização',
-                    description: 'Mapa da família e bateria de cada pessoa.',
-                    path: '/localizacao',
-                    icon: FamilyIcons.locationOnOutlined,
-                  ),
-              ],
-            )),
+            redirect: (context, state) => '/inicio',
           ),
           GoRoute(
             path: '/inicio',
             pageBuilder: (context, state) => _page(HomePage(
               repository: repository,
               theme: theme,
+              user: auth.user,
               onNavigate: (path) {
                 context.openAppRoute(path);
               },
