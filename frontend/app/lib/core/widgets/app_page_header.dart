@@ -137,9 +137,7 @@ class AppPageHeader extends StatelessWidget {
                         height: 1.1,
                       ),
                     ),
-                    if (!desktop &&
-                        subtitle != null &&
-                        subtitle!.isNotEmpty) ...[
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
                       const SizedBox(height: 3),
                       Text(
                         subtitle!,

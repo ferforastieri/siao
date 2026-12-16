@@ -422,7 +422,7 @@ class _ResourcePageState extends State<ResourcePage> {
                   ),
                 )
               : _EmptyResourceState(
-                  title: 'Arquivos ainda está vazio.',
+                  title: 'Nenhuma memória por aqui ainda.',
                   actionLabel: _actionLabelFor(widget.resource),
                   onPressed: () => _openCreate(context),
                 )

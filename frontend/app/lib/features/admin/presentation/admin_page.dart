@@ -268,6 +268,7 @@ class _AdminPageState extends State<AdminPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   header,
+                  const SizedBox(height: 14),
                   Expanded(child: body),
                 ],
               ),
