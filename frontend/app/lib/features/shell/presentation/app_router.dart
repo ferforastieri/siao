@@ -280,7 +280,6 @@ GoRouter buildRouter(
             pageBuilder: (context, state) => _page(ProfilePage(
               auth: auth,
               repository: repository,
-              location: location,
               toast: toast,
             )),
           ),

@@ -1211,7 +1211,7 @@ class _FamilyAdminTab extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Conteúdos da Igreja (SUD)',
+                            'Aba SUD',
                             style: TextStyle(
                               color: palette.foreground,
                               fontSize: 16,
@@ -1220,7 +1220,7 @@ class _FamilyAdminTab extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            'Exibe a aba SUD com hinos, escrituras e materiais da Igreja. Quando desativado, a aba dá lugar a Notas.',
+                            'Ativa a aba SUD com hinos, escrituras e materiais da Igreja. Quando desativada, a aba dá lugar a Notas.',
                             style: TextStyle(
                               color: palette.muted,
                               fontSize: 12.5,
@@ -1232,8 +1232,8 @@ class _FamilyAdminTab extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Switch(
-                      value: tenant?['hideChurchContent'] == true,
-                      onChanged: onHideChurchChanged,
+                      value: tenant?['hideChurchContent'] != true,
+                      onChanged: (enabled) => onHideChurchChanged(!enabled),
                     ),
                   ],
                 ),
