@@ -93,9 +93,24 @@ class AppShell extends StatelessWidget {
         children: [
           _DesktopMainNavigation(
             auth: auth,
-            chatUnreadCount: chat.unreadCount,
             currentLocation: currentLocation,
             onLogin: () => _openLogin(context),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 16),
+              child: AppHeaderIconButton(
+                onPressed: () => _openChat(context),
+                icon: _BadgeIcon(
+                  count: auth.user == null || auth.user!.canAccess('chat')
+                      ? chat.unreadCount
+                      : 0,
+                  child: const Icon(FamilyIcons.chatBubbleOutline),
+                ),
+                tooltip: 'Conversas',
+              ),
+            ),
           ),
           Align(
             alignment: Alignment.centerRight,
@@ -162,13 +177,11 @@ class AppShell extends StatelessWidget {
 class _DesktopMainNavigation extends StatelessWidget {
   const _DesktopMainNavigation({
     required this.auth,
-    required this.chatUnreadCount,
     required this.currentLocation,
     required this.onLogin,
   });
 
   final AuthController auth;
-  final int chatUnreadCount;
   final String currentLocation;
   final VoidCallback onLogin;
 
@@ -177,9 +190,8 @@ class _DesktopMainNavigation extends StatelessWidget {
     final user = auth.user;
     final canPhotos = user == null || user.canAccess('memorias');
     final canMusic = user == null || user.canAccess('playlist');
-    final canChat = user == null || user.canAccess('chat');
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 760),
+      constraints: const BoxConstraints(maxWidth: 700),
       child: Row(
         children: [
           Expanded(
@@ -188,11 +200,17 @@ class _DesktopMainNavigation extends StatelessWidget {
               children: [
                 Flexible(
                   child: _DesktopNavPill(
-                    icon: FamilyIcons.homeOutlined,
-                    selectedIcon: FamilyIcons.home,
-                    label: 'Início',
-                    selected: currentLocation == '/inicio',
-                    onTap: () => context.openAppRoute('/inicio'),
+                    icon: FamilyIcons.locationOnOutlined,
+                    selectedIcon: FamilyIcons.locationOn,
+                    label: 'Localização',
+                    selected: currentLocation == '/localizacao',
+                    onTap: () {
+                      if (user == null) {
+                        onLogin();
+                      } else if (user.canAccess('localizacao')) {
+                        context.openAppRoute('/localizacao');
+                      }
+                    },
                   ),
                 ),
                 Flexible(
@@ -215,16 +233,9 @@ class _DesktopMainNavigation extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: _DesktopChatButton(
-              selected: _isSelected('/chat', currentLocation),
-              badgeCount: canChat ? chatUnreadCount : 0,
-              onTap: () {
-                if (user == null) {
-                  onLogin();
-                } else if (user.canAccess('chat')) {
-                  context.openAppRoute('/chat');
-                }
-              },
+            child: _DesktopHomeLogo(
+              selected: currentLocation == '/inicio',
+              onTap: () => context.openAppRoute('/inicio'),
             ),
           ),
           Expanded(
@@ -272,25 +283,20 @@ class _DesktopMainNavigation extends StatelessWidget {
   }
 }
 
-class _DesktopChatButton extends StatelessWidget {
-  const _DesktopChatButton({
-    required this.selected,
-    required this.badgeCount,
-    required this.onTap,
-  });
+class _DesktopHomeLogo extends StatelessWidget {
+  const _DesktopHomeLogo({required this.selected, required this.onTap});
 
   final bool selected;
-  final int badgeCount;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     return Tooltip(
-      message: 'Conversas',
+      message: 'Início',
       child: Semantics(
         button: true,
-        label: 'Abrir conversas',
+        label: 'Início',
         child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),
@@ -298,7 +304,7 @@ class _DesktopChatButton extends StatelessWidget {
             duration: const Duration(milliseconds: 180),
             width: 54,
             height: 54,
-            padding: const EdgeInsets.all(9),
+            padding: const EdgeInsets.all(7),
             decoration: BoxDecoration(
               color: palette.card,
               shape: BoxShape.circle,
@@ -314,14 +320,7 @@ class _DesktopChatButton extends StatelessWidget {
                 ),
               ],
             ),
-            child: _BadgeIcon(
-              count: badgeCount,
-              child: Icon(
-                FamilyIcons.chatBubbleOutline,
-                color: palette.primary,
-                size: 26,
-              ),
-            ),
+            child: const AppBrandLogo(fit: BoxFit.contain),
           ),
         ),
       ),
@@ -784,10 +783,4 @@ class _BadgeLabel extends StatelessWidget {
       ),
     );
   }
-}
-
-bool _isSelected(String itemPath, String currentLocation) {
-  if (itemPath == '/inicio') return currentLocation == '/inicio';
-  return currentLocation == itemPath ||
-      currentLocation.startsWith('$itemPath/');
 }
