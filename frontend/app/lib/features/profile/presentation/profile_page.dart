@@ -202,7 +202,8 @@ class _SignedProfileCardState extends State<_SignedProfileCard> {
               _ProfileActionTile(
                 icon: FamilyIcons.starRounded,
                 label: 'Plano',
-                description: 'Free, mensal ou anual. Veja os limites e assine.',
+                description:
+                    'Grátis, mensal ou anual. Veja os limites e assine.',
                 onTap: () => context.openAppRoute('/plano'),
               ),
               const SizedBox(height: 10),

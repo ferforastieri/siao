@@ -101,6 +101,43 @@ class AppUser {
   bool canAccess(String key) => isAdmin || access.contains(key);
 }
 
+String planLabel(String? plan) {
+  return switch (plan) {
+    'free' => 'Grátis',
+    'monthly' => 'Mensal',
+    'yearly' => 'Anual',
+    'demo' => 'Demonstração',
+    'early_access' => 'Acesso antecipado',
+    null || '' => '—',
+    _ => plan,
+  };
+}
+
+String subscriptionStatusLabel(String? status) {
+  return switch (status) {
+    'active' => 'Ativa',
+    'past_due' => 'Pagamento pendente',
+    'cancelled' || 'canceled' => 'Cancelada',
+    'trialing' => 'Em teste',
+    'incomplete' => 'Incompleta',
+    'incomplete_expired' => 'Expirada',
+    'unpaid' => 'Não paga',
+    'paused' => 'Pausada',
+    null || '' => '—',
+    _ => status,
+  };
+}
+
+String tenantStatusLabel(String? status) {
+  return switch (status) {
+    'active' => 'Ativa',
+    'suspended' => 'Suspensa',
+    'deleted' => 'Excluída',
+    null || '' => '—',
+    _ => status,
+  };
+}
+
 const appUserRoles = ['husband', 'wife', 'children', 'friends'];
 
 const appFooterItemKeys = [

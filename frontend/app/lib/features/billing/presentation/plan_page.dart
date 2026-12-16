@@ -9,6 +9,7 @@ import '../../../core/widgets/app_page_header.dart';
 import '../../../core/widgets/love_background.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../data/family_repository.dart';
+import '../../../data/models.dart';
 import 'package:family_ui/family_ui.dart';
 
 class PlanPage extends StatefulWidget {
@@ -110,7 +111,7 @@ class _PlanPageState extends State<PlanPage> {
                         final wide = constraints.maxWidth >= 720;
                         final cards = [
                           _PlanCard(
-                            title: 'Free',
+                            title: 'Grátis',
                             price: 'R\$ 0',
                             cadence: 'para sempre',
                             current: currentPlan == 'free',
@@ -133,7 +134,8 @@ class _PlanPageState extends State<PlanPage> {
                                 'Fotos sem limite',
                                 'Todas as funções liberadas',
                               ],
-                              onSelect: opening ? null : () => _checkout('monthly'),
+                              onSelect:
+                                  opening ? null : () => _checkout('monthly'),
                             ),
                           if (byPlan['yearly'] != null)
                             _PlanCard(
@@ -147,7 +149,8 @@ class _PlanPageState extends State<PlanPage> {
                                 'Todas as funções liberadas',
                                 'Melhor custo-benefício',
                               ],
-                              onSelect: opening ? null : () => _checkout('yearly'),
+                              onSelect:
+                                  opening ? null : () => _checkout('yearly'),
                             ),
                         ];
                         return wide
@@ -176,7 +179,7 @@ class _PlanPageState extends State<PlanPage> {
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'O plano Free é o ponto de partida. Você pode mudar de plano quando quiser.',
+                  'O plano Grátis é o ponto de partida. Você pode mudar de plano quando quiser.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: palette.muted, height: 1.4),
                 ),
@@ -202,11 +205,7 @@ class _CurrentPlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = switch (plan) {
-      'monthly' => 'Mensal',
-      'yearly' => 'Anual',
-      _ => 'Free',
-    };
+    final label = planLabel(plan);
     return FamilyCard(
       child: Row(
         children: [

@@ -130,7 +130,7 @@ const landingFaq = [
   ),
   LandingFaq(
     'Quanto custa?',
-    'Há um plano Free para começar e planos mensal e anual para liberar todas '
+    'Há um plano Grátis para começar e planos mensal e anual para liberar todas '
         'as funções. Os valores atuais estão na seção de planos e dentro do app.',
   ),
 ];
@@ -138,7 +138,7 @@ const landingFaq = [
 const pricingKicker = 'Planos';
 const pricingTitle = 'Comece grátis. Amplie quando fizer sentido.';
 const pricingLede =
-    'Comece no Free. Libere todas as funções quando fizer sentido.';
+    'Comece no Grátis. Libere todas as funções quando fizer sentido.';
 
 class LandingPlan {
   const LandingPlan({
@@ -160,7 +160,7 @@ class LandingPlan {
 
 const landingPlans = [
   LandingPlan(
-    name: 'Free',
+    name: 'Grátis',
     price: r'R$ 0',
     cadence: 'para sempre',
     description: 'Comece sem pagar nada.',

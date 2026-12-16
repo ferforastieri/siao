@@ -623,9 +623,20 @@ class _ResourcePageState extends State<ResourcePage> {
       );
       return;
     }
-    showAppSheet<void>(
+    showDialog<void>(
       context: context,
-      builder: (_) => _PhotoViewer(item: item),
+      barrierColor: Colors.black.withValues(alpha: .86),
+      builder: (dialogContext) => _PhotoViewer(
+        item: item,
+        onEdit: () {
+          Navigator.of(dialogContext).pop();
+          _openEdit(item);
+        },
+        onDelete: () {
+          Navigator.of(dialogContext).pop();
+          unawaited(_deleteItem(item));
+        },
+      ),
     );
   }
 }
@@ -1654,79 +1665,81 @@ class _PhotoCard extends StatelessWidget {
     final isDocument = item.tipo == 'arquivo';
     final fileName = _fileNameFor(item);
     final description = item.subtitle.trim();
+    final preview = InkWell(
+      onTap: () => onView(item),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (isDocument)
+            _DocumentPreview(
+              fileName: fileName,
+              palette: palette,
+            )
+          else
+            ColoredBox(
+              color: palette.primary.withValues(alpha: .08),
+              child: item.tipo == 'video'
+                  ? Icon(
+                      FamilyIcons.playCircleFill,
+                      color: palette.primary,
+                      size: 64,
+                    )
+                  : Image.network(
+                      _photoUrl(item),
+                      headers: authenticatedMediaHeaders(),
+                      fit: BoxFit.cover,
+                      loadingBuilder: (context, child, loadingProgress) {
+                        if (loadingProgress == null) return child;
+                        return const Center(
+                          child: SkeletonBox(
+                            width: 120,
+                            height: 120,
+                            borderRadius: 18,
+                          ),
+                        );
+                      },
+                      errorBuilder: (_, __, ___) => Icon(
+                        FamilyIcons.photo,
+                        color: palette.primary,
+                        size: 48,
+                      ),
+                    ),
+            ),
+        ],
+      ),
+    );
+    if (!isDocument) {
+      return FamilyCard(
+        padding: EdgeInsets.zero,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: preview,
+        ),
+      );
+    }
     return FamilyCard(
       padding: EdgeInsets.zero,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: Column(
           children: [
-            Expanded(
-              child: InkWell(
-                onTap: () => onView(item),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (isDocument)
-                      _DocumentPreview(
-                        fileName: fileName,
-                        palette: palette,
-                      )
-                    else
-                      ColoredBox(
-                        color: palette.primary.withValues(alpha: .08),
-                        child: item.tipo == 'video'
-                            ? Icon(
-                                FamilyIcons.playCircleFill,
-                                color: palette.primary,
-                                size: 64,
-                              )
-                            : Image.network(
-                                _photoUrl(item),
-                                headers: authenticatedMediaHeaders(),
-                                fit: BoxFit.cover,
-                                loadingBuilder:
-                                    (context, child, loadingProgress) {
-                                  if (loadingProgress == null) return child;
-                                  return const Center(
-                                    child: SkeletonBox(
-                                      width: 120,
-                                      height: 120,
-                                      borderRadius: 18,
-                                    ),
-                                  );
-                                },
-                                errorBuilder: (_, __, ___) => Icon(
-                                  FamilyIcons.photo,
-                                  color: palette.primary,
-                                  size: 48,
-                                ),
-                              ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            Expanded(child: preview),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 12, 8, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    isDocument
-                        ? (fileName.isNotEmpty ? fileName : 'Arquivo')
-                        : (description.isEmpty
-                            ? 'Adicione uma descrição...'
-                            : description),
+                    fileName.isNotEmpty ? fileName : 'Arquivo',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: isDocument ? palette.foreground : palette.muted,
-                      fontWeight:
-                          isDocument ? FontWeight.w800 : FontWeight.normal,
+                      color: palette.foreground,
+                      fontWeight: FontWeight.w800,
                       height: 1.35,
                     ),
                   ),
-                  if (isDocument && description.isNotEmpty) ...[
+                  if (description.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
                       description,
@@ -2556,9 +2569,11 @@ class _EnvelopePainter extends CustomPainter {
 }
 
 class _PhotoViewer extends StatelessWidget {
-  const _PhotoViewer({required this.item});
+  const _PhotoViewer({required this.item, this.onEdit, this.onDelete});
 
   final FamilyItem item;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   Future<void> _openFile() async {
     final uri = Uri.tryParse(_photoUrl(item));
@@ -2566,94 +2581,212 @@ class _PhotoViewer extends StatelessWidget {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  String get _dateLabel {
+    final raw = item.data['data']?.toString().split('T').first ?? '';
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return '';
+    return '${parsed.day.toString().padLeft(2, '0')}/'
+        '${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
     final isDocument = item.tipo == 'arquivo';
     final fileName = _fileNameFor(item);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 760),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            item.album,
-            style: TextStyle(
-              color: palette.primary,
-              fontWeight: FontWeight.w900,
-              fontSize: 22,
-            ),
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: isDocument
-                ? Container(
-                    padding: const EdgeInsets.symmetric(vertical: 28),
-                    color: palette.primary.withValues(alpha: .08),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          _iconForExtension(_fileExtension(fileName)),
-                          color: palette.primary,
-                          size: 72,
+    final description = item.subtitle.trim();
+    final date = _dateLabel;
+    final isVideo = item.tipo == 'video';
+    return Dialog(
+      insetPadding: const EdgeInsets.all(12),
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 960,
+          maxHeight: MediaQuery.sizeOf(context).height * .92,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: ColoredBox(
+            color: const Color(0xFF121212),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        tooltip: 'Fechar',
+                        icon:
+                            const Icon(FamilyIcons.close, color: Colors.white),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          isDocument && fileName.isNotEmpty
+                              ? fileName
+                              : item.album,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
                         ),
-                        const SizedBox(height: 10),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Text(
-                            fileName,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 16,
+                      ),
+                      if (onEdit != null)
+                        IconButton(
+                          onPressed: onEdit,
+                          tooltip: 'Editar',
+                          icon: const Icon(
+                            FamilyIcons.editOutlined,
+                            color: Colors.white,
+                          ),
+                        ),
+                      if (onDelete != null)
+                        IconButton(
+                          onPressed: onDelete,
+                          tooltip: 'Excluir',
+                          icon: const Icon(
+                            FamilyIcons.deleteOutline,
+                            color: Colors.white,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: isDocument
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _iconForExtension(
+                                    _fileExtension(fileName),
+                                  ),
+                                  color: Colors.white70,
+                                  size: 72,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  fileName,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _fileTypeLabel(item),
+                                  style: const TextStyle(
+                                    color: Colors.white60,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                FamilyFilledButton.icon(
+                                  onPressed: _openFile,
+                                  icon: const Icon(
+                                    FamilyIcons.openInNew,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Abrir arquivo'),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _fileTypeLabel(item),
-                          style: TextStyle(
-                            color: palette.muted,
-                            fontWeight: FontWeight.w700,
+                        )
+                      : isVideo
+                          ? InkWell(
+                              onTap: _openFile,
+                              child: const Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      FamilyIcons.playCircleFill,
+                                      color: Colors.white,
+                                      size: 84,
+                                    ),
+                                    SizedBox(height: 10),
+                                    Text(
+                                      'Abrir vídeo',
+                                      style: TextStyle(
+                                        color: Colors.white70,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : InteractiveViewer(
+                              minScale: 1,
+                              maxScale: 5,
+                              child: SizedBox.expand(
+                                child: Image.network(
+                                  _photoUrl(item),
+                                  headers: authenticatedMediaHeaders(),
+                                  fit: BoxFit.contain,
+                                  loadingBuilder:
+                                      (context, child, loadingProgress) {
+                                    if (loadingProgress == null) return child;
+                                    return const Center(
+                                      child: CircularProgressIndicator(
+                                        color: Colors.white,
+                                      ),
+                                    );
+                                  },
+                                  errorBuilder: (_, __, ___) => const Center(
+                                    child: Icon(
+                                      FamilyIcons.brokenImageOutlined,
+                                      color: Colors.white54,
+                                      size: 56,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                ),
+                if (description.isNotEmpty || date.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (description.isNotEmpty)
+                          Text(
+                            description,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              height: 1.35,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        FamilyFilledButton.icon(
-                          onPressed: _openFile,
-                          icon: const Icon(FamilyIcons.openInNew, size: 18),
-                          label: const Text('Abrir arquivo'),
-                        ),
+                        if (description.isNotEmpty && date.isNotEmpty)
+                          const SizedBox(height: 4),
+                        if (date.isNotEmpty)
+                          Text(
+                            date,
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 12,
+                            ),
+                          ),
                       ],
                     ),
-                  )
-                : item.tipo == 'video'
-                    ? Container(
-                        height: 260,
-                        color: palette.primary.withValues(alpha: .08),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          FamilyIcons.playCircleFill,
-                          color: palette.primary,
-                          size: 72,
-                        ),
-                      )
-                    : Image.network(
-                        _photoUrl(item),
-                        headers: authenticatedMediaHeaders(),
-                        fit: BoxFit.contain,
-                      ),
-          ),
-          if (item.subtitle.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(
-              item.subtitle,
-              style: TextStyle(color: palette.muted, height: 1.4),
+                  ),
+              ],
             ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }

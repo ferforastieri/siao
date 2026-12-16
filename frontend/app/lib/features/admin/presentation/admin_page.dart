@@ -1242,15 +1242,17 @@ class _FamilyAdminTab extends StatelessWidget {
                     const SizedBox(height: 20),
                     _FamilyInfoRow(
                       label: 'Plano',
-                      value: tenant?['planCode']?.toString() ?? '—',
+                      value: planLabel(tenant?['planCode']?.toString()),
                     ),
                     _FamilyInfoRow(
                       label: 'Assinatura',
-                      value: tenant?['subscriptionStatus']?.toString() ?? '—',
+                      value: subscriptionStatusLabel(
+                        tenant?['subscriptionStatus']?.toString(),
+                      ),
                     ),
                     _FamilyInfoRow(
                       label: 'Status',
-                      value: tenant?['status']?.toString() ?? '—',
+                      value: tenantStatusLabel(tenant?['status']?.toString()),
                     ),
                   ],
                 ),
@@ -1367,9 +1369,9 @@ class _PlatformAdminTab extends StatelessWidget {
                 icon: FamilyIcons.homeWorkOutlined,
                 title: tenant['name']?.toString() ?? 'Família',
                 subtitle:
-                    '${tenant['slug'] ?? '—'} • ${tenant['status'] ?? '—'}',
+                    '${tenant['slug'] ?? '—'} • ${tenantStatusLabel(tenant['status']?.toString())}',
                 trailing: Text(
-                  tenant['planCode']?.toString() ?? '—',
+                  planLabel(tenant['planCode']?.toString()),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               );
