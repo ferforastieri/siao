@@ -154,9 +154,9 @@ const _heroPreviews = [
     semanticsLabel: 'Tela de músicas do app Sião no celular',
   ),
   _HeroPreview(
-    asset: 'assets/brand/landing/mobile-more.webp',
-    title: 'Mais',
-    semanticsLabel: 'Tela de mais opções do app Sião no celular',
+    asset: 'assets/brand/landing/mobile-profile.webp',
+    title: 'Perfil',
+    semanticsLabel: 'Tela de perfil do app Sião no celular',
   ),
 ];
 
