@@ -482,7 +482,7 @@ class _CollectionCoverCard extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 210),
               child: AspectRatio(
-                aspectRatio: 0.8,
+                aspectRatio: 0.75,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),

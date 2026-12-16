@@ -97,53 +97,65 @@ class AppPageHeader extends StatelessWidget {
                     tooltip: 'Início',
                     semanticsLabel: 'Início',
                   );
-        final titleRow = Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            leading,
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: palette.foreground,
-                      fontSize: desktop ? 24 : 21,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -.35,
-                      height: 1.1,
-                    ),
-                  ),
-                  if (!desktop && subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle!,
-                      softWrap: true,
-                      style: TextStyle(
-                        color: palette.muted,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (!desktop && mobileActions != null) ...[
-              const SizedBox(width: 8),
-              AppHeaderIconButton(
+        final notification = !desktop && mobileActions != null
+            ? AppHeaderIconButton(
                 onPressed: mobileActions.onNotifications,
                 icon: _HeaderBadge(
                   count: mobileActions.notificationCount,
                   child: const Icon(FamilyIcons.notificationsOutlined),
                 ),
                 tooltip: 'Notificações',
+              )
+            : null;
+        final titleBlock = Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              leading,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.foreground,
+                        fontSize: desktop ? 24 : 21,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -.35,
+                        height: 1.1,
+                      ),
+                    ),
+                    if (!desktop &&
+                        subtitle != null &&
+                        subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle!,
+                        softWrap: true,
+                        style: TextStyle(
+                          color: palette.muted,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
+            ],
+          ),
+        );
+        final titleRow = Row(
+          children: [
+            titleBlock,
+            if (notification != null) ...[
+              const SizedBox(width: 8),
+              notification,
             ],
           ],
         );
@@ -161,9 +173,13 @@ class AppPageHeader extends StatelessWidget {
                   )
                 : Row(
                     children: [
-                      Expanded(child: titleRow),
-                      const SizedBox(width: 12),
+                      titleBlock,
+                      const SizedBox(width: 8),
                       action,
+                      if (notification != null) ...[
+                        const SizedBox(width: 8),
+                        notification,
+                      ],
                     ],
                   );
 

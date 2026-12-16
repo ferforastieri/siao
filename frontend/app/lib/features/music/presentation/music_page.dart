@@ -803,8 +803,6 @@ class _MusicPageState extends State<MusicPage> {
                   mainAxisExtent: itemWidth + 96,
                 ),
                 children: [
-                  if (query.isEmpty)
-                    _CreatePlaylistCard(onTap: _openCreatePlaylist),
                   for (final playlist in playlists)
                     Builder(
                       builder: (_) {
@@ -1326,65 +1324,6 @@ class _PlaylistCard extends StatelessWidget {
   }
 }
 
-class _CreatePlaylistCard extends StatelessWidget {
-  const _CreatePlaylistCard({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: Container(
-              decoration: BoxDecoration(
-                color: palette.primary.withValues(alpha: .08),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: palette.primary.withValues(alpha: .28),
-                ),
-              ),
-              child: Icon(
-                Icons.playlist_add_rounded,
-                color: palette.primary,
-                size: 52,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Nova playlist',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: palette.foreground,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Crie uma playlist da família',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _HymnCollectionCard extends StatelessWidget {
   const _HymnCollectionCard({required this.collection, required this.onTap});
 
@@ -1418,6 +1357,7 @@ class _HymnCollectionCard extends StatelessWidget {
                 child: Image.asset(
                   hymnCollectionCoverAsset(collection.id),
                   fit: BoxFit.cover,
+                  alignment: Alignment.topCenter,
                   filterQuality: FilterQuality.high,
                 ),
               ),
