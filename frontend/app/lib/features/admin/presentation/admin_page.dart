@@ -13,7 +13,6 @@ import '../../../core/widgets/app_brand.dart';
 import '../../../core/query/app_query.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
-import '../../../core/widgets/app_fixed_header_scroll_view.dart';
 import '../../../core/widgets/app_page_header.dart';
 import '../../../core/widgets/app_infinite_loader.dart';
 import '../../../core/widgets/app_sheet.dart';
@@ -89,7 +88,7 @@ class _AdminPageState extends State<AdminPage> {
           _AdminSection.stats,
           _AdminSection.home,
         ]
-      : const [_AdminSection.platform];
+      : const [_AdminSection.platform, _AdminSection.platformSettings];
 
   @override
   void initState() {
@@ -208,25 +207,34 @@ class _AdminPageState extends State<AdminPage> {
     }
   }
 
+  void _selectSection(_AdminSection value) {
+    setState(() => selected = value);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return LoveBackground(
-      child: AppFixedHeaderScrollView(
-        header: AppPageHeader(
-          title: _familyMode ? 'Administrar família' : 'Administrar site',
-          subtitle: selected.label,
-          icon: _familyMode
-              ? FamilyIcons.homeOutlined
-              : FamilyIcons.adminPanelSettingsOutlined,
-          onBack: _backToAdmin,
-          actionLabel: _sectionsForMode.length > 1 ? 'Seções' : null,
-          actionIcon:
-              _sectionsForMode.length > 1 ? FamilyIcons.tuneOutlined : null,
-          inlineAction: true,
-          onAction: _sectionsForMode.length > 1 ? _openSectionPicker : null,
-        ),
-        children: [
-          AppQuery<_AdminData>(
+    final desktop = MediaQuery.sizeOf(context).width >= 860;
+    final header = AppPageHeader(
+      title: _familyMode ? 'Administrar família' : 'Administrar site',
+      subtitle: selected.label,
+      icon: _familyMode
+          ? FamilyIcons.homeOutlined
+          : FamilyIcons.adminPanelSettingsOutlined,
+      onBack: _backToAdmin,
+    );
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_sectionsForMode.length > 1) ...[
+          _AdminSectionTabs(
+            sections: _sectionsForMode,
+            selected: selected,
+            onSelected: _selectSection,
+          ),
+          const SizedBox(height: 12),
+        ],
+        Expanded(
+          child: AppQuery<_AdminData>(
             queryKey: QueryKeys.adminPage(
               usersPage: usersPage,
               notificationsPage: notificationsPage,
@@ -242,51 +250,43 @@ class _AdminPageState extends State<AdminPage> {
               _applyAdminData(data);
               return _AdminScaffold(
                 error: loadError,
-                child: SizedBox(
-                  height: MediaQuery.sizeOf(context).width >= 860 ? 720 : 640,
-                  child: _sectionContent(),
-                ),
+                child: _sectionContent(),
               );
             },
           ),
-        ],
-      ),
-    );
-  }
-
-  void _selectSection(_AdminSection value) {
-    setState(() => selected = value);
-  }
-
-  void _openSectionPicker() {
-    showAppSheet<void>(
-      context: context,
-      builder: (sheetContext) => SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Áreas administrativas',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 12),
-            for (final section in _sectionsForMode)
-              ListTile(
-                leading: Icon(section.icon),
-                title: Text(section.label),
-                trailing: selected == section
-                    ? const Icon(FamilyIcons.checkCircle)
-                    : null,
-                onTap: () {
-                  _selectSection(section);
-                  Navigator.of(sheetContext).pop();
-                },
-              ),
-          ],
         ),
+      ],
+    );
+    if (desktop) {
+      return LoveBackground(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1200),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  header,
+                  Expanded(child: body),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return LoveBackground(
+      child: Column(
+        children: [
+          header,
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+              child: body,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -384,12 +384,15 @@ class _AdminPageState extends State<AdminPage> {
         ),
       _AdminSection.platform => _PlatformAdminTab(
           tenants: platformTenants,
-          onOpenSettings: _openPlatformSettings,
           loading: false,
           pagination: _pagination(
             platformPagination,
             (page) => platformPage = page,
           ),
+        ),
+      _AdminSection.platformSettings => _PlatformSettingsTab(
+          repository: widget.repository,
+          toast: widget.toast,
         ),
       _AdminSection.home => _HomeSettingsAdminTab(
           events: homeEvents,
@@ -442,16 +445,6 @@ class _AdminPageState extends State<AdminPage> {
     await widget.repository.deleteUser(user.id);
     widget.toast.backendSuccess(widget.repository.takeMessage());
     _invalidateAdmin();
-  }
-
-  Future<void> _openPlatformSettings() async {
-    await showAppSheet<void>(
-      context: context,
-      builder: (_) => _PlatformSettingsSheet(
-        repository: widget.repository,
-        toast: widget.toast,
-      ),
-    );
   }
 
   Future<void> _uploadFamilyLogo() async {
@@ -753,7 +746,8 @@ enum _AdminSection {
   games,
   stats,
   home,
-  platform
+  platform,
+  platformSettings
 }
 
 class _AdminScaffold extends StatelessWidget {
@@ -774,7 +768,78 @@ class _AdminScaffold extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: _AdminErrorBanner(message: error!),
             ),
-          child,
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdminSectionTabs extends StatelessWidget {
+  const _AdminSectionTabs({
+    required this.sections,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<_AdminSection> sections;
+  final _AdminSection selected;
+  final ValueChanged<_AdminSection> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var index = 0; index < sections.length; index++) ...[
+            if (index > 0) const SizedBox(width: 8),
+            Builder(
+              builder: (context) {
+                final section = sections[index];
+                final isSelected = section == selected;
+                return SizedBox(
+                  height: 40,
+                  child: Material(
+                    color: isSelected
+                        ? palette.primary
+                        : palette.primary.withValues(alpha: .08),
+                    borderRadius: BorderRadius.circular(999),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => onSelected(section),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              section.icon,
+                              size: 17,
+                              color:
+                                  isSelected ? Colors.white : palette.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              section.label,
+                              style: TextStyle(
+                                color: isSelected
+                                    ? Colors.white
+                                    : palette.foreground,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
         ],
       ),
     );
@@ -897,7 +962,8 @@ extension _AdminSectionView on _AdminSection {
         _AdminSection.games => 'Jogos',
         _AdminSection.stats => 'Estatísticas',
         _AdminSection.home => 'Home',
-        _AdminSection.platform => 'Plataforma',
+        _AdminSection.platform => 'Famílias',
+        _AdminSection.platformSettings => 'Configurações',
       };
 
   IconData get icon => switch (this) {
@@ -907,7 +973,8 @@ extension _AdminSectionView on _AdminSection {
         _AdminSection.games => FamilyIcons.sportsEsportsOutlined,
         _AdminSection.stats => FamilyIcons.queryStatsOutlined,
         _AdminSection.home => FamilyIcons.homeOutlined,
-        _AdminSection.platform => FamilyIcons.adminPanelSettingsOutlined,
+        _AdminSection.platform => FamilyIcons.peopleOutline,
+        _AdminSection.platformSettings => FamilyIcons.tuneOutlined,
       };
 }
 
@@ -1272,26 +1339,19 @@ class _PlatformAdminTab extends StatelessWidget {
     required this.tenants,
     required this.loading,
     required this.pagination,
-    required this.onOpenSettings,
   });
 
   final List<Map<String, dynamic>> tenants;
   final bool loading;
   final Widget? pagination;
-  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _AdminToolbar(
-          title: 'Site',
-          subtitle: 'Famílias cadastradas e configurações do site.',
-          action: FamilyFilledButton.icon(
-            onPressed: onOpenSettings,
-            icon: const Icon(FamilyIcons.tuneOutlined),
-            label: const Text('Configurações'),
-          ),
+        const _AdminToolbar(
+          title: 'Famílias',
+          subtitle: 'Famílias cadastradas na plataforma.',
         ),
         Expanded(
           child: _AdminSectionBody(
@@ -1418,8 +1478,8 @@ class _InviteMemberSheetState extends State<_InviteMemberSheet> {
   }
 }
 
-class _PlatformSettingsSheet extends StatefulWidget {
-  const _PlatformSettingsSheet({
+class _PlatformSettingsTab extends StatefulWidget {
+  const _PlatformSettingsTab({
     required this.repository,
     required this.toast,
   });
@@ -1428,10 +1488,10 @@ class _PlatformSettingsSheet extends StatefulWidget {
   final ToastController toast;
 
   @override
-  State<_PlatformSettingsSheet> createState() => _PlatformSettingsSheetState();
+  State<_PlatformSettingsTab> createState() => _PlatformSettingsTabState();
 }
 
-class _PlatformSettingsSheetState extends State<_PlatformSettingsSheet> {
+class _PlatformSettingsTabState extends State<_PlatformSettingsTab> {
   final terms = TextEditingController();
   final privacy = TextEditingController();
   bool loading = true;
@@ -1503,7 +1563,7 @@ class _PlatformSettingsSheetState extends State<_PlatformSettingsSheet> {
         privacy: privacy.text,
       );
       widget.toast.backendSuccess(widget.repository.takeMessage());
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) setState(() => saving = false);
     } catch (error) {
       widget.toast.error(error.toString());
       if (mounted) setState(() => saving = false);
@@ -1513,81 +1573,79 @@ class _PlatformSettingsSheetState extends State<_PlatformSettingsSheet> {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 720),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const AppSheetHeader(
-              title: 'Configurações do site',
-              subtitle: 'Logo global, termos de uso e privacidade.',
-              icon: FamilyIcons.tuneOutlined,
-            ),
-            const SizedBox(height: 18),
-            FamilyCard(
-              child: Row(
-                children: [
-                  ClipOval(
-                    child: Image.network(
-                      AppConfig.apiUri(
-                        '/public/branding/logo?v=${logoVersion ?? 0}',
-                      ).toString(),
-                      width: 64,
-                      height: 64,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Icon(
-                        FamilyIcons.imageOutlined,
-                        size: 38,
+    return Column(
+      children: [
+        const _AdminToolbar(
+          title: 'Configurações do site',
+          subtitle: 'Logo global, termos de uso e privacidade.',
+        ),
+        Expanded(
+          child: ListView(
+            padding: _adminListPadding,
+            children: [
+              FamilyCard(
+                child: Row(
+                  children: [
+                    ClipOval(
+                      child: Image.network(
+                        AppConfig.apiUri(
+                          '/public/branding/logo?v=${logoVersion ?? 0}',
+                        ).toString(),
+                        width: 64,
+                        height: 64,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          FamilyIcons.imageOutlined,
+                          size: 38,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      'Logo global exibido para toda a plataforma.',
-                      style: TextStyle(color: palette.muted, height: 1.35),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        'Logo global exibido para toda a plataforma.',
+                        style: TextStyle(color: palette.muted, height: 1.35),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  FamilyOutlinedButton.icon(
-                    onPressed: uploading ? null : _uploadLogo,
-                    icon: const Icon(FamilyIcons.uploadFile),
-                    label: Text(uploading ? 'Enviando...' : 'Alterar'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            if (loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 30),
-                child: Center(child: SkeletonBox(height: 200)),
-              )
-            else ...[
-              FamilyTextField(
-                controller: terms,
-                label: 'Termos de uso',
-                maxLines: 10,
-                minLines: 6,
-              ),
-              const SizedBox(height: 14),
-              FamilyTextField(
-                controller: privacy,
-                label: 'Política de privacidade',
-                maxLines: 10,
-                minLines: 6,
+                    const SizedBox(width: 10),
+                    FamilyOutlinedButton.icon(
+                      onPressed: uploading ? null : _uploadLogo,
+                      icon: const Icon(FamilyIcons.uploadFile),
+                      label: Text(uploading ? 'Enviando...' : 'Alterar'),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 18),
-              FamilyFilledButton(
-                onPressed: saving ? null : _save,
-                child: Text(saving ? 'Salvando...' : 'Salvar conteúdo legal'),
-              ),
+              if (loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 30),
+                  child: Center(child: SkeletonBox(height: 200)),
+                )
+              else ...[
+                FamilyTextField(
+                  controller: terms,
+                  label: 'Termos de uso',
+                  maxLines: 10,
+                  minLines: 6,
+                ),
+                const SizedBox(height: 14),
+                FamilyTextField(
+                  controller: privacy,
+                  label: 'Política de privacidade',
+                  maxLines: 10,
+                  minLines: 6,
+                ),
+                const SizedBox(height: 18),
+                FamilyFilledButton(
+                  onPressed: saving ? null : _save,
+                  child: Text(saving ? 'Salvando...' : 'Salvar conteúdo legal'),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

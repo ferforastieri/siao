@@ -242,6 +242,7 @@ class _ChatPageState extends State<ChatPage> {
             final sidebar = _ConversationList(
               chat: widget.chat,
               auth: widget.auth,
+              showHeader: false,
             );
             final messages = _MessagePane(
               chat: widget.chat,
@@ -300,29 +301,46 @@ class _ChatPageState extends State<ChatPage> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1200),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: palette.card,
-                      border: Border.all(color: palette.border),
-                      borderRadius: BorderRadius.circular(8),
-                      boxShadow: [
-                        BoxShadow(
-                          color: palette.primary.withValues(alpha: .08),
-                          blurRadius: 18,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Row(
-                        children: [
-                          SizedBox(width: 330, child: sidebar),
-                          VerticalDivider(width: 1, color: palette.border),
-                          Expanded(child: messages),
-                        ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const AppPageHeader(
+                        title: 'Conversas',
+                        subtitle: 'Conversas da família.',
+                        icon: FamilyIcons.chatBubbleOutline,
+                        showBackButton: false,
                       ),
-                    ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: palette.card,
+                            border: Border.all(color: palette.border),
+                            borderRadius: BorderRadius.circular(8),
+                            boxShadow: [
+                              BoxShadow(
+                                color: palette.primary.withValues(alpha: .08),
+                                blurRadius: 18,
+                                offset: const Offset(0, 10),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Row(
+                              children: [
+                                SizedBox(width: 330, child: sidebar),
+                                VerticalDivider(
+                                  width: 1,
+                                  color: palette.border,
+                                ),
+                                Expanded(child: messages),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -408,11 +426,13 @@ class _ConversationList extends StatefulWidget {
     required this.chat,
     required this.auth,
     this.onConversationSelected,
+    this.showHeader = true,
   });
 
   final ChatController chat;
   final AuthController auth;
   final ValueChanged<ChatConversation>? onConversationSelected;
+  final bool showHeader;
 
   @override
   State<_ConversationList> createState() => _ConversationListState();
@@ -482,12 +502,13 @@ class _ConversationListState extends State<_ConversationList> {
       });
     return Column(
       children: [
-        const AppPageHeader(
-          title: 'Conversas',
-          icon: FamilyIcons.chatBubbleOutline,
-        ),
+        if (widget.showHeader)
+          const AppPageHeader(
+            title: 'Conversas',
+            icon: FamilyIcons.chatBubbleOutline,
+          ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+          padding: EdgeInsets.fromLTRB(14, widget.showHeader ? 12 : 14, 14, 10),
           child: FamilyTextField(
             controller: searchController,
             textInputAction: TextInputAction.search,

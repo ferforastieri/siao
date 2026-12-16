@@ -187,7 +187,7 @@ class _ResourcePageState extends State<ResourcePage> {
     final controller = widget.headerController;
     if (!widget.embedded || controller == null) return;
     final album = _selectedAlbum;
-    final rootTitle = widget.resource == 'fotos' ? 'Conteúdo' : widget.title;
+    final rootTitle = widget.resource == 'fotos' ? 'Memórias' : widget.title;
     final rootSubtitle = widget.resource == 'fotos'
         ? 'Arquivos e álbuns da família.'
         : _subtitleFor(widget.resource);

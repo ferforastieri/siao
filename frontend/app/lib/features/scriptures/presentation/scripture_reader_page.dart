@@ -58,20 +58,29 @@ class _ScriptureLibraryPageState extends State<ScriptureLibraryPage> {
           }
           final catalog = snapshot.data!;
           final palette = Theme.of(context).extension<AppPalette>()!;
+          final desktop = MediaQuery.sizeOf(context).width >= 860;
           return LayoutBuilder(
             builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 720
-                  ? 5
-                  : constraints.maxWidth >= 520
-                      ? 4
-                      : 3;
+              final wide = constraints.maxWidth >= 900;
+              final columns = wide
+                  ? 6
+                  : constraints.maxWidth >= 720
+                      ? 5
+                      : constraints.maxWidth >= 520
+                          ? 4
+                          : 3;
               return GridView.builder(
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
+                padding: EdgeInsets.fromLTRB(
+                  desktop ? 0 : 18,
+                  14,
+                  desktop ? 0 : 18,
+                  32,
+                ),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   crossAxisSpacing: 14,
                   mainAxisSpacing: 16,
-                  childAspectRatio: 0.56,
+                  childAspectRatio: wide ? 0.64 : 0.56,
                 ),
                 itemCount: catalog.volumes.length,
                 itemBuilder: (context, index) {
@@ -263,6 +272,7 @@ class _ScriptureVolumePageState extends State<ScriptureVolumePage> {
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final volume = _volume;
+    final desktop = MediaQuery.sizeOf(context).width >= 860;
     return ReaderScaffold(
       title: volume?.label ?? '',
       subtitle: 'Escrituras',
@@ -273,18 +283,24 @@ class _ScriptureVolumePageState extends State<ScriptureVolumePage> {
               ? ReaderError(onRetry: _load)
               : LayoutBuilder(
                   builder: (context, constraints) {
-                    final columns = constraints.maxWidth >= 900
+                    final compact = constraints.maxWidth >= 760;
+                    final columns = compact
                         ? 5
-                        : constraints.maxWidth >= 640
+                        : constraints.maxWidth >= 520
                             ? 4
                             : 3;
                     return GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
+                      padding: EdgeInsets.fromLTRB(
+                        desktop ? 0 : 18,
+                        14,
+                        desktop ? 0 : 18,
+                        32,
+                      ),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
-                        childAspectRatio: columns >= 4 ? 0.58 : 0.6,
+                        crossAxisSpacing: compact ? 14 : 12,
+                        mainAxisSpacing: compact ? 14 : 12,
+                        childAspectRatio: compact ? 1.55 : 0.6,
                       ),
                       itemCount: volume.books.length,
                       itemBuilder: (context, index) {
@@ -292,7 +308,9 @@ class _ScriptureVolumePageState extends State<ScriptureVolumePage> {
                         return Material(
                           color: palette.card,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(
+                              compact ? 14 : 12,
+                            ),
                             side: BorderSide(
                               color: palette.border.withValues(alpha: .55),
                             ),
@@ -301,18 +319,20 @@ class _ScriptureVolumePageState extends State<ScriptureVolumePage> {
                           child: InkWell(
                             onTap: () => _openBook(volume, book),
                             child: Padding(
-                              padding: const EdgeInsets.all(10),
+                              padding: EdgeInsets.all(compact ? 14 : 10),
                               child: Align(
-                                alignment: Alignment.topLeft,
+                                alignment: compact
+                                    ? Alignment.centerLeft
+                                    : Alignment.topLeft,
                                 child: Text(
                                   book.name,
-                                  maxLines: 3,
+                                  maxLines: compact ? 2 : 3,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: palette.foreground,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.28,
+                                    fontSize: compact ? 15.5 : 15,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.25,
                                   ),
                                 ),
                               ),
@@ -344,20 +364,27 @@ class ScriptureChaptersPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
+    final desktop = MediaQuery.sizeOf(context).width >= 860;
     return ReaderScaffold(
       title: book.name,
       subtitle: volume.label,
       onBack: () => Navigator.of(context).maybePop(),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final columns = constraints.maxWidth >= 720 ? 8 : 5;
+          final compact = constraints.maxWidth >= 640;
+          final columns = compact ? (constraints.maxWidth >= 1000 ? 12 : 8) : 5;
           return GridView.builder(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
+            padding: EdgeInsets.fromLTRB(
+              desktop ? 0 : 18,
+              14,
+              desktop ? 0 : 18,
+              32,
+            ),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
               crossAxisSpacing: 10,
               mainAxisSpacing: 10,
-              childAspectRatio: 1,
+              childAspectRatio: compact ? 1.55 : 1,
             ),
             itemCount: book.chapters,
             itemBuilder: (context, index) {
@@ -365,7 +392,7 @@ class ScriptureChaptersPage extends StatelessWidget {
               return Material(
                 color: palette.card,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(compact ? 12 : 14),
                   side: BorderSide(
                     color: palette.border.withValues(alpha: .5),
                   ),
@@ -391,8 +418,8 @@ class ScriptureChaptersPage extends StatelessWidget {
                       '$number',
                       style: TextStyle(
                         color: palette.foreground,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
+                        fontSize: compact ? 17 : 20,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -634,9 +661,15 @@ class _ScriptureReaderPageState extends State<ScriptureReaderPage> {
     final previous = _adjacent(-1);
     final next = _adjacent(1);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final desktop = MediaQuery.sizeOf(context).width >= 860;
     return SelectionArea(
       child: ListView(
-        padding: EdgeInsets.fromLTRB(20, 24, 20, 32 + bottomInset),
+        padding: EdgeInsets.fromLTRB(
+          desktop ? 0 : 20,
+          desktop ? 16 : 24,
+          desktop ? 0 : 20,
+          32 + bottomInset,
+        ),
         children: [
           Center(
             child: ConstrainedBox(

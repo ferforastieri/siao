@@ -27,27 +27,39 @@ class ReaderScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final desktop = MediaQuery.sizeOf(context).width >= 860;
+    final content = SafeArea(
+      bottom: false,
+      child: Column(
+        children: [
+          AppPageHeader(
+            title: title,
+            subtitle: subtitle,
+            icon: FamilyIcons.menuBookOutlined,
+            onBack: onBack,
+            actionLabel: actionLabel,
+            actionIcon: actionIcon,
+            inlineAction: true,
+            onAction: onAction,
+          ),
+          Expanded(child: child),
+        ],
+      ),
+    );
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LoveBackground(
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              AppPageHeader(
-                title: title,
-                subtitle: subtitle,
-                icon: FamilyIcons.menuBookOutlined,
-                onBack: onBack,
-                actionLabel: actionLabel,
-                actionIcon: actionIcon,
-                inlineAction: true,
-                onAction: onAction,
-              ),
-              Expanded(child: child),
-            ],
-          ),
-        ),
+        child: desktop
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1200),
+                    child: content,
+                  ),
+                ),
+              )
+            : content,
       ),
     );
   }

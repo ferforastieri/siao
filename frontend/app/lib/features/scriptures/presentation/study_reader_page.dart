@@ -89,9 +89,15 @@ class _StudyReaderPageState extends State<StudyReaderPage> {
   Widget _buildPage(BuildContext context, StudyPage page) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final desktop = MediaQuery.sizeOf(context).width >= 860;
     return SelectionArea(
       child: ListView(
-        padding: EdgeInsets.fromLTRB(20, 22, 20, 32 + bottomInset),
+        padding: EdgeInsets.fromLTRB(
+          desktop ? 0 : 20,
+          desktop ? 16 : 22,
+          desktop ? 0 : 20,
+          32 + bottomInset,
+        ),
         children: [
           Center(
             child: ConstrainedBox(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:family_ui/family_ui.dart';
 import 'package:flutter/material.dart';
@@ -289,29 +290,30 @@ class _SudPageState extends State<SudPage> {
               ] else ...[
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    const spacing = 14.0;
-                    final columns = constraints.maxWidth >= 900
-                        ? 4
-                        : constraints.maxWidth >= 560
-                            ? 3
-                            : 2;
-                    final itemWidth =
-                        (constraints.maxWidth - spacing * (columns - 1)) /
-                            columns;
-                    return GridView(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns,
-                        crossAxisSpacing: spacing,
-                        mainAxisSpacing: spacing,
-                        mainAxisExtent: itemWidth * 1.34 + 64,
-                      ),
+                    const gap = 14.0;
+                    final columns = constraints.maxWidth >= 1100
+                        ? 5
+                        : constraints.maxWidth >= 760
+                            ? 4
+                            : constraints.maxWidth >= 520
+                                ? 3
+                                : 2;
+                    final raw =
+                        (constraints.maxWidth - gap * (columns - 1)) / columns;
+                    final itemWidth = math.min(200.0, raw);
+                    final itemHeight = itemWidth * 1.34 + 64;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: 16,
                       children: [
                         for (final id in visibleCollections)
-                          _SudCollectionCard(
-                            collection: id,
-                            onTap: () => setState(() => _collection = id),
+                          SizedBox(
+                            width: itemWidth,
+                            height: itemHeight,
+                            child: _SudCollectionCard(
+                              collection: id,
+                              onTap: () => setState(() => _collection = id),
+                            ),
                           ),
                       ],
                     );
@@ -339,26 +341,40 @@ class _ChurchCoversGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!twoColumns) {
+      return Column(
+        children: [
+          for (final file in files)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _ChurchCoverListTile(
+                file: file,
+                onOpen: () => onOpen(file),
+              ),
+            ),
+        ],
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = !twoColumns
-            ? 1
-            : constraints.maxWidth >= 1280
-                ? 4
-                : constraints.maxWidth >= 1024
-                    ? 3
-                    : 2;
+        final width = constraints.maxWidth;
+        final columns = width >= 1000
+            ? 6
+            : width >= 760
+                ? 5
+                : width >= 520
+                    ? 4
+                    : 3;
         const spacing = 14.0;
-        final itemWidth =
-            (constraints.maxWidth - spacing * (columns - 1)) / columns;
+        final itemWidth = (width - spacing * (columns - 1)) / columns;
         return GridView(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: spacing,
-            mainAxisSpacing: spacing,
-            mainAxisExtent: columns == 1 ? itemWidth * 0.55 : itemWidth / 0.75,
+            mainAxisSpacing: 16,
+            mainAxisExtent: itemWidth / 0.72,
           ),
           children: [
             for (final file in files)
@@ -366,6 +382,89 @@ class _ChurchCoversGrid extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _ChurchCoverListTile extends StatelessWidget {
+  const _ChurchCoverListTile({required this.file, required this.onOpen});
+
+  final ChurchFileItem file;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    return Material(
+      color: palette.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: palette.border.withValues(alpha: .7)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 64,
+                  height: 86,
+                  child: Image.asset(
+                    'assets/church-files/${file.id}.jpg',
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    errorBuilder: (_, __, ___) => ColoredBox(
+                      color: palette.primary.withValues(alpha: .10),
+                      child: Icon(
+                        Icons.auto_stories_rounded,
+                        color: palette.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      file.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.foreground,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14.5,
+                        height: 1.2,
+                      ),
+                    ),
+                    if (file.description.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        file.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: palette.muted,
+                          fontSize: 12,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(FamilyIcons.chevronRight, color: palette.muted, size: 20),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

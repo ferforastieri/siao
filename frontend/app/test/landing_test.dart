@@ -92,7 +92,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byTooltip('Ver SUD'), findsOneWidget);
-    expect(find.byTooltip('Ver Acervo'), findsOneWidget);
+    expect(find.byTooltip('Ver Memórias'), findsOneWidget);
     expect(find.byTooltip('Ver Perfil'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Ver SUD'));
@@ -104,7 +104,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byTooltip('Ver Início'), findsOneWidget);
-    expect(find.byTooltip('Ver Acervo'), findsOneWidget);
+    expect(find.byTooltip('Ver Memórias'), findsOneWidget);
     expect(find.byTooltip('Ver Perfil'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

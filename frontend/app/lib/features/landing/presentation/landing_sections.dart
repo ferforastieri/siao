@@ -149,9 +149,9 @@ const _heroPreviews = [
     semanticsLabel: 'Tela SUD do app Sião no celular',
   ),
   _HeroPreview(
-    asset: 'assets/brand/landing/mobile-acervo.webp',
-    title: 'Acervo',
-    semanticsLabel: 'Tela Acervo do app Sião no celular',
+    asset: 'assets/brand/landing/mobile-memorias.webp',
+    title: 'Memórias',
+    semanticsLabel: 'Tela Memórias do app Sião no celular',
   ),
   _HeroPreview(
     asset: 'assets/brand/landing/mobile-profile.webp',
