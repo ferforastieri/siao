@@ -189,7 +189,7 @@ class _ResourcePageState extends State<ResourcePage> {
     final album = _selectedAlbum;
     final rootTitle = widget.resource == 'fotos' ? 'Conteúdo' : widget.title;
     final rootSubtitle = widget.resource == 'fotos'
-        ? 'Fotos, arquivos e álbuns da família.'
+        ? 'Arquivos e álbuns da família.'
         : _subtitleFor(widget.resource);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -315,26 +315,27 @@ class _ResourcePageState extends State<ResourcePage> {
     final initialError =
         !loading && items.isEmpty && albums.isEmpty && error != null;
     final content = <Widget>[
-      FamilyTextField(
-        controller: _filesSearch,
-        hint: album == null
-            ? 'Buscar em fotos, arquivos e álbuns'
-            : 'Buscar em $album',
-        prefixIcon: const Icon(Icons.search_rounded),
-        suffixIcon: _filesQuery.isEmpty
-            ? null
-            : IconButton(
-                onPressed: _clearFilesSearch,
-                tooltip: 'Limpar busca',
-                icon: const Icon(Icons.close_rounded),
-              ),
-        onChanged: _onFilesQueryChanged,
-        textInputAction: TextInputAction.search,
-      ),
-      const SizedBox(height: 10),
       Row(
-        mainAxisAlignment: MainAxisAlignment.end,
         children: [
+          Expanded(
+            child: FamilyTextField(
+              controller: _filesSearch,
+              hint: album == null
+                  ? 'Buscar em arquivos e álbuns'
+                  : 'Buscar em $album',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _filesQuery.isEmpty
+                  ? null
+                  : IconButton(
+                      onPressed: _clearFilesSearch,
+                      tooltip: 'Limpar busca',
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+              onChanged: _onFilesQueryChanged,
+              textInputAction: TextInputAction.search,
+            ),
+          ),
+          const SizedBox(width: 10),
           AppGridToggle(
             twoColumns: _filesTwoColumns,
             onChanged: (value) {

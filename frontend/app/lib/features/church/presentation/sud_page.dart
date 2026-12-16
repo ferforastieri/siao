@@ -119,7 +119,7 @@ class _SudPageState extends State<SudPage> {
     } else {
       page = ChurchFileViewerPage.forFile(file);
     }
-    await Navigator.of(context, rootNavigator: true).push(
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => page),
     );
   }
@@ -191,24 +191,25 @@ class _SudPageState extends State<SudPage> {
               ),
               const SizedBox(height: 12),
               if (_section == 0) ...[
-                FamilyTextField(
-                  controller: _searchController,
-                  hint: 'Buscar conteúdo da Igreja',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          onPressed: _clearSearch,
-                          tooltip: 'Limpar busca',
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                  onChanged: (value) => setState(() => _query = value),
-                  textInputAction: TextInputAction.search,
-                ),
-                const SizedBox(height: 10),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
+                    Expanded(
+                      child: FamilyTextField(
+                        controller: _searchController,
+                        hint: 'Buscar na Igreja',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _query.isEmpty
+                            ? null
+                            : IconButton(
+                                onPressed: _clearSearch,
+                                tooltip: 'Limpar busca',
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                        onChanged: (value) => setState(() => _query = value),
+                        textInputAction: TextInputAction.search,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
                     AppGridToggle(
                       twoColumns: _twoColumns,
                       onChanged: (value) => setState(() => _twoColumns = value),

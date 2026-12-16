@@ -703,24 +703,25 @@ class _MusicPageState extends State<MusicPage> {
           _buildNowPlayingCard(context, music),
           const SizedBox(height: 16),
         ],
-        FamilyTextField(
-          controller: _librarySearch,
-          hint: 'Buscar playlists e músicas',
-          prefixIcon: const Icon(Icons.search_rounded),
-          suffixIcon: _libraryQuery.isEmpty
-              ? null
-              : IconButton(
-                  onPressed: _clearLibrarySearch,
-                  tooltip: 'Limpar busca',
-                  icon: const Icon(Icons.close_rounded),
-                ),
-          onChanged: (value) => setState(() => _libraryQuery = value),
-          textInputAction: TextInputAction.search,
-        ),
-        const SizedBox(height: 10),
         Row(
-          mainAxisAlignment: MainAxisAlignment.end,
           children: [
+            Expanded(
+              child: FamilyTextField(
+                controller: _librarySearch,
+                hint: 'Buscar playlists',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _libraryQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        onPressed: _clearLibrarySearch,
+                        tooltip: 'Limpar busca',
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                onChanged: (value) => setState(() => _libraryQuery = value),
+                textInputAction: TextInputAction.search,
+              ),
+            ),
+            const SizedBox(width: 10),
             AppGridToggle(
               twoColumns: _musicTwoColumns,
               onChanged: (value) => setState(() => _musicTwoColumns = value),

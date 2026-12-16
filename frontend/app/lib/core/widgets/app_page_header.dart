@@ -143,7 +143,9 @@ class AppPageHeader extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         subtitle!,
-                        softWrap: true,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        softWrap: false,
                         style: TextStyle(
                           color: palette.muted,
                           fontSize: 13.5,

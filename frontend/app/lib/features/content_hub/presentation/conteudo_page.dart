@@ -65,6 +65,19 @@ class _ConteudoPageState extends State<ConteudoPage> {
     if (mounted) setState(() {});
   }
 
+  Widget _buildHeader(BuildContext context, Widget header) {
+    if (MediaQuery.sizeOf(context).width < 860) return header;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: header,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final canFiles = _canFiles;
@@ -74,18 +87,16 @@ class _ConteudoPageState extends State<ConteudoPage> {
     final title = active.title ?? 'Conteúdo';
     final subtitle = active.subtitle ??
         (_section == 0
-            ? 'Fotos, arquivos e álbuns da família.'
+            ? 'Arquivos e álbuns da família.'
             : 'Músicas e playlists da família.');
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LoveBackground(
         child: Column(
           children: [
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: MediaQuery.sizeOf(context).width >= 860 ? 18 : 0,
-              ),
-              child: AppPageHeader(
+            _buildHeader(
+              context,
+              AppPageHeader(
                 title: title,
                 subtitle: subtitle,
                 icon: _section == 0

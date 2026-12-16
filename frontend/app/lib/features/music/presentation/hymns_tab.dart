@@ -886,7 +886,7 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
   }
 
   Future<void> _openPdf(String url) async {
-    await Navigator.of(context, rootNavigator: true).push(
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ChurchFileViewerPage.forPdf(
           title: widget.hymn.title,
