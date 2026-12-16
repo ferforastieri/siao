@@ -190,6 +190,8 @@ class _DesktopMainNavigation extends StatelessWidget {
     final user = auth.user;
     final canPhotos = user == null || user.canAccess('memorias');
     final canMusic = user == null || user.canAccess('playlist');
+    final canContent = canPhotos || canMusic;
+    final hideChurch = user?.hideChurchContent == true;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 700),
       child: Row(
@@ -199,31 +201,47 @@ class _DesktopMainNavigation extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 Flexible(
-                  child: _DesktopNavPill(
-                    icon: FamilyIcons.locationOnOutlined,
-                    selectedIcon: FamilyIcons.locationOn,
-                    label: 'Localização',
-                    selected: currentLocation == '/localizacao',
-                    onTap: () {
-                      if (user == null) {
-                        onLogin();
-                      } else if (user.canAccess('localizacao')) {
-                        context.openAppRoute('/localizacao');
-                      }
-                    },
-                  ),
+                  child: hideChurch
+                      ? _DesktopNavPill(
+                          icon: FamilyIcons.stickyNote2Outlined,
+                          selectedIcon: FamilyIcons.stickyNote2Outlined,
+                          label: 'Notas',
+                          selected: currentLocation == '/notas',
+                          onTap: () {
+                            if (user == null) {
+                              onLogin();
+                            } else if (user.canAccess('notas')) {
+                              context.openAppRoute('/notas');
+                            }
+                          },
+                        )
+                      : _DesktopNavPill(
+                          icon: Icons.temple_hindu_outlined,
+                          selectedIcon: Icons.temple_hindu,
+                          label: 'SUD',
+                          selected: currentLocation == '/sud',
+                          onTap: () {
+                            if (user == null) {
+                              onLogin();
+                            } else {
+                              context.openAppRoute('/sud');
+                            }
+                          },
+                        ),
                 ),
                 Flexible(
                   child: _DesktopNavPill(
-                    icon: FamilyIcons.photoLibraryOutlined,
-                    selectedIcon: FamilyIcons.photoLibrary,
-                    label: 'Arquivos',
-                    selected: currentLocation == '/galeria',
+                    icon: FamilyIcons.photoAlbumOutlined,
+                    selectedIcon: FamilyIcons.photoAlbumOutlined,
+                    label: 'Conteúdo',
+                    selected: currentLocation == '/conteudo' ||
+                        currentLocation == '/galeria' ||
+                        currentLocation == '/playlist',
                     onTap: () {
                       if (user == null) {
                         onLogin();
-                      } else if (canPhotos) {
-                        context.openAppRoute('/galeria');
+                      } else if (canContent) {
+                        context.openAppRoute('/conteudo');
                       }
                     },
                   ),
@@ -244,15 +262,15 @@ class _DesktopMainNavigation extends StatelessWidget {
               children: [
                 Flexible(
                   child: _DesktopNavPill(
-                    icon: FamilyIcons.musicNoteOutlined,
-                    selectedIcon: FamilyIcons.musicNote,
-                    label: 'Músicas',
-                    selected: currentLocation == '/playlist',
+                    icon: FamilyIcons.locationOnOutlined,
+                    selectedIcon: FamilyIcons.locationOn,
+                    label: 'Localização',
+                    selected: currentLocation == '/localizacao',
                     onTap: () {
                       if (user == null) {
                         onLogin();
-                      } else if (canMusic) {
-                        context.openAppRoute('/playlist');
+                      } else if (user.canAccess('localizacao')) {
+                        context.openAppRoute('/localizacao');
                       }
                     },
                   ),
@@ -558,6 +576,8 @@ class _MobileBottomNavigation extends StatelessWidget {
     final user = auth.user;
     final canPhotos = user == null || user.canAccess('memorias');
     final canMusic = user == null || user.canAccess('playlist');
+    final canContent = canPhotos || canMusic;
+    final hideChurch = user?.hideChurchContent == true;
     return SafeArea(
       top: false,
       child: ClipRRect(
@@ -579,29 +599,46 @@ class _MobileBottomNavigation extends StatelessWidget {
             height: 76,
             child: Row(
               children: [
+                if (hideChurch)
+                  _MobileNavButton(
+                    icon: FamilyIcons.stickyNote2Outlined,
+                    selectedIcon: FamilyIcons.stickyNote2Outlined,
+                    label: 'Notas',
+                    selected: currentLocation == '/notas',
+                    onTap: () {
+                      if (user == null) {
+                        onLogin();
+                      } else if (user.canAccess('notas')) {
+                        context.openAppRoute('/notas');
+                      }
+                    },
+                  )
+                else
+                  _MobileNavButton(
+                    icon: Icons.temple_hindu_outlined,
+                    selectedIcon: Icons.temple_hindu,
+                    label: 'SUD',
+                    selected: currentLocation == '/sud',
+                    onTap: () {
+                      if (user == null) {
+                        onLogin();
+                      } else {
+                        context.openAppRoute('/sud');
+                      }
+                    },
+                  ),
                 _MobileNavButton(
-                  icon: FamilyIcons.locationOnOutlined,
-                  selectedIcon: FamilyIcons.locationOn,
-                  label: 'Localização',
-                  selected: currentLocation == '/localizacao',
+                  icon: FamilyIcons.photoAlbumOutlined,
+                  selectedIcon: FamilyIcons.photoAlbumOutlined,
+                  label: 'Conteúdo',
+                  selected: currentLocation == '/conteudo' ||
+                      currentLocation == '/galeria' ||
+                      currentLocation == '/playlist',
                   onTap: () {
                     if (user == null) {
                       onLogin();
-                    } else if (user.canAccess('localizacao')) {
-                      context.openAppRoute('/localizacao');
-                    }
-                  },
-                ),
-                _MobileNavButton(
-                  icon: FamilyIcons.photoLibraryOutlined,
-                  selectedIcon: FamilyIcons.photoLibrary,
-                  label: 'Arquivos',
-                  selected: currentLocation == '/galeria',
-                  onTap: () {
-                    if (user == null) {
-                      onLogin();
-                    } else if (canPhotos) {
-                      context.openAppRoute('/galeria');
+                    } else if (canContent) {
+                      context.openAppRoute('/conteudo');
                     }
                   },
                 ),
@@ -651,15 +688,15 @@ class _MobileBottomNavigation extends StatelessWidget {
                   ),
                 ),
                 _MobileNavButton(
-                  icon: FamilyIcons.musicNoteOutlined,
-                  selectedIcon: FamilyIcons.musicNote,
-                  label: 'Músicas',
-                  selected: currentLocation == '/playlist',
+                  icon: FamilyIcons.locationOnOutlined,
+                  selectedIcon: FamilyIcons.locationOn,
+                  label: 'Localização',
+                  selected: currentLocation == '/localizacao',
                   onTap: () {
                     if (user == null) {
                       onLogin();
-                    } else if (canMusic) {
-                      context.openAppRoute('/playlist');
+                    } else if (user.canAccess('localizacao')) {
+                      context.openAppRoute('/localizacao');
                     }
                   },
                 ),

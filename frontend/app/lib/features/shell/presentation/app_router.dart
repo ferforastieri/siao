@@ -11,6 +11,8 @@ import '../../../core/toast/toast_controller.dart';
 import '../../../data/family_repository.dart';
 import '../../admin/presentation/admin_page.dart';
 import '../../chat/presentation/chat_page.dart';
+import '../../church/presentation/sud_page.dart';
+import '../../content_hub/presentation/conteudo_page.dart';
 import '../../content/presentation/editable_text_collection_page.dart';
 import '../../games/presentation/games_page.dart';
 import '../../home/presentation/home_page.dart';
@@ -69,6 +71,16 @@ GoRouter buildRouter(
         return state.uri.queryParameters.isEmpty ? '/inicio' : null;
       }
       if (path == '/criar-familia') return '/inicio';
+      if (path == '/galeria') return '/conteudo';
+      if (path == '/sud' && auth.user?.hideChurchContent == true) {
+        return '/inicio';
+      }
+      if (path == '/conteudo') {
+        final user = auth.user;
+        final canFiles = user?.canAccess('memorias') == true;
+        final canMusic = user?.canAccess('playlist') == true;
+        if (!canFiles && !canMusic) return '/inicio';
+      }
       final accessKey = _accessForPath(path);
       final adminPath = path == '/admin' || path.startsWith('/admin/');
       if (adminPath) {
@@ -204,11 +216,26 @@ GoRouter buildRouter(
           ),
           GoRoute(
             path: '/galeria',
-            pageBuilder: (context, state) => _page(ResourcePage(
-                title: 'Arquivos',
-                resource: 'fotos',
-                repository: repository,
-                toast: toast)),
+            redirect: (context, state) => '/conteudo',
+          ),
+          GoRoute(
+            path: '/conteudo',
+            pageBuilder: (context, state) => _page(ConteudoPage(
+              auth: auth,
+              repository: repository,
+              chat: chat,
+              toast: toast,
+              initialSection:
+                  state.uri.queryParameters['secao'] == 'musicas' ? 1 : 0,
+              initialTrackId: state.uri.queryParameters['track'],
+            )),
+          ),
+          GoRoute(
+            path: '/sud',
+            pageBuilder: (context, state) => _page(SudPage(
+              repository: repository,
+              toast: toast,
+            )),
           ),
           GoRoute(
             path: '/jogos',
@@ -291,7 +318,6 @@ GoRouter buildRouter(
 
 String? _accessForPath(String path) {
   return switch (path) {
-    '/galeria' => 'memorias',
     '/playlist' => 'playlist',
     '/carta-de-amor' => 'cartas',
     '/jogos' => 'jogos',

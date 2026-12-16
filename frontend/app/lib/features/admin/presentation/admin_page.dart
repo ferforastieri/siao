@@ -1211,7 +1211,7 @@ class _FamilyAdminTab extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Conteúdos da Igreja',
+                            'Conteúdos da Igreja (SUD)',
                             style: TextStyle(
                               color: palette.foreground,
                               fontSize: 16,
@@ -1220,7 +1220,7 @@ class _FamilyAdminTab extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            'Ocultar hinos, escrituras e materiais da Igreja para famílias que não são SUD.',
+                            'Exibe a aba SUD com hinos, escrituras e materiais da Igreja. Quando desativado, a aba dá lugar a Notas.',
                             style: TextStyle(
                               color: palette.muted,
                               fontSize: 12.5,

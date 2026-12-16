@@ -22,7 +22,8 @@ class MusicHostLayer extends StatelessWidget {
     if (music == null) return child;
     final showMini = music.hasTrack &&
         !music.miniPlayerDismissed &&
-        !currentLocation.startsWith('/playlist');
+        !currentLocation.startsWith('/playlist') &&
+        currentLocation != '/conteudo';
     return Stack(
       children: [
         Positioned.fill(child: child),

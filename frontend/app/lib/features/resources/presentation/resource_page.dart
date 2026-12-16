@@ -7,13 +7,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/auth/authenticated_media.dart';
-import '../../../core/church/church_models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
 import 'package:family_ui/family_ui.dart';
-import '../../../core/widgets/app_brand.dart';
 import '../../../core/widgets/app_fixed_header_scroll_view.dart';
 import '../../../core/widgets/app_grid_toggle.dart';
+import '../../../core/widgets/hub_header_controller.dart';
 import '../../../core/widgets/app_infinite_loader.dart';
 import '../../../core/widgets/app_page_header.dart';
 import '../../../core/widgets/app_sheet.dart';
@@ -21,9 +20,6 @@ import '../../../core/widgets/love_background.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../data/family_repository.dart';
 import '../../../data/models.dart';
-import 'church_file_viewer_page.dart';
-import '../../scriptures/presentation/scripture_reader_page.dart';
-import '../../scriptures/presentation/study_reader_page.dart';
 
 class ResourcePage extends StatefulWidget {
   const ResourcePage({
@@ -32,12 +28,16 @@ class ResourcePage extends StatefulWidget {
     required this.resource,
     required this.repository,
     required this.toast,
+    this.embedded = false,
+    this.headerController,
   });
 
   final String title;
   final String resource;
   final FamilyRepository repository;
   final ToastController toast;
+  final bool embedded;
+  final HubHeaderController? headerController;
 
   @override
   State<ResourcePage> createState() => _ResourcePageState();
@@ -47,6 +47,7 @@ class _ResourcePageState extends State<ResourcePage> {
   static const _pageLimit = 24;
 
   List<FamilyItem> items = const [];
+  List<PhotoAlbumSummary> albums = const [];
   int page = 0;
   int pages = 0;
   int total = 0;
@@ -56,59 +57,22 @@ class _ResourcePageState extends State<ResourcePage> {
   int requestId = 0;
 
   String _filesQuery = '';
+  String? _selectedAlbum;
   bool _filesTwoColumns = true;
-  bool _hideChurchContent = false;
   bool _initialized = false;
-  int _churchRequestId = 0;
   Timer? _filesSearchDebounce;
   final _filesSearch = TextEditingController();
 
-  List<ChurchFileItem> _churchItems = const [];
-  int _churchPage = 0;
-  int _churchPages = 1;
-  bool _churchLoading = false;
-  bool _churchLoadingMore = false;
-  Object? _churchError;
-
   bool get hasMore => page < pages;
-  bool get _hasMoreChurch => _churchPage < _churchPages;
 
-  bool get _usesPersonal => true;
-
-  bool get _usesChurch => !_hideChurchContent;
-
-  bool get _filesHasMore =>
-      (_usesPersonal && hasMore) || (_usesChurch && _hasMoreChurch);
-
-  bool get _filesLoading =>
-      (_usesPersonal && loading) || (_usesChurch && _churchLoading);
-
-  bool get _filesLoadingMore =>
-      (_usesPersonal && loadingMore) || (_usesChurch && _churchLoadingMore);
+  String? get _currentAlbum => _selectedAlbum;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final hideChurch =
-        AppBrandScope.maybeOf(context)?.user?.hideChurchContent ?? false;
-    final changed = _hideChurchContent != hideChurch;
-    _hideChurchContent = hideChurch;
-    if (!_initialized) {
-      _initialized = true;
-      unawaited(_load(reset: true));
-      if (widget.resource == 'fotos') {
-        unawaited(_loadChurch(reset: true));
-      }
-      return;
-    }
-    if (!changed) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(_load(reset: true));
-      if (widget.resource == 'fotos') {
-        unawaited(_loadChurch(reset: true));
-      }
-    });
+    if (_initialized) return;
+    _initialized = true;
+    unawaited(_load(reset: true));
   }
 
   @override
@@ -118,107 +82,7 @@ class _ResourcePageState extends State<ResourcePage> {
     super.dispose();
   }
 
-  Future<void> _loadChurch({required bool reset}) async {
-    if (widget.resource != 'fotos' || !_usesChurch) {
-      if (reset && mounted) {
-        _churchRequestId++;
-        setState(() {
-          _churchItems = const [];
-          _churchPage = 0;
-          _churchPages = 1;
-          _churchLoading = false;
-          _churchLoadingMore = false;
-          _churchError = null;
-        });
-      }
-      return;
-    }
-    if (!reset && (_churchLoading || _churchLoadingMore || !_hasMoreChurch)) {
-      return;
-    }
-    final request = reset ? ++_churchRequestId : _churchRequestId;
-    setState(() {
-      if (reset) {
-        _churchLoading = true;
-        _churchLoadingMore = false;
-        _churchError = null;
-      } else {
-        _churchLoadingMore = true;
-      }
-    });
-    try {
-      final catalog = await widget.repository.listChurchFiles(
-        page: reset ? 1 : _churchPage + 1,
-        limit: 8,
-        query: _filesQuery,
-      );
-      if (!mounted || request != _churchRequestId) return;
-      setState(() {
-        _churchItems = reset
-            ? List.of(catalog.items)
-            : [..._churchItems, ...catalog.items];
-        _churchPage = catalog.page;
-        _churchPages = catalog.pages;
-        _churchLoading = false;
-        _churchLoadingMore = false;
-        _churchError = null;
-      });
-    } catch (caught) {
-      if (!mounted || request != _churchRequestId) return;
-      setState(() {
-        _churchLoading = false;
-        _churchLoadingMore = false;
-        _churchError = caught;
-        if (reset) _churchItems = const [];
-      });
-      if (!reset) widget.toast.error(caught.toString());
-    }
-  }
-
-  Future<void> _openChurchFile(ChurchFileItem file) async {
-    final reader = file.reader?.trim() ?? '';
-    final Widget page;
-    if (reader == 'scripture:library') {
-      page = ScriptureLibraryPage(repository: widget.repository);
-    } else if (reader.startsWith('scripture:')) {
-      final volumeId = reader.substring('scripture:'.length).trim();
-      page = ScriptureVolumePage(
-        repository: widget.repository,
-        volumeId: volumeId,
-      );
-    } else if (reader == 'study' || reader.startsWith('study:')) {
-      final url = reader == 'study'
-          ? file.url
-          : reader.substring('study:'.length).trim();
-      page = StudyReaderPage(
-        repository: widget.repository,
-        url: url,
-        initialTitle: file.title,
-      );
-    } else {
-      page = ChurchFileViewerPage.forFile(file);
-    }
-    await Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(builder: (_) => page),
-    );
-  }
-
   Future<void> _load({required bool reset}) async {
-    if (widget.resource == 'fotos' && !_usesPersonal) {
-      if (reset && mounted) {
-        requestId++;
-        setState(() {
-          loading = false;
-          loadingMore = false;
-          error = null;
-          items = const [];
-          page = 0;
-          pages = 0;
-          total = 0;
-        });
-      }
-      return;
-    }
     if (!reset && (loadingMore || !hasMore)) return;
     final request = reset ? ++requestId : requestId;
     setState(() {
@@ -226,23 +90,40 @@ class _ResourcePageState extends State<ResourcePage> {
         loading = true;
         loadingMore = false;
         error = null;
-        items = const [];
         page = 0;
         pages = 0;
         total = 0;
+        items = const [];
       } else {
         loadingMore = true;
       }
     });
     try {
-      final result = await widget.repository.listPage(
+      final albumsFuture =
+          reset && widget.resource == 'fotos' && _filesQuery.trim().isEmpty
+              ? widget.repository.listPhotoAlbums()
+              : Future.value(albums);
+      final resultFuture = widget.repository.listPage(
         widget.resource,
         reset ? 1 : page + 1,
         _pageLimit,
+        album: widget.resource == 'fotos' ? _selectedAlbum : null,
         query: widget.resource == 'fotos' ? _filesQuery : null,
       );
+      final loadedAlbums = await albumsFuture;
+      final result = await resultFuture;
       if (!mounted || request != requestId) return;
+      var selectedMissing = false;
+      if (reset &&
+          widget.resource == 'fotos' &&
+          _selectedAlbum != null &&
+          _filesQuery.trim().isEmpty &&
+          !loadedAlbums.any((album) => album.album == _selectedAlbum)) {
+        _selectedAlbum = null;
+        selectedMissing = true;
+      }
       setState(() {
+        albums = loadedAlbums;
         page = result.page;
         pages = result.pages;
         total = result.total;
@@ -251,6 +132,9 @@ class _ResourcePageState extends State<ResourcePage> {
         loadingMore = false;
         error = null;
       });
+      if (selectedMissing) {
+        unawaited(_load(reset: true));
+      }
     } catch (caught) {
       if (!mounted || request != requestId) return;
       setState(() {
@@ -264,15 +148,23 @@ class _ResourcePageState extends State<ResourcePage> {
     }
   }
 
+  void _selectAlbum(String? album) {
+    final value = (album ?? '').trim();
+    _filesSearchDebounce?.cancel();
+    _filesSearch.clear();
+    setState(() {
+      _selectedAlbum = value.isEmpty ? null : value;
+      _filesQuery = '';
+    });
+    unawaited(_load(reset: true));
+  }
+
   void _onFilesQueryChanged(String value) {
     setState(() => _filesQuery = value);
     _filesSearchDebounce?.cancel();
     _filesSearchDebounce = Timer(const Duration(milliseconds: 350), () {
       if (!mounted) return;
       unawaited(_load(reset: true));
-      if (widget.resource == 'fotos') {
-        unawaited(_loadChurch(reset: true));
-      }
     });
   }
 
@@ -281,25 +173,48 @@ class _ResourcePageState extends State<ResourcePage> {
     _filesSearch.clear();
     setState(() => _filesQuery = '');
     unawaited(_load(reset: true));
-    if (widget.resource == 'fotos') {
-      unawaited(_loadChurch(reset: true));
-    }
   }
 
   void _loadMoreFiles() {
-    if (_usesPersonal && hasMore) {
-      unawaited(_load(reset: false));
-    }
-    if (_usesChurch && _hasMoreChurch) {
-      unawaited(_loadChurch(reset: false));
-    }
+    if (hasMore) unawaited(_load(reset: false));
   }
 
   void _reload() {
     unawaited(_load(reset: true));
-    if (widget.resource == 'fotos') {
-      unawaited(_loadChurch(reset: true));
-    }
+  }
+
+  void _syncHeader(BuildContext context) {
+    final controller = widget.headerController;
+    if (!widget.embedded || controller == null) return;
+    final album = _selectedAlbum;
+    final rootTitle = widget.resource == 'fotos' ? 'Conteúdo' : widget.title;
+    final rootSubtitle = widget.resource == 'fotos'
+        ? 'Fotos, arquivos e álbuns da família.'
+        : _subtitleFor(widget.resource);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      controller.update(
+        title: album ?? rootTitle,
+        subtitle: album != null
+            ? '${items.length} ${items.length == 1 ? 'item' : 'itens'} • Álbum'
+            : rootSubtitle,
+        actionLabel: _actionLabelFor(widget.resource),
+        actionIcon: FamilyIcons.add,
+        inlineAction: true,
+        onAction: () => _openCreate(context),
+        onBack: album != null
+            ? () {
+                _filesSearchDebounce?.cancel();
+                _filesSearch.clear();
+                setState(() {
+                  _selectedAlbum = null;
+                  _filesQuery = '';
+                });
+                unawaited(_load(reset: true));
+              }
+            : null,
+      );
+    });
   }
 
   @override
@@ -374,155 +289,191 @@ class _ResourcePageState extends State<ResourcePage> {
     );
   }
 
-  List<Widget> _buildFileCards() {
-    final personal = _usesPersonal ? items : const <FamilyItem>[];
-    final church = _usesChurch ? _churchItems : const <ChurchFileItem>[];
-    final cards = <Widget>[];
-    var personalIndex = 0;
-    var churchIndex = 0;
-    var personalBlock = 0;
-    while (personalIndex < personal.length || churchIndex < church.length) {
-      final addPersonal = personalIndex < personal.length &&
-          (churchIndex >= church.length || personalBlock < 2);
-      if (addPersonal) {
-        final item = personal[personalIndex++];
-        cards.add(
-          _PhotoCard(
-            item: item,
-            onEdit: _openEdit,
-            onDelete: _deleteItem,
-            onView: _openPhotoViewer,
-          ),
-        );
-        personalBlock++;
-      } else {
-        final file = church[churchIndex++];
-        cards.add(
-          _ChurchFileCard(
-            file: file,
-            onOpen: () => unawaited(_openChurchFile(file)),
-          ),
-        );
-        personalBlock = 0;
-      }
-    }
-    return cards;
-  }
-
   Widget _buildFilesPage(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final cards = _buildFileCards();
-    final initialLoading =
-        _filesLoading && items.isEmpty && _churchItems.isEmpty;
-    final initialError = !_filesLoading &&
-        items.isEmpty &&
-        _churchItems.isEmpty &&
-        (error != null || _churchError != null);
+    _syncHeader(context);
+    final album = _currentAlbum;
+    final query = _filesQuery.trim().toLowerCase();
+    final visibleAlbums = query.isEmpty
+        ? albums
+        : albums
+            .where(
+              (item) =>
+                  item.label.toLowerCase().contains(query) ||
+                  item.album.toLowerCase().contains(query),
+            )
+            .toList();
+    final albumCovers = <String, String>{};
+    for (final item in items) {
+      if (albumCovers.containsKey(item.album)) continue;
+      if (item.tipo == 'imagem' && item.url.trim().isNotEmpty) {
+        albumCovers[item.album] = _photoUrl(item);
+      }
+    }
     final hasActiveSearch = _filesQuery.trim().isNotEmpty;
+    final initialLoading = loading && items.isEmpty && albums.isEmpty;
+    final initialError =
+        !loading && items.isEmpty && albums.isEmpty && error != null;
+    final content = <Widget>[
+      FamilyTextField(
+        controller: _filesSearch,
+        hint: album == null
+            ? 'Buscar em fotos, arquivos e álbuns'
+            : 'Buscar em $album',
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: _filesQuery.isEmpty
+            ? null
+            : IconButton(
+                onPressed: _clearFilesSearch,
+                tooltip: 'Limpar busca',
+                icon: const Icon(Icons.close_rounded),
+              ),
+        onChanged: _onFilesQueryChanged,
+        textInputAction: TextInputAction.search,
+      ),
+      const SizedBox(height: 10),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          AppGridToggle(
+            twoColumns: _filesTwoColumns,
+            onChanged: (value) {
+              setState(() => _filesTwoColumns = value);
+            },
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      if (loading && !initialLoading && album == null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: LinearProgressIndicator(
+            minHeight: 2,
+            color: palette.primary,
+            backgroundColor: palette.primary.withValues(alpha: .12),
+          ),
+        ),
+      if (initialLoading)
+        const _ResourceLoadingSkeleton(showMetrics: false, showAlbums: false)
+      else if (initialError)
+        _ResourceErrorState(
+          error: error!,
+          onRetry: _reload,
+        )
+      else ...[
+        if (album == null && visibleAlbums.isNotEmpty) ...[
+          Text(
+            'Álbuns',
+            style: TextStyle(
+              color: palette.primary,
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _FamilyAlbumsGrid(
+            albums: visibleAlbums,
+            covers: albumCovers,
+            onTap: (value) => _selectAlbum(value),
+          ),
+          const SizedBox(height: 20),
+        ],
+        if (album == null && items.isNotEmpty) ...[
+          Text(
+            query.isEmpty ? 'Arquivos' : 'Resultados em arquivos',
+            style: TextStyle(
+              color: palette.primary,
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (album != null && items.isEmpty && !loading)
+          _EmptyResourceState(
+            title: 'Nenhum item neste álbum ainda.',
+            actionLabel: 'Adicionar item',
+            onPressed: () => _openCreate(context),
+          )
+        else if (album == null && items.isEmpty && visibleAlbums.isEmpty)
+          hasActiveSearch
+              ? FamilyCard(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.search_off_rounded,
+                        color: palette.primary,
+                        size: 36,
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Nenhum arquivo encontrado.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 10),
+                      FamilyOutlinedButton(
+                        onPressed: _clearFilesSearch,
+                        child: const Text('Limpar busca'),
+                      ),
+                    ],
+                  ),
+                )
+              : _EmptyResourceState(
+                  title: 'Arquivos ainda está vazio.',
+                  actionLabel: _actionLabelFor(widget.resource),
+                  onPressed: () => _openCreate(context),
+                )
+        else if (items.isNotEmpty)
+          _UnifiedFilesGrid(
+            twoColumns: _filesTwoColumns,
+            cards: [
+              for (final item in items)
+                _PhotoCard(
+                  item: item,
+                  onEdit: _openEdit,
+                  onDelete: _deleteItem,
+                  onView: _openPhotoViewer,
+                ),
+            ],
+          ),
+        if (hasMore)
+          AppInfiniteLoader(
+            page: page,
+            hasMore: hasMore,
+            loading: loadingMore || loading,
+            onLoadMore: _loadMoreFiles,
+          ),
+      ],
+    ];
+
+    if (widget.embedded) {
+      return AppFixedHeaderScrollView(
+        header: const SizedBox.shrink(),
+        headerGap: 0,
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 40),
+        onEndReached: hasMore ? _loadMoreFiles : null,
+        children: content,
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LoveBackground(
         child: AppFixedHeaderScrollView(
           header: _ResourceHero(
             resource: widget.resource,
-            title: _titleFor(widget.resource, widget.title),
-            subtitle: _subtitleFor(widget.resource),
+            title: album ?? _titleFor(widget.resource, widget.title),
+            subtitle: album != null
+                ? '${items.length} ${items.length == 1 ? 'item' : 'itens'} • Álbum'
+                : _subtitleFor(widget.resource),
             actionLabel: _actionLabelFor(widget.resource),
             onPressed: () => _openCreate(context),
+            onBack: album != null ? () => _selectAlbum(null) : null,
           ),
-          onEndReached: _filesHasMore ? _loadMoreFiles : null,
-          children: [
-            FamilyTextField(
-              controller: _filesSearch,
-              hint: 'Buscar em fotos e arquivos',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: _filesQuery.isEmpty
-                  ? null
-                  : IconButton(
-                      onPressed: _clearFilesSearch,
-                      tooltip: 'Limpar busca',
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-              onChanged: _onFilesQueryChanged,
-              textInputAction: TextInputAction.search,
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                AppGridToggle(
-                  twoColumns: _filesTwoColumns,
-                  onChanged: (value) {
-                    setState(() => _filesTwoColumns = value);
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (_filesLoading && !initialLoading)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: LinearProgressIndicator(
-                  minHeight: 2,
-                  color: palette.primary,
-                  backgroundColor: palette.primary.withValues(alpha: .12),
-                ),
-              ),
-            if (initialLoading)
-              const _ResourceLoadingSkeleton(
-                showMetrics: false,
-                showAlbums: false,
-              )
-            else if (initialError)
-              _ResourceErrorState(
-                error: error ?? _churchError!,
-                onRetry: _reload,
-              )
-            else ...[
-              if (cards.isEmpty)
-                hasActiveSearch
-                    ? FamilyCard(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          children: [
-                            Icon(
-                              Icons.search_off_rounded,
-                              color: palette.primary,
-                              size: 36,
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              'Nenhum arquivo encontrado.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontWeight: FontWeight.w800),
-                            ),
-                            const SizedBox(height: 10),
-                            FamilyOutlinedButton(
-                              onPressed: _clearFilesSearch,
-                              child: const Text('Limpar busca'),
-                            ),
-                          ],
-                        ),
-                      )
-                    : _EmptyResourceState(
-                        title: 'Arquivos ainda está vazio.',
-                        actionLabel: _actionLabelFor(widget.resource),
-                        onPressed: () => _openCreate(context),
-                      )
-              else
-                _UnifiedFilesGrid(
-                  cards: cards,
-                  twoColumns: _filesTwoColumns,
-                ),
-              if (_filesHasMore)
-                AppInfiniteLoader(
-                  page: page + _churchPage,
-                  hasMore: _filesHasMore,
-                  loading: _filesLoadingMore || _filesLoading,
-                  onLoadMore: _loadMoreFiles,
-                ),
-            ],
-          ],
+          onEndReached: hasMore ? _loadMoreFiles : null,
+          children: content,
         ),
       ),
     );
@@ -531,10 +482,14 @@ class _ResourcePageState extends State<ResourcePage> {
   void _openCreate(BuildContext context) {
     showAppSheet<void>(
       context: context,
-      builder: (context) => widget.resource == 'fotos'
+      builder: (_) => widget.resource == 'fotos'
           ? PhotoMemorySheet(
               repository: widget.repository,
               toast: widget.toast,
+              albums: [
+                for (final album in albums) album.album,
+              ],
+              initialAlbum: _selectedAlbum,
               onSave: (data) async {
                 await widget.repository.create(widget.resource, data);
                 widget.toast.backendSuccess(widget.repository.takeMessage());
@@ -556,11 +511,14 @@ class _ResourcePageState extends State<ResourcePage> {
   void _openEdit(FamilyItem item) {
     showAppSheet<void>(
       context: context,
-      builder: (context) => widget.resource == 'fotos'
+      builder: (_) => widget.resource == 'fotos'
           ? PhotoMemorySheet(
               repository: widget.repository,
               toast: widget.toast,
               item: item,
+              albums: [
+                for (final album in albums) album.album,
+              ],
               onSave: (data) async {
                 await widget.repository.update(widget.resource, item.id, data);
                 widget.toast.backendSuccess(widget.repository.takeMessage());
@@ -585,6 +543,12 @@ class _ResourcePageState extends State<ResourcePage> {
     widget.toast.success(
       item.tipo == 'arquivo' ? 'Arquivo removido.' : 'Item removido.',
     );
+    if (_selectedAlbum != null) {
+      final remaining = items.where((entry) => entry.id != item.id).toList();
+      final stillExists =
+          remaining.any((entry) => entry.album == _selectedAlbum);
+      if (!stillExists) _selectedAlbum = null;
+    }
     _reload();
   }
 
@@ -706,6 +670,7 @@ class _ResourceHero extends StatelessWidget {
     required this.subtitle,
     required this.actionLabel,
     required this.onPressed,
+    this.onBack,
   });
 
   final String resource;
@@ -713,6 +678,7 @@ class _ResourceHero extends StatelessWidget {
   final String subtitle;
   final String? actionLabel;
   final VoidCallback? onPressed;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -724,6 +690,7 @@ class _ResourceHero extends StatelessWidget {
       actionIcon: actionLabel == null ? null : FamilyIcons.add,
       inlineAction: resource == 'fotos',
       onAction: onPressed,
+      onBack: onBack,
     );
   }
 }
@@ -857,6 +824,162 @@ class _EmptyResourceState extends StatelessWidget {
   }
 }
 
+class _FamilyAlbumsGrid extends StatelessWidget {
+  const _FamilyAlbumsGrid({
+    required this.albums,
+    required this.covers,
+    required this.onTap,
+  });
+
+  final List<PhotoAlbumSummary> albums;
+  final Map<String, String> covers;
+  final ValueChanged<String> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 1024
+            ? 4
+            : constraints.maxWidth >= 560
+                ? 3
+                : 2;
+        const spacing = 12.0;
+        final width =
+            (constraints.maxWidth - spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final album in albums)
+              SizedBox(
+                width: width,
+                height: 128,
+                child: _FamilyAlbumCard(
+                  album: album,
+                  coverUrl: covers[album.album],
+                  onTap: () => onTap(album.album),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _FamilyAlbumCard extends StatelessWidget {
+  const _FamilyAlbumCard({
+    required this.album,
+    required this.coverUrl,
+    required this.onTap,
+  });
+
+  final PhotoAlbumSummary album;
+  final String? coverUrl;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    final hasCover = coverUrl != null && coverUrl!.isNotEmpty;
+    return Material(
+      color: palette.card,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (hasCover)
+              Image.network(
+                coverUrl!,
+                headers: authenticatedMediaHeaders(),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _fallback(palette),
+              )
+            else
+              _fallback(palette),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: hasCover ? .62 : .08),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 10,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    album.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: hasCover ? Colors.white : palette.foreground,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${album.count} ${album.count == 1 ? 'item' : 'itens'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: hasCover
+                          ? Colors.white.withValues(alpha: .86)
+                          : palette.muted,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _fallback(AppPalette palette) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            palette.primary.withValues(alpha: .22),
+            palette.primary.withValues(alpha: .08),
+          ],
+        ),
+      ),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Icon(
+            FamilyIcons.photoAlbumOutlined,
+            color: palette.primary,
+            size: 30,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _UnifiedFilesGrid extends StatelessWidget {
   const _UnifiedFilesGrid({
     required this.cards,
@@ -889,58 +1012,6 @@ class _UnifiedFilesGrid extends StatelessWidget {
           children: cards,
         );
       },
-    );
-  }
-}
-
-class _ChurchFileCard extends StatelessWidget {
-  const _ChurchFileCard({
-    required this.file,
-    required this.onOpen,
-  });
-
-  final ChurchFileItem file;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: file.title,
-      child: Tooltip(
-        message: file.title,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: .14),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Material(
-              color: Theme.of(context).extension<AppPalette>()!.card,
-              child: InkWell(
-                onTap: onOpen,
-                child: Ink(
-                  decoration: BoxDecoration(
-                    image: DecorationImage(
-                      image: AssetImage('assets/church-files/${file.id}.jpg'),
-                      fit: BoxFit.cover,
-                      alignment: Alignment.topCenter,
-                    ),
-                  ),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -1865,11 +1936,15 @@ class PhotoMemorySheet extends StatefulWidget {
     required this.toast,
     required this.onSave,
     this.item,
+    this.albums = const [],
+    this.initialAlbum,
   });
 
   final FamilyRepository repository;
   final ToastController toast;
   final FamilyItem? item;
+  final List<String> albums;
+  final String? initialAlbum;
   final Future<void> Function(Map<String, dynamic> data) onSave;
 
   @override
@@ -1879,20 +1954,45 @@ class PhotoMemorySheet extends StatefulWidget {
 enum _PickedMediaType { image, video, document }
 
 class _PhotoMemorySheetState extends State<PhotoMemorySheet> {
+  static const _newAlbum = '__new__';
   final texto = TextEditingController();
   final album = TextEditingController(text: 'Geral');
+  String _albumChoice = _newAlbum;
   DateTime? date;
   XFile? file;
   _PickedMediaType? pickedType;
   bool saving = false;
 
+  List<String> get _albumOptions {
+    final options = <String>[];
+    for (final value in widget.albums) {
+      final trimmed = value.trim();
+      if (trimmed.isNotEmpty && !options.contains(trimmed))
+        options.add(trimmed);
+    }
+    final current = widget.item?.album.trim() ?? '';
+    if (current.isNotEmpty && !options.contains(current)) options.add(current);
+    return options;
+  }
+
   @override
   void initState() {
     super.initState();
     final item = widget.item;
+    final initial = item != null
+        ? item.album
+        : (widget.initialAlbum?.trim().isNotEmpty == true
+            ? widget.initialAlbum!.trim()
+            : 'Geral');
+    album.text = initial;
+    final options = _albumOptions;
+    if (options.contains(initial)) {
+      _albumChoice = initial;
+    } else {
+      _albumChoice = _newAlbum;
+    }
     if (item != null) {
       texto.text = item.subtitle;
-      album.text = item.album;
       date = DateTime.tryParse(item.data['data']?.toString() ?? '');
     }
   }
@@ -1996,11 +2096,14 @@ class _PhotoMemorySheetState extends State<PhotoMemorySheet> {
         }
       }
       final fileName = file?.name ?? widget.item?.data['fileName']?.toString();
+      final albumValue = widget.albums.isNotEmpty && _albumChoice != _newAlbum
+          ? _albumChoice
+          : album.text.trim();
       await widget.onSave({
         'url': url,
         'tipo': tipo,
         'texto': texto.text.trim(),
-        'album': album.text.trim().isEmpty ? 'Geral' : album.text.trim(),
+        'album': albumValue.isEmpty ? 'Geral' : albumValue,
         if (fileName != null && fileName.trim().isNotEmpty)
           'fileName': fileName.trim(),
         if (date != null) 'data': _datePayload(date!),
@@ -2045,12 +2148,49 @@ class _PhotoMemorySheetState extends State<PhotoMemorySheet> {
               ),
             ),
             const SizedBox(height: 12),
-            FamilyTextField(
-              controller: album,
-              decoration: const InputDecoration(labelText: 'Álbum ou pasta'),
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _save(),
-            ),
+            if (_albumOptions.isNotEmpty) ...[
+              FamilySelect<String>(
+                key: ValueKey('album-$_albumChoice'),
+                value: _albumChoice,
+                label: 'Álbum',
+                options: [
+                  for (final name in _albumOptions)
+                    FamilySelectOption(value: name, label: name),
+                  const FamilySelectOption(
+                    value: _newAlbum,
+                    label: 'Novo álbum',
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _albumChoice = value;
+                    if (value != _newAlbum) {
+                      album.text = value;
+                    } else if (_albumOptions.contains(album.text.trim())) {
+                      album.text = '';
+                    }
+                  });
+                },
+              ),
+              if (_albumChoice == _newAlbum) ...[
+                const SizedBox(height: 10),
+                FamilyTextField(
+                  controller: album,
+                  decoration: const InputDecoration(
+                    labelText: 'Nome do novo álbum',
+                  ),
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _save(),
+                ),
+              ],
+            ] else
+              FamilyTextField(
+                controller: album,
+                decoration: const InputDecoration(labelText: 'Álbum ou pasta'),
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _save(),
+              ),
             const SizedBox(height: 10),
             FamilyTextField(
               controller: texto,

@@ -186,10 +186,7 @@ class _HomePageState extends State<HomePage> {
                           galleryTitleVisible,
                           galleryTitleLayout,
                         );
-                        final shortcuts = _homeShortcuts(
-                          widget.user,
-                          includeLocation: !mobile,
-                        );
+                        final shortcuts = _homeShortcuts(widget.user);
                         return Column(
                           children: [
                             if (!mobile && !shortDesktop) ...[
@@ -266,10 +263,7 @@ class _HomeShortcut {
   final IconData icon;
 }
 
-List<_HomeShortcut> _homeShortcuts(
-  AppUser? user, {
-  bool includeLocation = false,
-}) {
+List<_HomeShortcut> _homeShortcuts(AppUser? user) {
   if (user == null) return const [];
   return [
     if (user.canAccess('cartas'))
@@ -306,13 +300,6 @@ List<_HomeShortcut> _homeShortcuts(
         description: 'Ideias, lembretes e registros soltos.',
         path: '/notas',
         icon: FamilyIcons.stickyNote2Outlined,
-      ),
-    if (includeLocation && user.canAccess('localizacao'))
-      const _HomeShortcut(
-        label: 'Localização',
-        description: 'Mapa da família e bateria de cada pessoa.',
-        path: '/localizacao',
-        icon: FamilyIcons.locationOnOutlined,
       ),
   ];
 }

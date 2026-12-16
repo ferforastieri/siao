@@ -6,44 +6,19 @@ import 'package:flutter/material.dart';
 
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/chat/chat_controller.dart';
-import '../../../core/church/church_covers.dart';
-import '../../../core/church/hymn_audio_controller.dart';
 import '../../../core/music/music_playback_controller.dart';
 import '../../../core/music/music_room.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
-import '../../../core/widgets/app_brand.dart';
 import '../../../core/widgets/app_fixed_header_scroll_view.dart';
 import '../../../core/widgets/app_grid_toggle.dart';
+import '../../../core/widgets/hub_header_controller.dart';
 import '../../../core/widgets/app_page_header.dart';
 import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/love_background.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../data/family_repository.dart';
 import '../../../data/models.dart';
-import 'hymns_tab.dart';
-
-class _HymnCollectionChoice {
-  const _HymnCollectionChoice(this.id, this.label, this.icon);
-
-  final String id;
-  final String label;
-  final IconData icon;
-}
-
-const _hymnCollections = [
-  _HymnCollectionChoice('hymns', 'Hinário', Icons.menu_book_rounded),
-  _HymnCollectionChoice(
-    'hymns-for-home-and-church',
-    'Casa e Igreja',
-    Icons.home_rounded,
-  ),
-  _HymnCollectionChoice(
-    'childrens-songbook',
-    'Crianças',
-    Icons.child_care_rounded,
-  ),
-];
 
 class MusicPage extends StatefulWidget {
   const MusicPage({
@@ -53,6 +28,8 @@ class MusicPage extends StatefulWidget {
     required this.chat,
     required this.toast,
     this.initialTrackId,
+    this.embedded = false,
+    this.headerController,
   });
 
   final AuthController auth;
@@ -60,15 +37,15 @@ class MusicPage extends StatefulWidget {
   final ChatController chat;
   final ToastController toast;
   final String? initialTrackId;
+  final bool embedded;
+  final HubHeaderController? headerController;
 
   @override
   State<MusicPage> createState() => _MusicPageState();
 }
 
 class _MusicPageState extends State<MusicPage> {
-  final HymnAudioController _hymnAudio = HymnAudioController();
   MusicPlaybackController? _music;
-  String? _hymnCollection;
   bool _musicTwoColumns = true;
   final _librarySearch = TextEditingController();
   String _libraryQuery = '';
@@ -96,13 +73,6 @@ class _MusicPageState extends State<MusicPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final hideChurch =
-        AppBrandScope.maybeOf(context)?.user?.hideChurchContent ?? false;
-    if (hideChurch && _hymnCollection != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _hymnCollection = null);
-      });
-    }
     final music = MusicScope.maybeOf(context);
     if (!identical(_music, music)) {
       _music = music;
@@ -121,7 +91,6 @@ class _MusicPageState extends State<MusicPage> {
     socket.off('playlists.changed', _handlePlaylistsEvent);
     socket.off('connect', _handleSocketConnect);
     socket.off('disconnect', _handleSocketDisconnect);
-    _hymnAudio.dispose();
     _librarySearch.dispose();
     super.dispose();
   }
@@ -610,50 +579,84 @@ class _MusicPageState extends State<MusicPage> {
     return name.isNotEmpty ? name : 'Alguém';
   }
 
-  _HymnCollectionChoice? _collectionById(String? id) {
-    if (id == null) return null;
-    for (final collection in _hymnCollections) {
-      if (collection.id == id) return collection;
-    }
-    return null;
-  }
-
   void _clearLibrarySearch() {
     _librarySearch.clear();
     setState(() => _libraryQuery = '');
   }
 
+  void _syncHeader(
+    BuildContext context,
+    MusicPlaylist? openedPlaylist,
+    List<MusicTrack> openedTracks,
+  ) {
+    final controller = widget.headerController;
+    if (!widget.embedded || controller == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (openedPlaylist != null) {
+        controller.update(
+          title: openedPlaylist.name,
+          subtitle:
+              '${openedTracks.length} ${openedTracks.length == 1 ? 'música' : 'músicas'} • Ouçam juntos',
+          actionLabel: 'Adicionar música',
+          actionIcon: FamilyIcons.add,
+          inlineAction: true,
+          onAction: () => _openTrackSheet(playlistId: openedPlaylist.id),
+          onBack: () => setState(() => _selectedPlaylistId = null),
+        );
+      } else {
+        controller.update(
+          title: 'Conteúdo',
+          subtitle: 'Músicas e playlists da família.',
+          actionLabel: 'Nova playlist',
+          actionIcon: FamilyIcons.add,
+          inlineAction: true,
+          onAction: _openCreatePlaylist,
+          onBack: null,
+        );
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final music = MusicScope.maybeOf(context);
-    final hideChurch =
-        AppBrandScope.maybeOf(context)?.user?.hideChurchContent ?? false;
-    final activeHymnCollection = hideChurch ? null : _hymnCollection;
-    final showingHymns = activeHymnCollection != null;
-    final collection =
-        showingHymns ? _collectionById(activeHymnCollection) : null;
-    final openedPlaylist = showingHymns ? null : _selectedPlaylist;
+    final openedPlaylist = _selectedPlaylist;
     final openedTracks = openedPlaylist == null
         ? const <MusicTrack>[]
         : _tracksForPlaylistId(openedPlaylist.id);
-    final headerTitle = showingHymns
-        ? (collection?.label ?? 'Hinos')
-        : (openedPlaylist?.name ?? 'Músicas');
-    final headerSubtitle = showingHymns
-        ? 'Hinos e músicas da Igreja para a família.'
-        : openedPlaylist != null
-            ? '${openedTracks.length} ${openedTracks.length == 1 ? 'música' : 'músicas'} • Ouçam juntos'
-            : 'Playlists e hinos da família.';
-    final headerAction = showingHymns
-        ? null
-        : openedPlaylist != null
-            ? () => _openTrackSheet(playlistId: openedPlaylist.id)
-            : () => _openCreatePlaylist();
-    final headerActionLabel = showingHymns
-        ? null
-        : openedPlaylist != null
-            ? 'Adicionar música'
-            : 'Nova playlist';
+    _syncHeader(context, openedPlaylist, openedTracks);
+    final headerTitle = openedPlaylist?.name ?? 'Músicas';
+    final headerSubtitle = openedPlaylist != null
+        ? '${openedTracks.length} ${openedTracks.length == 1 ? 'música' : 'músicas'} • Ouçam juntos'
+        : 'Playlists e músicas da família.';
+    final headerAction = openedPlaylist != null
+        ? () => _openTrackSheet(playlistId: openedPlaylist.id)
+        : () => _openCreatePlaylist();
+    final headerActionLabel =
+        openedPlaylist != null ? 'Adicionar música' : 'Nova playlist';
+    final body = [
+      if (_loading && _tracks.isEmpty && _playlists.isEmpty)
+        const _MusicLoadingSkeleton()
+      else if (_error != null && _playlists.isEmpty && _tracks.isEmpty)
+        _MusicErrorState(error: _error!, onRetry: _loadInitial)
+      else if (music == null)
+        const _MusicLoadingSkeleton()
+      else if (openedPlaylist != null)
+        _buildPlaylistDetail(context, music, openedPlaylist)
+      else
+        _buildPlaylistLibrary(context, music),
+    ];
+
+    if (widget.embedded) {
+      return AppFixedHeaderScrollView(
+        header: const SizedBox.shrink(),
+        headerGap: 0,
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 40),
+        children: body,
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LoveBackground(
@@ -667,32 +670,11 @@ class _MusicPageState extends State<MusicPage> {
             actionIcon: FamilyIcons.add,
             inlineAction: true,
             onAction: headerAction,
-            onBack: showingHymns
-                ? () => setState(() => _hymnCollection = null)
-                : openedPlaylist != null
-                    ? () => setState(() => _selectedPlaylistId = null)
-                    : null,
+            onBack: openedPlaylist != null
+                ? () => setState(() => _selectedPlaylistId = null)
+                : null,
           ),
-          children: [
-            if (showingHymns)
-              HymnsTab(
-                key: ValueKey('hymns-$activeHymnCollection'),
-                collection: activeHymnCollection,
-                repository: widget.repository,
-                controller: _hymnAudio,
-                toast: widget.toast,
-              )
-            else if (_loading && _tracks.isEmpty && _playlists.isEmpty)
-              const _MusicLoadingSkeleton()
-            else if (_error != null && _playlists.isEmpty && _tracks.isEmpty)
-              _MusicErrorState(error: _error!, onRetry: _loadInitial)
-            else if (music == null)
-              const _MusicLoadingSkeleton()
-            else if (openedPlaylist != null)
-              _buildPlaylistDetail(context, music, openedPlaylist)
-            else
-              _buildPlaylistLibrary(context, music, hideChurch: hideChurch),
-          ],
+          children: body,
         ),
       ),
     );
@@ -700,9 +682,8 @@ class _MusicPageState extends State<MusicPage> {
 
   Widget _buildPlaylistLibrary(
     BuildContext context,
-    MusicPlaybackController music, {
-    required bool hideChurch,
-  }) {
+    MusicPlaybackController music,
+  ) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     final query = _libraryQuery.trim().toLowerCase();
     final playlists = _playlists.where((playlist) {
@@ -714,16 +695,7 @@ class _MusicPageState extends State<MusicPage> {
             track.artist.toLowerCase().contains(query),
       );
     }).toList();
-    final collections = hideChurch
-        ? const <_HymnCollectionChoice>[]
-        : _hymnCollections
-            .where(
-              (collection) =>
-                  query.isEmpty ||
-                  collection.label.toLowerCase().contains(query),
-            )
-            .toList();
-    final hasResults = playlists.isNotEmpty || collections.isNotEmpty;
+    final hasResults = playlists.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -733,7 +705,7 @@ class _MusicPageState extends State<MusicPage> {
         ],
         FamilyTextField(
           controller: _librarySearch,
-          hint: 'Buscar playlists e coleções',
+          hint: 'Buscar playlists e músicas',
           prefixIcon: const Icon(Icons.search_rounded),
           suffixIcon: _libraryQuery.isEmpty
               ? null
@@ -768,7 +740,7 @@ class _MusicPageState extends State<MusicPage> {
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  'Nenhuma playlist ou coleção encontrada.',
+                  'Nenhuma playlist encontrada.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
@@ -821,18 +793,9 @@ class _MusicPageState extends State<MusicPage> {
                           ),
                           onTap: () => setState(() {
                             _selectedPlaylistId = playlist.id;
-                            _hymnCollection = null;
                           }),
                         );
                       },
-                    ),
-                  for (final collection in collections)
-                    _HymnCollectionCard(
-                      collection: collection,
-                      onTap: () => setState(() {
-                        _hymnCollection = collection.id;
-                        _selectedPlaylistId = null;
-                      }),
                     ),
                 ],
               );
@@ -1310,73 +1273,6 @@ class _PlaylistCard extends StatelessWidget {
           const SizedBox(height: 1),
           Text(
             '${tracks.length} ${tracks.length == 1 ? 'música' : 'músicas'}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HymnCollectionCard extends StatelessWidget {
-  const _HymnCollectionCard({required this.collection, required this.onTap});
-
-  final _HymnCollectionChoice collection;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: .16),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.asset(
-                  hymnCollectionCoverAsset(collection.id),
-                  fit: BoxFit.cover,
-                  alignment: Alignment.topCenter,
-                  filterQuality: FilterQuality.high,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            collection.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: palette.foreground,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Hinos da Igreja',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
