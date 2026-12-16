@@ -63,7 +63,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('hero showcases three screens and swaps on tap', (tester) async {
+  testWidgets('hero showcases four screens and swaps on tap', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1440, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -91,21 +91,21 @@ void main() {
       find.bySemanticsLabel('Tela inicial do app Sião no celular'),
       findsOneWidget,
     );
-    expect(find.byTooltip('Ver Memórias em Fotos'), findsOneWidget);
-    expect(find.byTooltip('Ver Nossa Jornada'), findsOneWidget);
+    expect(find.byTooltip('Ver Arquivos'), findsOneWidget);
+    expect(find.byTooltip('Ver Músicas'), findsOneWidget);
+    expect(find.byTooltip('Ver Mais'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Ver Memórias em Fotos'));
+    await tester.tap(find.byTooltip('Ver Arquivos'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 360));
 
     expect(
-      find.bySemanticsLabel(
-        'Tela de memórias em fotos do app Sião no celular',
-      ),
+      find.bySemanticsLabel('Tela de arquivos do app Sião no celular'),
       findsOneWidget,
     );
     expect(find.byTooltip('Ver Início'), findsOneWidget);
-    expect(find.byTooltip('Ver Nossa Jornada'), findsOneWidget);
+    expect(find.byTooltip('Ver Músicas'), findsOneWidget);
+    expect(find.byTooltip('Ver Mais'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

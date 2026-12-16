@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:family_ui/family_ui.dart';
 import 'package:flutter/material.dart';
 
@@ -142,14 +144,19 @@ const _heroPreviews = [
     semanticsLabel: 'Tela inicial do app Sião no celular',
   ),
   _HeroPreview(
-    asset: 'assets/brand/landing/mobile-memories.webp',
-    title: 'Memórias em Fotos',
-    semanticsLabel: 'Tela de memórias em fotos do app Sião no celular',
+    asset: 'assets/brand/landing/mobile-files.webp',
+    title: 'Arquivos',
+    semanticsLabel: 'Tela de arquivos do app Sião no celular',
   ),
   _HeroPreview(
-    asset: 'assets/brand/landing/mobile-journey.webp',
-    title: 'Nossa Jornada',
-    semanticsLabel: 'Tela Nossa Jornada do app Sião no celular',
+    asset: 'assets/brand/landing/mobile-music.webp',
+    title: 'Músicas',
+    semanticsLabel: 'Tela de músicas do app Sião no celular',
+  ),
+  _HeroPreview(
+    asset: 'assets/brand/landing/mobile-more.webp',
+    title: 'Mais',
+    semanticsLabel: 'Tela de mais opções do app Sião no celular',
   ),
 ];
 
@@ -171,33 +178,76 @@ class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
     setState(() => _selected = index);
   }
 
+  Widget _buildMainPhone({
+    required _HeroPreview active,
+    required double width,
+    required double height,
+  }) {
+    return Semantics(
+      image: true,
+      label: active.semanticsLabel,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 320),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          final scale = Tween<double>(
+            begin: .94,
+            end: 1,
+          ).animate(
+            CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutCubic,
+            ),
+          );
+          return FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: scale,
+              child: child,
+            ),
+          );
+        },
+        child: Image.asset(
+          active.asset,
+          key: ValueKey(active.asset),
+          width: width,
+          height: height,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          excludeFromSemantics: true,
+        ),
+      ),
+    );
+  }
+
+  Widget _branch(String asset, {required double width}) {
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: Image.asset(
+          asset,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
     return LayoutBuilder(
       builder: (context, constraints) {
         const imageAspect = 1749 / 860;
-        final gap = widget.compact ? 12.0 : 16.0;
-        final maxMainWidth = widget.compact ? 224.0 : 255.0;
-        final mainWidth = ((constraints.maxWidth - gap) / 1.48)
-            .clamp(160.0, maxMainWidth)
-            .toDouble();
-        final thumbWidth = mainWidth * .48;
-        final mainHeight = mainWidth * imageAspect;
-        final thumbHeight = thumbWidth * imageAspect;
-        const thumbGap = 14.0;
-        final thumbsHeight = thumbHeight * 2 + thumbGap;
-        final thumbsTop = (mainHeight - thumbsHeight) / 2;
         final active = _heroPreviews[_selected];
         final others = [
           for (var i = 0; i < _heroPreviews.length; i++)
             if (i != _selected) _heroPreviews[i],
         ];
-
         final caption = ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: Text(
-            'Toque nos celulares ao lado para ver outras telas.',
+            'Toque nos celulares para ver outras telas.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: palette.muted,
@@ -206,103 +256,134 @@ class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
             ),
           ),
         );
+
+        if (widget.compact) {
+          const gap = 12.0;
+          final available = constraints.maxWidth;
+          final mainWidth = math.min(212.0, available * .62);
+          final mainHeight = mainWidth * imageAspect;
+          final thumbWidth = math.min(
+            102.0,
+            (available - gap * (others.length - 1)) / others.length,
+          );
+          final thumbHeight = thumbWidth * imageAspect;
+          final thumbsTop = mainHeight + 14;
+          final stage = SizedBox(
+            width: available,
+            height: thumbsTop + thumbHeight,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: -mainWidth * .08,
+                  bottom: -mainHeight * .04,
+                  width: mainWidth * .36,
+                  child: _branch(floralBranchLeft, width: mainWidth * .36),
+                ),
+                Positioned(
+                  left: (available - mainWidth) / 2,
+                  top: 0,
+                  width: mainWidth,
+                  height: mainHeight,
+                  child: _buildMainPhone(
+                    active: active,
+                    width: mainWidth,
+                    height: mainHeight,
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: thumbsTop,
+                  height: thumbHeight,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < others.length; i++) ...[
+                        if (i > 0) const SizedBox(width: gap),
+                        _ShowcaseThumb(
+                          key: ValueKey(others[i].asset),
+                          item: others[i],
+                          width: thumbWidth,
+                          height: thumbHeight,
+                          onTap: () => _select(others[i]),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [caption, const SizedBox(height: 8), stage],
+            ),
+          );
+        }
+
+        const gap = 16.0;
+        const thumbGap = 10.0;
+        final thumbWidth = 104.0;
+        final thumbHeight = thumbWidth * imageAspect;
+        final gridWidth = thumbWidth * 2 + thumbGap;
+        final gridHeight = thumbHeight * 2 + thumbGap;
+        final stageWidth = math.min(
+          constraints.maxWidth,
+          244.0 + gap + gridWidth,
+        );
+        final mainWidth = math.max(160.0, stageWidth - gap - gridWidth);
+        final mainHeight = mainWidth * imageAspect;
+        final stageHeight = math.max(mainHeight, gridHeight);
+        final mainTop = (stageHeight - mainHeight) / 2;
+        final gridTop = (stageHeight - gridHeight) / 2;
         final stage = SizedBox(
-          width: mainWidth + gap + thumbWidth,
-          height: mainHeight,
+          width: stageWidth,
+          height: stageHeight,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
               Positioned(
                 left: -mainWidth * .05,
-                bottom: -mainHeight * .06,
+                bottom: -stageHeight * .04,
                 width: mainWidth * .38,
-                child: IgnorePointer(
-                  child: ExcludeSemantics(
-                    child: Image.asset(
-                      floralBranchLeft,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                    ),
-                  ),
-                ),
+                child: _branch(floralBranchLeft, width: mainWidth * .38),
               ),
               Positioned(
-                right: -thumbWidth * .12,
-                top: -mainHeight * .015,
+                right: -thumbWidth * .1,
+                top: -stageHeight * .015,
                 width: thumbWidth,
-                child: IgnorePointer(
-                  child: ExcludeSemantics(
-                    child: Image.asset(
-                      floralBranchRight,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                    ),
-                  ),
-                ),
+                child: _branch(floralBranchRight, width: thumbWidth),
               ),
               Positioned(
                 left: 0,
-                top: 0,
+                top: mainTop,
                 width: mainWidth,
                 height: mainHeight,
-                child: Semantics(
-                  image: true,
-                  label: active.semanticsLabel,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 320),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) {
-                      final scale = Tween<double>(
-                        begin: .94,
-                        end: 1,
-                      ).animate(
-                        CurvedAnimation(
-                          parent: animation,
-                          curve: Curves.easeOutCubic,
-                        ),
-                      );
-                      return FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(
-                          scale: scale,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: Image.asset(
-                      active.asset,
-                      key: ValueKey(active.asset),
-                      width: mainWidth,
-                      height: mainHeight,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                      excludeFromSemantics: true,
-                    ),
-                  ),
+                child: _buildMainPhone(
+                  active: active,
+                  width: mainWidth,
+                  height: mainHeight,
                 ),
               ),
               Positioned(
                 left: mainWidth + gap,
-                top: thumbsTop,
-                width: thumbWidth,
-                child: Column(
+                top: gridTop,
+                width: gridWidth,
+                height: gridHeight,
+                child: Wrap(
+                  spacing: thumbGap,
+                  runSpacing: thumbGap,
                   children: [
-                    _ShowcaseThumb(
-                      key: ValueKey(others[0].asset),
-                      item: others[0],
-                      width: thumbWidth,
-                      height: thumbHeight,
-                      onTap: () => _select(others[0]),
-                    ),
-                    const SizedBox(height: thumbGap),
-                    _ShowcaseThumb(
-                      key: ValueKey(others[1].asset),
-                      item: others[1],
-                      width: thumbWidth,
-                      height: thumbHeight,
-                      onTap: () => _select(others[1]),
-                    ),
+                    for (final item in others)
+                      _ShowcaseThumb(
+                        key: ValueKey(item.asset),
+                        item: item,
+                        width: thumbWidth,
+                        height: thumbHeight,
+                        onTap: () => _select(item),
+                      ),
                   ],
                 ),
               ),
@@ -312,9 +393,7 @@ class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
         return Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: widget.compact
-                ? [caption, const SizedBox(height: 8), stage]
-                : [stage, const SizedBox(height: 12), caption],
+            children: [stage, const SizedBox(height: 12), caption],
           ),
         );
       },
