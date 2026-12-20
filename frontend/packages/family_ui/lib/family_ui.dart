@@ -35,13 +35,20 @@ ThemeData familyTheme({
   final textTheme = font == FamilyFont.cormorantGaramond
       ? GoogleFonts.cormorantGaramondTextTheme(base.textTheme)
       : GoogleFonts.nunitoSansTextTheme(base.textTheme);
-  final surface = dark ? const Color(0xff321c1f) : paper;
+  final effectivePrimary =
+      dark ? Color.lerp(primary, paper, .36)! : primary;
+  final onPrimary = dark ? const Color(0xff231114) : Colors.white;
+  final surface = dark ? const Color(0xff352023) : paper;
   final foreground = dark ? paper : ink;
   return base.copyWith(
     colorScheme: ColorScheme.fromSeed(
-      seedColor: primary,
-      primary: primary,
+      seedColor: effectivePrimary,
+      primary: effectivePrimary,
+      onPrimary: onPrimary,
+      onSecondary: onPrimary,
       surface: surface,
+      onSurface: foreground,
+      onSurfaceVariant: dark ? Color.lerp(primary, paper, .68) : ink,
       brightness: brightness,
     ),
     scaffoldBackgroundColor: surface,
@@ -51,7 +58,7 @@ ThemeData familyTheme({
       color: dark ? const Color(0xff3a2023) : const Color(0xfffffdf8),
       elevation: 0,
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: primary.withValues(alpha: .22)),
+        side: BorderSide(color: effectivePrimary.withValues(alpha: .22)),
         borderRadius: BorderRadius.circular(18),
       ),
     ),
@@ -72,8 +79,8 @@ ThemeData familyTheme({
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: primary,
-        foregroundColor: Colors.white,
+        backgroundColor: effectivePrimary,
+        foregroundColor: onPrimary,
         minimumSize: const Size(0, familyFieldHeight),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -82,7 +89,7 @@ ThemeData familyTheme({
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: primary,
+        foregroundColor: effectivePrimary,
         minimumSize: const Size(0, familyFieldHeight),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -91,8 +98,8 @@ ThemeData familyTheme({
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: primary,
-        side: BorderSide(color: primary.withValues(alpha: .55)),
+        foregroundColor: effectivePrimary,
+        side: BorderSide(color: effectivePrimary.withValues(alpha: .55)),
         minimumSize: const Size(0, familyFieldHeight),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -126,8 +133,8 @@ ThemeData familyTheme({
     ),
     datePickerTheme: DatePickerThemeData(
       backgroundColor: surface,
-      headerBackgroundColor: primary,
-      headerForegroundColor: Colors.white,
+      headerBackgroundColor: effectivePrimary,
+      headerForegroundColor: onPrimary,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     dialogTheme: DialogThemeData(
@@ -136,8 +143,8 @@ ThemeData familyTheme({
     ),
     chipTheme: ChipThemeData(
       backgroundColor: surface,
-      selectedColor: primary.withValues(alpha: .14),
-      side: BorderSide(color: primary.withValues(alpha: .22)),
+      selectedColor: effectivePrimary.withValues(alpha: .14),
+      side: BorderSide(color: effectivePrimary.withValues(alpha: .22)),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
     ),
   );

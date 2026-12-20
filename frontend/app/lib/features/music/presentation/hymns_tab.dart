@@ -933,12 +933,12 @@ class _HymnDetailSheetState extends State<_HymnDetailSheet> {
                           ? null
                           : () => unawaited(controller.toggleHymn(hymn)),
                       icon: loading
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 16,
                               height: 16,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.white,
+                                color: Theme.of(context).colorScheme.onPrimary,
                               ),
                             )
                           : Icon(

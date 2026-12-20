@@ -644,7 +644,7 @@ class _ConversationFilterChip extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              color: selected ? Colors.white : palette.foreground,
+              color: selected ? palette.onPrimary : palette.foreground,
               fontSize: 12,
               fontWeight: FontWeight.w900,
             ),
@@ -1013,8 +1013,8 @@ class _UnreadBadge extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         text,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: palette.onPrimary,
           fontSize: 11,
           fontWeight: FontWeight.w900,
         ),

@@ -37,7 +37,7 @@ class FamilyCheckbox extends StatelessWidget {
             ? null
             : (checked) => onChanged!(checked ?? false),
         activeColor: activeColor ?? scheme.primary,
-        checkColor: Colors.white,
+        checkColor: scheme.onPrimary,
         side: BorderSide(color: borderColor, width: 1.6),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(size * .28),

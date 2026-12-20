@@ -947,7 +947,8 @@ class _ScriptureNavigationSheetState extends State<_ScriptureNavigationSheet> {
                       child: Text(
                         '$number',
                         style: TextStyle(
-                          color: selected ? Colors.white : palette.foreground,
+                          color:
+                              selected ? palette.onPrimary : palette.foreground,
                           fontSize: 13.5,
                           fontWeight:
                               selected ? FontWeight.w900 : FontWeight.w700,

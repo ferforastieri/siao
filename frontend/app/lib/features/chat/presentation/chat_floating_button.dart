@@ -17,7 +17,7 @@ class ChatFloatingButton extends StatelessWidget {
         heroTag: 'global-chat',
         onPressed: () => context.openAppRoute('/chat'),
         backgroundColor: palette.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: palette.onPrimary,
         icon: const Icon(FamilyIcons.chatBubbleOutline),
         label: const Text('Chat'),
       ),

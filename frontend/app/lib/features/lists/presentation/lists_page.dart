@@ -335,6 +335,7 @@ class _SimpleListsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final pending = items.where((item) => !item.checked).length;
     return FamilyCard(
       maxWidth: 980,
@@ -348,10 +349,15 @@ class _SimpleListsPanel extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [
-                    palette.primary.withValues(alpha: .92),
-                    palette.primaryDark.withValues(alpha: .92),
-                  ],
+                  colors: dark
+                      ? [
+                          palette.primaryDark,
+                          Color.lerp(palette.primaryDark, Colors.black, .30)!,
+                        ]
+                      : [
+                          palette.primary.withValues(alpha: .92),
+                          palette.primaryDark.withValues(alpha: .92),
+                        ],
                 ),
               ),
               child: Row(

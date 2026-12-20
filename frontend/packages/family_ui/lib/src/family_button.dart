@@ -29,7 +29,8 @@ class FamilyButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final foreground = switch (variant) {
-      FamilyButtonVariant.primary || FamilyButtonVariant.danger => Colors.white,
+      FamilyButtonVariant.primary => scheme.onPrimary,
+      FamilyButtonVariant.danger => scheme.onError,
       _ => scheme.primary,
     };
     final background = switch (variant) {

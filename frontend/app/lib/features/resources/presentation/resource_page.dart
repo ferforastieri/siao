@@ -1249,6 +1249,7 @@ class _MusicCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final moment = item.data['momento']?.toString().trim();
     final link = item.data['linkSpotify']?.toString().trim();
     final hasLink = link != null && link.isNotEmpty;
@@ -1270,10 +1271,19 @@ class _MusicCard extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [
-                            palette.primary.withValues(alpha: .88),
-                            palette.primaryDark.withValues(alpha: .88),
-                          ],
+                          colors: dark
+                              ? [
+                                  palette.primaryDark,
+                                  Color.lerp(
+                                    palette.primaryDark,
+                                    Colors.black,
+                                    .35,
+                                  )!,
+                                ]
+                              : [
+                                  palette.primary.withValues(alpha: .88),
+                                  palette.primaryDark.withValues(alpha: .88),
+                                ],
                         ),
                       ),
                     ),

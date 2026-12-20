@@ -20,14 +20,52 @@ ThemeData buildAppTheme({
       : GoogleFonts.nunitoSansTextTheme(baseTextTheme);
   final textStyle =
       usesLogoFont ? GoogleFonts.cormorantGaramond() : GoogleFonts.nunitoSans();
+  final isDark = mode == ThemeMode.dark;
+  final brightness = isDark ? Brightness.dark : Brightness.light;
+  final colorScheme = ColorScheme.fromSeed(
+    seedColor: palette.primary,
+    brightness: brightness,
+  ).copyWith(
+    primary: palette.primary,
+    onPrimary: palette.onPrimary,
+    secondary: palette.primary,
+    onSecondary: palette.onPrimary,
+    surface: palette.card,
+    onSurface: palette.foreground,
+    onSurfaceVariant: palette.muted,
+    outline: palette.primary,
+    outlineVariant: palette.border,
+    primaryContainer: Color.lerp(
+      palette.card,
+      palette.primary,
+      isDark ? .32 : .16,
+    )!,
+    onPrimaryContainer: isDark ? palette.foreground : palette.primaryDark,
+    secondaryContainer: Color.lerp(
+      palette.card,
+      palette.primary,
+      isDark ? .22 : .10,
+    )!,
+    onSecondaryContainer: palette.foreground,
+    surfaceContainerLowest: palette.bgStart,
+    surfaceContainerLow: Color.lerp(palette.bgStart, palette.card, .5)!,
+    surfaceContainer: palette.card,
+    surfaceContainerHigh: Color.lerp(
+      palette.card,
+      palette.foreground,
+      isDark ? .05 : .02,
+    )!,
+    surfaceContainerHighest: Color.lerp(
+      palette.card,
+      palette.foreground,
+      isDark ? .09 : .04,
+    )!,
+    error: isDark ? const Color(0xffff8a80) : const Color(0xffb3261e),
+    onError: isDark ? const Color(0xff3b0907) : Colors.white,
+  );
   return ThemeData(
-    brightness: mode == ThemeMode.dark ? Brightness.dark : Brightness.light,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: palette.primary,
-      primary: palette.primary,
-      surface: palette.card,
-      brightness: mode == ThemeMode.dark ? Brightness.dark : Brightness.light,
-    ),
+    brightness: brightness,
+    colorScheme: colorScheme,
     scaffoldBackgroundColor: palette.bgStart,
     useMaterial3: true,
     visualDensity: VisualDensity.standard,
@@ -53,9 +91,9 @@ ThemeData buildAppTheme({
       palette,
     ],
     cardTheme: CardThemeData(
-      color: palette.card.withValues(alpha: .90),
+      color: palette.card.withValues(alpha: isDark ? .96 : .90),
       elevation: 3,
-      shadowColor: palette.copper.withValues(alpha: .14),
+      shadowColor: palette.primary.withValues(alpha: isDark ? .20 : .14),
       margin: const EdgeInsets.symmetric(vertical: 6),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
@@ -65,7 +103,7 @@ ThemeData buildAppTheme({
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: palette.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: palette.onPrimary,
         minimumSize: const Size(0, familyFieldHeight),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -126,7 +164,7 @@ ThemeData buildAppTheme({
     datePickerTheme: DatePickerThemeData(
       backgroundColor: palette.card,
       headerBackgroundColor: palette.primary,
-      headerForegroundColor: Colors.white,
+      headerForegroundColor: palette.onPrimary,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     dialogTheme: DialogThemeData(
@@ -152,7 +190,7 @@ ThemeData buildAppTheme({
         height: familyFieldHeight,
       ),
       filled: true,
-      fillColor: palette.card.withValues(alpha: .78),
+      fillColor: palette.card.withValues(alpha: isDark ? .90 : .78),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide(color: palette.border),
@@ -175,6 +213,7 @@ ThemeData buildAppTheme({
 class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
     required this.primary,
+    required this.onPrimary,
     required this.primaryDark,
     required this.bgStart,
     required this.bgEnd,
@@ -188,6 +227,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   });
 
   final Color primary;
+  final Color onPrimary;
   final Color primaryDark;
   final Color bgStart;
   final Color bgEnd;
@@ -201,42 +241,39 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   factory AppPalette.from(Color primaryColor, ThemeMode mode) {
     final isDark = mode == ThemeMode.dark;
-    final primaryDark = Color.lerp(primaryColor, Colors.black, .16)!;
+    final primary =
+        isDark ? Color.lerp(primaryColor, brand.bgStart, .36)! : primaryColor;
+    final onPrimary = isDark ? const Color(0xff231114) : Colors.white;
+    final primaryDark = Color.lerp(
+      primaryColor,
+      Colors.black,
+      isDark ? .38 : .16,
+    )!;
     final soft = Color.lerp(primaryColor, brand.bgStart, .68)!;
     final medium = Color.lerp(primaryColor, brand.bgStart, .34)!;
     final light = Color.lerp(primaryColor, brand.bgStart, .52)!;
-    final base = (
-      primaryColor,
-      primaryDark,
-      brand.bgStart,
-      brand.bgEnd,
-      const Color(0xff2d171b),
-      const Color(0xff3a2023),
-      soft,
-      medium,
-      light,
-    );
     return AppPalette(
-      primary: base.$1,
-      primaryDark: base.$2,
-      bgStart: isDark ? base.$5 : base.$3,
-      bgEnd: isDark ? base.$6 : base.$4,
+      primary: primary,
+      onPrimary: onPrimary,
+      primaryDark: primaryDark,
+      bgStart: isDark ? const Color(0xff261316) : brand.bgStart,
+      bgEnd: isDark ? const Color(0xff321b1f) : brand.bgEnd,
       foreground: isDark ? brand.bgStart : brand.foreground,
-      muted:
-          isDark ? base.$7 : Color.lerp(primaryColor, brand.foreground, .48)!,
+      muted: isDark ? soft : Color.lerp(primaryColor, brand.foreground, .48)!,
       border: isDark
-          ? base.$8.withValues(alpha: .34)
-          : base.$1.withValues(alpha: .22),
-      card: isDark ? const Color(0xff321c1f) : const Color(0xfffffdf8),
-      petal: base.$7,
-      copper: base.$8,
-      gold: base.$9,
+          ? Color.lerp(primaryColor, brand.bgStart, .45)!.withValues(alpha: .42)
+          : primaryColor.withValues(alpha: .22),
+      card: isDark ? const Color(0xff352023) : const Color(0xfffffdf8),
+      petal: soft,
+      copper: medium,
+      gold: light,
     );
   }
 
   @override
   AppPalette copyWith({
     Color? primary,
+    Color? onPrimary,
     Color? primaryDark,
     Color? bgStart,
     Color? bgEnd,
@@ -250,6 +287,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   }) {
     return AppPalette(
       primary: primary ?? this.primary,
+      onPrimary: onPrimary ?? this.onPrimary,
       primaryDark: primaryDark ?? this.primaryDark,
       bgStart: bgStart ?? this.bgStart,
       bgEnd: bgEnd ?? this.bgEnd,
@@ -268,6 +306,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     if (other is! AppPalette) return this;
     return AppPalette(
       primary: Color.lerp(primary, other.primary, t)!,
+      onPrimary: Color.lerp(onPrimary, other.onPrimary, t)!,
       primaryDark: Color.lerp(primaryDark, other.primaryDark, t)!,
       bgStart: Color.lerp(bgStart, other.bgStart, t)!,
       bgEnd: Color.lerp(bgEnd, other.bgEnd, t)!,

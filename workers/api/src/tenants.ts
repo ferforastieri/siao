@@ -6,6 +6,7 @@ import {
   normalizeAccessKeys,
   randomToken,
   signAccessToken,
+  userAccessKeys,
   type MembershipRole,
   type Principal,
   type TenantEntity,
@@ -477,7 +478,11 @@ export async function invite(
       email,
       input.role ?? 'member',
       input.relationship ?? 'friends',
-      JSON.stringify(normalizeAccessKeys(input.access)),
+      JSON.stringify(
+        input.access === undefined
+          ? [...userAccessKeys]
+          : normalizeAccessKeys(input.access),
+      ),
       await hashToken(token),
       expiresAt,
       invitedBy,

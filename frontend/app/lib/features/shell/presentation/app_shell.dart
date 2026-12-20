@@ -944,19 +944,20 @@ class _BadgeLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = count > 99 ? '99+' : count.toString();
+    final palette = Theme.of(context).extension<AppPalette>()!;
     return Container(
       constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
       padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: BoxDecoration(
-        color: Theme.of(context).extension<AppPalette>()!.primary,
+        color: palette.primary,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white, width: 1.5),
+        border: Border.all(color: palette.card, width: 1.5),
       ),
       alignment: Alignment.center,
       child: Text(
         text,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: palette.onPrimary,
           fontSize: 10,
           fontWeight: FontWeight.w900,
           height: 1,

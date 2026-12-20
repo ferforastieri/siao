@@ -322,13 +322,13 @@ class _BadgeLabel extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.primary,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white, width: 1.5),
+        border: Border.all(color: palette.card, width: 1.5),
       ),
       alignment: Alignment.center,
       child: Text(
         text,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: palette.onPrimary,
           fontSize: 10,
           fontWeight: FontWeight.w900,
           height: 1,
@@ -390,10 +390,10 @@ class AppHeaderLogoButton extends StatelessWidget {
                     shape: BoxShape.circle,
                     border: Border.all(color: palette.card, width: 1.5),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     FamilyIcons.home,
                     size: 11,
-                    color: Colors.white,
+                    color: palette.onPrimary,
                   ),
                 ),
               ),

@@ -151,7 +151,7 @@ class ChurchFileViewerPage extends StatelessWidget {
                 child: Container(
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
-                    color: const Color(0xfff6efe8),
+                    color: palette.card,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
                       color: palette.border.withValues(alpha: .6),

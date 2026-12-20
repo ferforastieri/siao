@@ -442,9 +442,9 @@ class _ProfileHero extends StatelessWidget {
                                     borderRadius: 8,
                                   ),
                                 )
-                              : const Icon(
+                              : Icon(
                                   FamilyIcons.photoCameraOutlined,
-                                  color: Colors.white,
+                                  color: palette.onPrimary,
                                   size: 18,
                                 ),
                         ),
@@ -513,7 +513,7 @@ class _ProfileHero extends StatelessWidget {
                   onPressed: onEditProfile,
                   style: FilledButton.styleFrom(
                     backgroundColor: palette.primary,
-                    foregroundColor: Colors.white,
+                    foregroundColor: palette.onPrimary,
                     elevation: 0,
                     minimumSize: const Size(0, familyFieldHeight),
                     padding: const EdgeInsets.symmetric(horizontal: 12),

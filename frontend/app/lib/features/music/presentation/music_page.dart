@@ -904,7 +904,7 @@ class _MusicPageState extends State<MusicPage> {
                   label: const Text('Entrar'),
                   style: FilledButton.styleFrom(
                     backgroundColor: palette.primary,
-                    foregroundColor: Colors.white,
+                    foregroundColor: palette.onPrimary,
                     minimumSize: const Size(0, familyFieldHeight),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -933,7 +933,7 @@ class _MusicPageState extends State<MusicPage> {
                     ),
                     style: IconButton.styleFrom(
                       backgroundColor: palette.primary,
-                      foregroundColor: Colors.white,
+                      foregroundColor: palette.onPrimary,
                     ),
                     icon: Icon(
                       room.playing
@@ -1118,7 +1118,7 @@ class _MusicPageState extends State<MusicPage> {
               onPressed: buttonAction,
               style: FilledButton.styleFrom(
                 backgroundColor: palette.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: palette.onPrimary,
               ),
               icon: Icon(buttonIcon),
               label: Text(buttonLabel),
@@ -1309,6 +1309,7 @@ class _PlaylistCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     String thumbnail = '';
     for (final track in tracks) {
       final candidate = track.displayThumbnail.trim();
@@ -1322,10 +1323,15 @@ class _PlaylistCover extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            palette.primary.withValues(alpha: .88),
-            palette.primaryDark.withValues(alpha: .88),
-          ],
+          colors: dark
+              ? [
+                  palette.primaryDark,
+                  Color.lerp(palette.primaryDark, Colors.black, .35)!,
+                ]
+              : [
+                  palette.primary.withValues(alpha: .88),
+                  palette.primaryDark.withValues(alpha: .88),
+                ],
         ),
       ),
       child: Center(
@@ -1371,14 +1377,14 @@ class _PlaylistCover extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.graphic_eq_rounded,
-                        color: Colors.white,
+                        color: palette.onPrimary,
                         size: 13,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         'AO VIVO',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: palette.onPrimary,
                           fontSize: 9.5,
                           fontWeight: FontWeight.w900,
                           letterSpacing: .2,

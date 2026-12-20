@@ -819,15 +819,16 @@ class _AdminSectionTabs extends StatelessWidget {
                             Icon(
                               section.icon,
                               size: 17,
-                              color:
-                                  isSelected ? Colors.white : palette.primary,
+                              color: isSelected
+                                  ? palette.onPrimary
+                                  : palette.primary,
                             ),
                             const SizedBox(width: 6),
                             Text(
                               section.label,
                               style: TextStyle(
                                 color: isSelected
-                                    ? Colors.white
+                                    ? palette.onPrimary
                                     : palette.foreground,
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w800,
@@ -903,6 +904,14 @@ class _UserOption {
   final String value;
   final String label;
   final IconData icon;
+}
+
+String _membershipRoleLabel(String? role) {
+  return switch (role) {
+    'owner' => 'Proprietário',
+    'admin' => 'Administrador',
+    _ => 'Membro',
+  };
 }
 
 String _roleLabel(String role) {
@@ -1423,6 +1432,7 @@ class _InviteMemberSheetState extends State<_InviteMemberSheet> {
       final response = await widget.repository.inviteTenantMember(
         email: value,
         role: role,
+        access: appAccessKeys,
       );
       widget.toast.backendSuccess(widget.repository.takeMessage());
       if (mounted) Navigator.of(context).pop(response);
@@ -1434,7 +1444,6 @@ class _InviteMemberSheetState extends State<_InviteMemberSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
       child: Column(
@@ -1465,9 +1474,21 @@ class _InviteMemberSheetState extends State<_InviteMemberSheet> {
                 ? null
                 : (value) => setState(() => role = value ?? 'member'),
           ),
+          const SizedBox(height: 10),
+          Text(
+            'A pessoa entra com acesso a todos os módulos. Você pode ajustar os acessos depois em Membros.',
+            style: TextStyle(
+              color: Theme.of(context).extension<AppPalette>()!.muted,
+              fontSize: 12.5,
+              height: 1.35,
+            ),
+          ),
           if (error != null) ...[
             const SizedBox(height: 10),
-            Text(error!, style: TextStyle(color: palette.primaryDark)),
+            Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ],
           const SizedBox(height: 20),
           FamilyButton(
@@ -1746,7 +1767,9 @@ class _UsersAdminTab extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           subtitle: Text(
-                            invitation['role']?.toString() ?? 'member',
+                            _membershipRoleLabel(
+                              invitation['role']?.toString(),
+                            ),
                           ),
                           trailing: IconButton(
                             tooltip: 'Revogar convite',
@@ -2837,12 +2860,14 @@ class _AdminCheckRow extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    this.enabled = true,
   });
 
   final IconData icon;
   final String label;
   final bool value;
   final ValueChanged<bool> onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -2854,7 +2879,7 @@ class _AdminCheckRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () => onChanged(!value),
+          onTap: enabled ? () => onChanged(!value) : null,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Row(
@@ -2867,10 +2892,14 @@ class _AdminCheckRow extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
-                FamilyCheckbox(
-                  value: value,
-                  onChanged: (checked) => onChanged(checked),
-                  semanticLabel: label,
+                IgnorePointer(
+                  ignoring: !enabled,
+                  child: FamilyCheckbox(
+                    value: value,
+                    onChanged:
+                        enabled ? (checked) => onChanged(checked) : (_) {},
+                    semanticLabel: label,
+                  ),
                 ),
               ],
             ),
@@ -3740,12 +3769,14 @@ class _UserSheetState extends State<_UserSheet> {
   bool saving = false;
   String? errorText;
 
+  bool get isAdmin => widget.user.isAdmin;
+
   @override
   void initState() {
     super.initState();
     role =
         appUserRoles.contains(widget.user.role) ? widget.user.role : 'friends';
-    access = widget.user.access.toSet();
+    access = isAdmin ? appAccessKeys.toSet() : widget.user.access.toSet();
   }
 
   Future<void> _save() async {
@@ -3815,15 +3846,29 @@ class _UserSheetState extends State<_UserSheet> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Parentesco não concede administração. Marque os módulos liberados para esta pessoa.',
+            isAdmin
+                ? 'Administrador da família: tem acesso a todos os módulos.'
+                : 'Parentesco não concede administração. Marque os módulos liberados para esta pessoa.',
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isAdmin
+                ? 'Acesso total liberado automaticamente.'
+                : '${access.length} de ${appAccessKeys.length} módulos liberados.',
+            style: TextStyle(
+              color: Theme.of(context).extension<AppPalette>()!.muted,
+              fontSize: 12.5,
+            ),
           ),
           const SizedBox(height: 10),
           for (final option in _accessOptions)
             _AdminCheckRow(
               icon: option.icon,
               label: option.label,
-              value: access.contains(option.value),
+              value: isAdmin || access.contains(option.value),
+              enabled: !isAdmin,
               onChanged: (checked) {
+                if (isAdmin) return;
                 setState(() {
                   if (checked) {
                     access.add(option.value);

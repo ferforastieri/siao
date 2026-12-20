@@ -128,9 +128,8 @@ class FamilyRepository {
   }
 
   String _contentTypeForUpload(XFile file) {
-    final extension = file.name.contains('.')
-        ? file.name.split('.').last.toLowerCase()
-        : '';
+    final extension =
+        file.name.contains('.') ? file.name.split('.').last.toLowerCase() : '';
     const byExtension = <String, String>{
       'jpg': 'image/jpeg',
       'jpeg': 'image/jpeg',
@@ -759,6 +758,7 @@ class FamilyRepository {
     required String email,
     String role = 'member',
     String relationship = 'friends',
+    List<String>? access,
   }) async {
     final data = await api.post<Map<String, dynamic>>(
       '/tenant/invitations',
@@ -766,6 +766,7 @@ class FamilyRepository {
         'email': email.trim(),
         'role': role,
         'relationship': relationship,
+        if (access != null) 'access': access,
       },
     );
     return Map<String, dynamic>.from(data);
