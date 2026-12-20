@@ -762,6 +762,7 @@ class _WordSearchBoard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final selected = selectedCells.toSet();
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -803,7 +804,9 @@ class _WordSearchBoard extends StatelessWidget {
               height: boardSize,
               padding: EdgeInsets.all(boardPadding),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .72),
+                color: dark
+                    ? Color.lerp(palette.card, palette.foreground, .04)!
+                    : Colors.white.withValues(alpha: .72),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: palette.primary.withValues(alpha: .22),
@@ -834,10 +837,18 @@ class _WordSearchBoard extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: isFound
-                          ? Colors.green.withValues(alpha: .20)
+                          ? Colors.green.withValues(alpha: dark ? .32 : .20)
                           : isSelected
-                              ? palette.primary.withValues(alpha: .24)
-                              : palette.card,
+                              ? palette.primary.withValues(
+                                  alpha: dark ? .34 : .24,
+                                )
+                              : dark
+                                  ? Color.lerp(
+                                      palette.card,
+                                      palette.foreground,
+                                      .07,
+                                    )!
+                                  : palette.card,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: isFound
@@ -851,7 +862,9 @@ class _WordSearchBoard extends StatelessWidget {
                       puzzle.letters[row][col],
                       style: TextStyle(
                         color: isFound
-                            ? Colors.green.shade800
+                            ? (dark
+                                ? Colors.green.shade300
+                                : Colors.green.shade800)
                             : palette.foreground,
                         fontSize: (cellSize * .54).clamp(12, 22).toDouble(),
                         fontWeight: FontWeight.w900,

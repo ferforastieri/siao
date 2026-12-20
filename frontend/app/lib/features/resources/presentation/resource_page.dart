@@ -1424,6 +1424,7 @@ class _LetterCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppPalette>()!;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final preview = item.subtitle.trim();
     return Material(
       color: Colors.transparent,
@@ -1503,8 +1504,13 @@ class _LetterCard extends StatelessWidget {
               child: IgnorePointer(
                 child: CustomPaint(
                   painter: _EnvelopePainter(
-                    color: palette.primary.withValues(alpha: .30),
-                    lineColor: palette.primary.withValues(alpha: .42),
+                    color: dark
+                        ? palette.primaryDark
+                        : palette.primary.withValues(alpha: .30),
+                    lineColor: dark
+                        ? palette.primary.withValues(alpha: .42)
+                        : palette.primary.withValues(alpha: .42),
+                    paperColor: dark ? const Color(0xff2b1518) : Colors.white,
                   ),
                 ),
               ),
@@ -2497,18 +2503,29 @@ class _NoteReader extends StatelessWidget {
 }
 
 class _EnvelopePainter extends CustomPainter {
-  const _EnvelopePainter({required this.color, required this.lineColor});
+  const _EnvelopePainter({
+    required this.color,
+    required this.lineColor,
+    this.paperColor = Colors.white,
+  });
 
   final Color color;
   final Color lineColor;
+  final Color paperColor;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final back = Paint()..color = Color.alphaBlend(color, Colors.white);
+    final back = Paint()..color = Color.alphaBlend(color, paperColor);
     final flap = Paint()
-      ..color = Color.alphaBlend(color.withValues(alpha: .78), Colors.white);
+      ..color = Color.alphaBlend(
+        color.withValues(alpha: .78),
+        paperColor,
+      );
     final front = Paint()
-      ..color = Color.alphaBlend(color.withValues(alpha: .92), Colors.white);
+      ..color = Color.alphaBlend(
+        color.withValues(alpha: .92),
+        paperColor,
+      );
     final line = Paint()
       ..color = lineColor
       ..style = PaintingStyle.stroke
@@ -2576,7 +2593,9 @@ class _EnvelopePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_EnvelopePainter oldDelegate) {
-    return color != oldDelegate.color || lineColor != oldDelegate.lineColor;
+    return color != oldDelegate.color ||
+        lineColor != oldDelegate.lineColor ||
+        paperColor != oldDelegate.paperColor;
   }
 }
 
