@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:siao/core/widgets/jade_bloom_flower.dart';
 
 void main() {
-  testWidgets('renders the Jade blue night flowers and animates', (
+  testWidgets('renders the Jade night flowers in Siao colors and animates', (
     tester,
   ) async {
     final key = GlobalKey<JadeBloomFlowerState>();

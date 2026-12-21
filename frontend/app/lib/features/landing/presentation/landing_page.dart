@@ -36,7 +36,6 @@ class _LandingPageState extends State<LandingPage>
   final _explanationKey = GlobalKey();
   final _faqKey = GlobalKey();
   final _pricingKey = GlobalKey();
-  final _flowerKey = GlobalKey();
   late final AnimationController _ambient;
   late final AnimationController _bloom;
   bool _initialized = false;
@@ -103,18 +102,6 @@ class _LandingPageState extends State<LandingPage>
       duration: const Duration(milliseconds: 520),
       curve: Curves.easeOutCubic,
       alignment: .04,
-    );
-  }
-
-  void _scrollToFlower() {
-    final target = _flowerKey.currentContext;
-    if (target == null) return;
-    _replayBloom();
-    Scrollable.ensureVisible(
-      target,
-      duration: const Duration(milliseconds: 520),
-      curve: Curves.easeOutCubic,
-      alignment: .38,
     );
   }
 
@@ -240,10 +227,9 @@ class _LandingPageState extends State<LandingPage>
                     child: const LandingPricing(),
                   ),
                   SizedBox(height: sectionGap),
-                  LandingMotivation(onFlower: _scrollToFlower),
+                  const LandingMotivation(),
                   SizedBox(height: wide ? 46 : 34),
                   _LandingFooter(
-                    flowerKey: _flowerKey,
                     loggedIn: _loggedIn,
                     onLogin: _openLogin,
                     onOpen: _openApp,
@@ -459,7 +445,6 @@ class _HeaderLink extends StatelessWidget {
 
 class _LandingFooter extends StatelessWidget {
   const _LandingFooter({
-    required this.flowerKey,
     required this.loggedIn,
     required this.onLogin,
     required this.onOpen,
@@ -467,7 +452,6 @@ class _LandingFooter extends StatelessWidget {
     required this.onPrivacy,
   });
 
-  final Key flowerKey;
   final bool loggedIn;
   final VoidCallback onLogin;
   final VoidCallback onOpen;
@@ -481,7 +465,6 @@ class _LandingFooter extends StatelessWidget {
       child: Column(
         children: [
           Padding(
-            key: flowerKey,
             padding: const EdgeInsets.only(top: 4, bottom: 2),
             child: Column(
               children: [

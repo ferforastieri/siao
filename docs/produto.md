@@ -39,8 +39,8 @@ públicos do produto.
 ## Motivação
 
 O Sião nasceu do amor e da saudade de Jade, filha do criador do projeto. A
-landing apresenta essa motivação logo abaixo dos planos, com um convite para
-conhecer a flor desenhada em memória de Jade.
+landing apresenta essa motivação logo abaixo dos planos e as flores desenhadas
+em memória de Jade.
 
 ## Termos que usamos
 

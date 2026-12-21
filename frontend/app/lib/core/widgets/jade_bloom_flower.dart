@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'jade_flower_platform_view.dart';
 
-/// Jardim de flores azuis que desabrocham, de
-/// https://codepen.io/mdusmanansari/pen/BamepLe.
+/// Jardim de flores que desabrocham, de
+/// https://codepen.io/mdusmanansari/pen/BamepLe, com as cores do Sião.
 ///
 /// Na web usa o HTML/CSS/JS original em um iframe isolado para manter a
 /// animação idêntica. Em plataformas nativas e testes, usa uma reprodução
@@ -42,7 +42,7 @@ class JadeBloomFlowerState extends State<JadeBloomFlower> {
         return Semantics(
           container: true,
           image: true,
-          label: 'Flores azuis que desabrocham em memória de Jade',
+          label: 'Flores que desabrocham em memória de Jade',
           child: SizedBox(
             width: width,
             height: height,

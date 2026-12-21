@@ -327,9 +327,6 @@ String _shell(String siteUrl) {
             <p class="seo-kicker">${_text(content.motivationKicker)}</p>
             <h2>${_text(content.motivationTitle)}</h2>
             <p class="seo-lede">${_text(content.motivationBody)}</p>
-            <div class="seo-actions">
-              <a class="seo-btn" href="#flor">${_text(content.motivationCta)}</a>
-            </div>
           </section>
         </main>
         <footer class="seo-footer" id="flor">

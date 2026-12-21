@@ -61,59 +61,14 @@ void main() {
     expect(find.text(pricingTitle), findsOneWidget);
     expect(find.text(motivationTitle), findsOneWidget);
     expect(find.text(motivationBody), findsOneWidget);
-    expect(find.text(motivationCta), findsOneWidget);
     expect(find.text(flowerCaption), findsOneWidget);
+    expect(find.text('Ir até a flor'), findsNothing);
     expect(find.text('Mensal'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('motivation button scrolls to the Jade flower', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 844));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    final auth = AuthController(SocketClient());
-    final toast = ToastController();
-    final router = GoRouter(
-      initialLocation: '/',
-      routes: [
-        GoRoute(
-          path: '/',
-          builder: (_, __) => LandingPage(auth: auth, toast: toast),
-        ),
-      ],
-    );
-
-    await tester.pumpWidget(
-      MaterialApp.router(
-        theme: buildAppTheme(),
-        routerConfig: router,
-      ),
-    );
-    await _pumpFrames(tester);
-
-    final button = find.text(motivationCta);
-    final scrollable = tester.state<ScrollableState>(
-      find.byType(Scrollable).first,
-    );
-    final buttonTop = tester.getTopLeft(button).dy;
-    final target = (buttonTop - 400).clamp(
-      0.0,
-      scrollable.position.maxScrollExtent,
-    );
-    scrollable.position.jumpTo(target);
-    await tester.pump();
-    expect(button.hitTestable(), findsOneWidget);
-    final before = scrollable.position.pixels;
-    await tester.tap(button);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 650));
-
-    expect(scrollable.position.pixels, greaterThan(before));
-    expect(find.text(flowerCaption), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('hero showcases four screens and swaps on tap', (tester) async {
+  testWidgets('hero carousel shows all four screens and changes slides',
+      (tester) async {
     await tester.binding.setSurfaceSize(const Size(1440, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -141,21 +96,31 @@ void main() {
       find.bySemanticsLabel('Tela inicial do app Sião no celular'),
       findsOneWidget,
     );
+    expect(find.text('Início · 1 de 4'), findsOneWidget);
     expect(find.byTooltip('Ver SUD'), findsOneWidget);
     expect(find.byTooltip('Ver Memórias'), findsOneWidget);
     expect(find.byTooltip('Ver Perfil'), findsOneWidget);
+    expect(find.byTooltip('Próxima tela'), findsOneWidget);
+    expect(find.byTooltip('Tela anterior'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Ver SUD'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pump(const Duration(milliseconds: 520));
 
     expect(
       find.bySemanticsLabel('Tela SUD do app Sião no celular'),
       findsOneWidget,
     );
-    expect(find.byTooltip('Ver Início'), findsOneWidget);
-    expect(find.byTooltip('Ver Memórias'), findsOneWidget);
-    expect(find.byTooltip('Ver Perfil'), findsOneWidget);
+    expect(find.text('SUD · 2 de 4'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Próxima tela'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 520));
+    expect(
+      find.bySemanticsLabel('Tela Memórias do app Sião no celular'),
+      findsOneWidget,
+    );
+    expect(find.text('Memórias · 3 de 4'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -339,7 +304,8 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    await tester.scrollUntilVisible(find.text('Entrar'), 700);
+    await tester.scrollUntilVisible(find.text('Entrar'), 700,
+        scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Entrar'));
     await _pumpFrames(tester);
 

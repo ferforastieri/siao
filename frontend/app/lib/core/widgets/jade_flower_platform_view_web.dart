@@ -17,7 +17,7 @@ Widget buildJadeFlowerPlatformView({
       iframe.src = '/jade-flower';
       iframe.setAttribute(
         'title',
-        'Flores azuis que desabrocham em memória de Jade',
+        'Flores que desabrocham em memória de Jade',
       );
       iframe.setAttribute('scrolling', 'no');
       iframe.setAttribute('referrerpolicy', 'no-referrer');

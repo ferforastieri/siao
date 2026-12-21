@@ -107,7 +107,7 @@ class _NightGardenPainter extends CustomPainter {
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0xFF010507), Color(0xFF021317), Color(0xFF02090A)],
+        colors: [Color(0xFF16070C), Color(0xFF2B1017), Color(0xFF1B0A10)],
         stops: [0, .55, 1],
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, night);
@@ -117,8 +117,8 @@ class _NightGardenPainter extends CustomPainter {
         center: const Alignment(0, .85),
         radius: .95,
         colors: [
-          const Color(0xFF2BC4D1).withValues(alpha: .26),
-          const Color(0xFF0A464D).withValues(alpha: .12),
+          const Color(0xFFD9837E).withValues(alpha: .26),
+          const Color(0xFF542A30).withValues(alpha: .20),
           Colors.transparent,
         ],
         stops: const [0, .45, 1],
@@ -137,7 +137,7 @@ class _NightGardenPainter extends CustomPainter {
           .16 + .28 * (math.sin(seconds * 1.3 + phase) * .5 + .5) * twinkle;
       final star = Paint()
         ..color = Color.lerp(
-          const Color(0xFFB8F4FF),
+          const Color(0xFFF3C9BF),
           const Color(0xFFFFFFFF),
           rnd.nextDouble(),
         )!
@@ -198,12 +198,12 @@ class _NightGardenPainter extends CustomPainter {
       ..shader = const LinearGradient(
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
-        colors: [Color(0xFF0B4F56), Color(0xFF35BCCA)],
+        colors: [Color(0xFF6E2D34), Color(0xFFB96B6A)],
       ).createShader(Rect.fromCircle(center: base, radius: scale * .9))
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.max(1.4, scale * .014)
       ..strokeCap = StrokeCap.round;
-    final leaf = Paint()..color = const Color(0xFF1FA6B2);
+    final leaf = Paint()..color = const Color(0xFF9F4D4D);
 
     for (final side in [-1.0, 1.0]) {
       final angle = side * (.72 + math.sin(t * 1.2 + side) * .03);
@@ -256,7 +256,7 @@ class _NightGardenPainter extends CustomPainter {
       ..shader = const LinearGradient(
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
-        colors: [Color(0xFF0B4D53), Color(0xFF2CAAB8), Color(0xFF6BE6EE)],
+        colors: [Color(0xFF6E2D34), Color(0xFF9F4D4D), Color(0xFFE3A6A0)],
       ).createShader(
         Rect.fromLTWH(base.dx, base.dy - stemH, s * .05, stemH),
       )
@@ -270,7 +270,7 @@ class _NightGardenPainter extends CustomPainter {
       ..shader = const LinearGradient(
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
-        colors: [Color(0xFF167C85), Color(0xFF55DCE6)],
+        colors: [Color(0xFF8A3F45), Color(0xFFD9958F)],
       ).createShader(Rect.fromCircle(center: stemTop, radius: s * .4));
     final leafGrow = _easeOut((grow - .18) / .82);
     if (leafGrow > 0) {
@@ -293,7 +293,7 @@ class _NightGardenPainter extends CustomPainter {
       final glow = Paint()
         ..shader = RadialGradient(
           colors: [
-            const Color(0xFF6BF0FF).withValues(alpha: .35 * bloom),
+            const Color(0xFFE8A79F).withValues(alpha: .35 * bloom),
             Colors.transparent,
           ],
         ).createShader(Rect.fromCircle(center: head, radius: s * .24));
@@ -310,13 +310,13 @@ class _NightGardenPainter extends CustomPainter {
             ..shader = const LinearGradient(
               begin: Alignment.bottomCenter,
               end: Alignment.topCenter,
-              colors: [Color(0xFF50BDB2), Color(0xFFB5FFF2)],
+              colors: [Color(0xFF9F4D4D), Color(0xFFF9E5DC)],
             ).createShader(Rect.fromCircle(center: head, radius: s * .35)),
           width: .5,
         );
       }
       // Círculo branco/amarelo do miolo.
-      final center = Paint()..color = const Color(0xFFFFFBEA);
+      final center = Paint()..color = const Color(0xFFFFFAF4);
       canvas.drawOval(
         Rect.fromCenter(
           center: head + Offset(0, s * .035),
@@ -331,7 +331,7 @@ class _NightGardenPainter extends CustomPainter {
           width: s * .07 * bloom,
           height: s * .022 * bloom,
         ),
-        Paint()..color = const Color(0xFFFFD51A),
+        Paint()..color = const Color(0xFFD4AB78),
       );
     }
     canvas.restore();
@@ -373,8 +373,8 @@ class _NightGardenPainter extends CustomPainter {
 
   void _paintLights(Canvas canvas, Offset base, double scale, double t) {
     final colors = const [
-      Color(0xFFFFFB00),
-      Color(0xFF23F0FF),
+      Color(0xFFF2D0A2),
+      Color(0xFFF7C9BF),
     ];
     for (var i = 0; i < 8; i++) {
       final period = 4.0;

@@ -205,7 +205,6 @@ const motivationBody =
     'seguro para continuar vivendo — as fotos, as cartas, a história e os '
     'pequenos momentos que nos formaram. Que este espaço também ajude outras '
     'famílias a guardar o que é sagrado e a manter viva a memória de quem amam.';
-const motivationCta = 'Ir até a flor';
 const flowerCaption = 'Em memória de Jade';
 
 const footerCopyright = '© 2026 Sião. Projeto independente.';

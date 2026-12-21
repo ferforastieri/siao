@@ -102,12 +102,17 @@ void main() {
     expect(find.textContaining('sem vínculo ou endosso oficial'), findsWidgets);
     expect(tester.takeException(), isNull);
 
-    await tester.scrollUntilVisible(find.text('R\$ 30,00'), 400);
+    await tester.scrollUntilVisible(find.text('R\$ 30,00'), 400,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('R\$ 300,00'), findsOneWidget);
     await tester.scrollUntilVisible(
-        find.text('O Sião é oficial da Igreja?'), 400);
+      find.text('O Sião é oficial da Igreja?'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Quanto custa?'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('© 2026 Sião'), 400);
+    await tester.scrollUntilVisible(find.textContaining('© 2026 Sião'), 400,
+        scrollable: find.byType(Scrollable).first);
     expect(tester.takeException(), isNull);
   });
 
@@ -130,7 +135,8 @@ void main() {
     await _pumpLanding(tester, const Size(360, 900));
     expect(tester.takeException(), isNull);
 
-    await tester.scrollUntilVisible(find.textContaining('© 2026 Sião'), 600);
+    await tester.scrollUntilVisible(find.textContaining('© 2026 Sião'), 600,
+        scrollable: find.byType(Scrollable).first);
     expect(tester.takeException(), isNull);
   });
 
@@ -140,7 +146,8 @@ void main() {
       await _pumpLanding(tester, Size(width, 900));
       expect(tester.takeException(), isNull);
 
-      await tester.scrollUntilVisible(find.textContaining('© 2026 Sião'), 600);
+      await tester.scrollUntilVisible(find.textContaining('© 2026 Sião'), 600,
+          scrollable: find.byType(Scrollable).first);
       expect(tester.takeException(), isNull);
     });
   }
