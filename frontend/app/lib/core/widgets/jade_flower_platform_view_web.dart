@@ -14,7 +14,7 @@ Widget buildJadeFlowerPlatformView({
     tagName: 'iframe',
     onElementCreated: (Object element) {
       final iframe = element as web.HTMLIFrameElement;
-      iframe.src = '/jade-flower.html';
+      iframe.src = '/jade-flower';
       iframe.setAttribute(
         'title',
         'Flores azuis que desabrocham em memória de Jade',
