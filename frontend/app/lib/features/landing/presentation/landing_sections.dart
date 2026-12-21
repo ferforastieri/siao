@@ -181,7 +181,7 @@ class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(viewportFraction: .66);
+    _pageController = PageController();
   }
 
   @override
@@ -263,7 +263,7 @@ class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
     required VoidCallback onTap,
   }) {
     final palette = Theme.of(context).extension<AppPalette>()!;
-    final size = widget.compact ? 34.0 : 38.0;
+    final size = widget.compact ? 32.0 : 34.0;
     return Tooltip(
       message: tooltip,
       child: Semantics(
@@ -282,7 +282,7 @@ class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
               height: size,
               child: Icon(
                 icon,
-                size: widget.compact ? 22 : 24,
+                size: widget.compact ? 20 : 22,
                 color: palette.primary,
               ),
             ),
@@ -292,38 +292,80 @@ class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
     );
   }
 
-  Widget _dots(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < _heroPreviews.length; i++)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: Tooltip(
-              message: 'Ver ${_heroPreviews[i].title}',
+  Widget _carousel({
+    required BuildContext context,
+    required double width,
+    required double height,
+    required _HeroPreview active,
+  }) {
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: Listener(
+              onPointerDown: (_) => _pauseAutoplay(),
+              onPointerUp: (_) => _resumeAutoplay(),
+              onPointerCancel: (_) => _resumeAutoplay(),
               child: Semantics(
-                button: true,
-                selected: i == _selected,
-                label: 'Ver ${_heroPreviews[i].title}',
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _select(i),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                    width: i == _selected ? 26 : 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: i == _selected ? palette.primary : palette.border,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
+                image: true,
+                label: active.semanticsLabel,
+                child: PageView.builder(
+                  controller: _pageController,
+                  itemCount: _heroPreviews.length,
+                  onPageChanged: (index) => setState(() => _selected = index),
+                  physics: const PageScrollPhysics(),
+                  itemBuilder: (context, index) {
+                    final item = _heroPreviews[index];
+                    return ExcludeSemantics(
+                      child: Image.asset(
+                        item.asset,
+                        width: width,
+                        height: height,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
           ),
-      ],
+          Positioned(
+            left: 0,
+            child: _arrow(
+              context: context,
+              icon: Icons.chevron_left_rounded,
+              tooltip: 'Tela anterior',
+              onTap: _previous,
+            ),
+          ),
+          Positioned(
+            right: 0,
+            child: _arrow(
+              context: context,
+              icon: Icons.chevron_right_rounded,
+              tooltip: 'Próxima tela',
+              onTap: _next,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _thumb(BuildContext context, int index,
+      {required double width, required double height}) {
+    final item = _heroPreviews[index];
+    return _ShowcaseThumb(
+      key: ValueKey('hero-thumb-${item.asset}'),
+      item: item,
+      width: width,
+      height: height,
+      selected: index == _selected,
+      onTap: () => _select(index),
     );
   }
 
@@ -335,99 +377,140 @@ class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
         const imageAspect = 1749 / 860;
         final active = _heroPreviews[_selected];
         final available = constraints.maxWidth;
-        final pageWidth = available * .74;
-        final phoneWidth = math.min(
-          widget.compact ? 188.0 : 214.0,
-          pageWidth * .84,
-        );
-        final phoneHeight = phoneWidth * imageAspect;
 
-        final stage = SizedBox(
-          width: available,
-          height: phoneHeight,
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
-            children: [
-              Positioned(
-                left: -phoneWidth * .10,
-                bottom: -phoneHeight * .02,
-                width: phoneWidth * .44,
-                child: _branch(floralBranchLeft, width: phoneWidth * .44),
-              ),
-              if (!widget.compact)
-                Positioned(
-                  right: -phoneWidth * .08,
-                  top: -phoneHeight * .01,
-                  width: phoneWidth * .38,
-                  child: _branch(floralBranchRight, width: phoneWidth * .38),
-                ),
-              Positioned.fill(
-                child: Listener(
-                  onPointerDown: (_) => _pauseAutoplay(),
-                  onPointerUp: (_) => _resumeAutoplay(),
-                  onPointerCancel: (_) => _resumeAutoplay(),
-                  child: Semantics(
-                    image: true,
-                    label: active.semanticsLabel,
-                    child: PageView.builder(
-                      controller: _pageController,
-                      itemCount: _heroPreviews.length,
-                      onPageChanged: (index) =>
-                          setState(() => _selected = index),
-                      physics: const PageScrollPhysics(),
-                      itemBuilder: (context, index) {
-                        final item = _heroPreviews[index];
-                        return AnimatedOpacity(
-                          opacity: index == _selected ? 1 : .55,
-                          duration: const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          child: ExcludeSemantics(
-                            child: Center(
-                              child: Image.asset(
-                                item.asset,
-                                width: phoneWidth,
-                                height: phoneHeight,
-                                fit: BoxFit.contain,
-                                filterQuality: FilterQuality.high,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+        final Widget stage;
+        if (widget.compact) {
+          const gap = 8.0;
+          final mainWidth = math.min(190.0, available * .60);
+          final mainHeight = mainWidth * imageAspect;
+          final thumbWidth = math.min(82.0, (available - gap * 4) / 4);
+          final thumbHeight = thumbWidth * imageAspect;
+          stage = SizedBox(
+            width: available,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: available,
+                  height: mainHeight,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Positioned(
+                        left: -mainWidth * .08,
+                        bottom: -mainHeight * .02,
+                        width: mainWidth * .38,
+                        child: _branch(
+                          floralBranchLeft,
+                          width: mainWidth * .38,
+                        ),
+                      ),
+                      _carousel(
+                        context: context,
+                        width: mainWidth,
+                        height: mainHeight,
+                        active: active,
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              Positioned(
-                left: widget.compact ? 0 : 4,
-                child: _arrow(
-                  context: context,
-                  icon: Icons.chevron_left_rounded,
-                  tooltip: 'Tela anterior',
-                  onTap: _previous,
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < _heroPreviews.length; i++)
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: gap / 2),
+                        child: _thumb(
+                          context,
+                          i,
+                          width: thumbWidth,
+                          height: thumbHeight,
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-              Positioned(
-                right: widget.compact ? 0 : 4,
-                child: _arrow(
-                  context: context,
-                  icon: Icons.chevron_right_rounded,
-                  tooltip: 'Próxima tela',
-                  onTap: _next,
+              ],
+            ),
+          );
+        } else {
+          const gap = 16.0;
+          const thumbGap = 10.0;
+          const thumbWidth = 92.0;
+          final thumbHeight = thumbWidth * imageAspect;
+          const gridWidth = thumbWidth * 2 + thumbGap;
+          final gridHeight = thumbHeight * 2 + thumbGap;
+          final mainWidth = math.max(150.0, available - gap - gridWidth);
+          final mainHeight = mainWidth * imageAspect;
+          final stageWidth = math.min(available, mainWidth + gap + gridWidth);
+          final stageHeight = math.max(mainHeight, gridHeight);
+          final mainTop = (stageHeight - mainHeight) / 2;
+          final gridTop = (stageHeight - gridHeight) / 2;
+          stage = SizedBox(
+            width: stageWidth,
+            height: stageHeight,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: -mainWidth * .06,
+                  bottom: -stageHeight * .03,
+                  width: mainWidth * .36,
+                  child: _branch(
+                    floralBranchLeft,
+                    width: mainWidth * .36,
+                  ),
                 ),
-              ),
-            ],
-          ),
-        );
+                Positioned(
+                  right: -thumbWidth * .08,
+                  top: -stageHeight * .01,
+                  width: thumbWidth * .8,
+                  child: _branch(
+                    floralBranchRight,
+                    width: thumbWidth * .8,
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: mainTop,
+                  width: mainWidth,
+                  height: mainHeight,
+                  child: _carousel(
+                    context: context,
+                    width: mainWidth,
+                    height: mainHeight,
+                    active: active,
+                  ),
+                ),
+                Positioned(
+                  left: mainWidth + gap,
+                  top: gridTop,
+                  width: gridWidth,
+                  height: gridHeight,
+                  child: Wrap(
+                    spacing: thumbGap,
+                    runSpacing: thumbGap,
+                    children: [
+                      for (var i = 0; i < _heroPreviews.length; i++)
+                        _thumb(
+                          context,
+                          i,
+                          width: thumbWidth,
+                          height: thumbHeight,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
 
         return Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               stage,
-              const SizedBox(height: 10),
-              _dots(context),
               const SizedBox(height: 10),
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
@@ -447,8 +530,8 @@ class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
                 constraints: const BoxConstraints(maxWidth: 360),
                 child: Text(
                   widget.compact
-                      ? 'Arraste para ver as telas do Sião.'
-                      : 'Arraste ou use as setas para ver as telas do Sião.',
+                      ? 'Arraste ou toque nas miniaturas para ver as telas.'
+                      : 'Arraste, use as setas ou toque nas miniaturas para ver as telas.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: palette.muted,
@@ -461,6 +544,97 @@ class _HeroPhoneShowcaseState extends State<_HeroPhoneShowcase> {
           ),
         );
       },
+    );
+  }
+}
+
+class _ShowcaseThumb extends StatefulWidget {
+  const _ShowcaseThumb({
+    super.key,
+    required this.item,
+    required this.width,
+    required this.height,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _HeroPreview item;
+  final double width;
+  final double height;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_ShowcaseThumb> createState() => _ShowcaseThumbState();
+}
+
+class _ShowcaseThumbState extends State<_ShowcaseThumb> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    final active = widget.selected || _hovered;
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      label: 'Ver ${widget.item.title}',
+      child: Tooltip(
+        message: 'Ver ${widget.item.title}',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: _hovered ? 1.04 : 1,
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                width: widget.width,
+                height: widget.height,
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: widget.selected
+                        ? palette.primary
+                        : _hovered
+                            ? palette.primary.withValues(alpha: .35)
+                            : Colors.transparent,
+                    width: widget.selected ? 2 : 1,
+                  ),
+                  boxShadow: widget.selected
+                      ? [
+                          BoxShadow(
+                            color: palette.primary.withValues(alpha: .18),
+                            blurRadius: 14,
+                            offset: const Offset(0, 5),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 220),
+                  opacity: active ? 1 : .62,
+                  child: Image.asset(
+                    widget.item.asset,
+                    width: widget.width - 8,
+                    height: widget.height - 8,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
