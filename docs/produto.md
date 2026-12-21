@@ -36,6 +36,12 @@ da Igreja. O conteúdo não é copiado nem hospedado pelo Sião.
 A nota de independência deve aparecer no site, no README e nos materiais
 públicos do produto.
 
+## Motivação
+
+O Sião nasceu do amor e da saudade de Jade, filha do criador do projeto. A
+landing apresenta essa motivação logo abaixo dos planos, com um convite para
+conhecer a flor desenhada em memória de Jade.
+
 ## Termos que usamos
 
 - Santos dos Últimos Dias (SUD)

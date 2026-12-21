@@ -2,6 +2,8 @@
 
 Um espaço privado para a família guardar memórias, organizar a rotina e conversar.
 
+O Sião nasceu do amor e da saudade de Jade, filha do criador do projeto.
+
 O Sião é um aplicativo multi-família: cada família tem seu próprio espaço,
 seus membros, suas permissões e seu conteúdo. A mesma pessoa pode participar de
 mais de uma família e alternar entre elas sem criar outra conta.

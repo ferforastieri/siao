@@ -59,7 +59,57 @@ void main() {
     expect(find.text(explanationTitle), findsOneWidget);
     expect(find.text(faqTitle), findsOneWidget);
     expect(find.text(pricingTitle), findsOneWidget);
+    expect(find.text(motivationTitle), findsOneWidget);
+    expect(find.text(motivationBody), findsOneWidget);
+    expect(find.text(motivationCta), findsOneWidget);
+    expect(find.text(flowerCaption), findsOneWidget);
     expect(find.text('Mensal'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('motivation button scrolls to the Jade flower', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final auth = AuthController(SocketClient());
+    final toast = ToastController();
+    final router = GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, __) => LandingPage(auth: auth, toast: toast),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: buildAppTheme(),
+        routerConfig: router,
+      ),
+    );
+    await _pumpFrames(tester);
+
+    final button = find.text(motivationCta);
+    final scrollable = tester.state<ScrollableState>(
+      find.byType(Scrollable).first,
+    );
+    final buttonTop = tester.getTopLeft(button).dy;
+    final target = (buttonTop - 400).clamp(
+      0.0,
+      scrollable.position.maxScrollExtent,
+    );
+    scrollable.position.jumpTo(target);
+    await tester.pump();
+    expect(button.hitTestable(), findsOneWidget);
+    final before = scrollable.position.pixels;
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 650));
+
+    expect(scrollable.position.pixels, greaterThan(before));
+    expect(find.text(flowerCaption), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

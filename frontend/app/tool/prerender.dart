@@ -322,8 +322,18 @@ String _shell(String siteUrl) {
             <div class="seo-plans">$plans</div>
             <p class="seo-note">${_text(content.pricingNote)}</p>
           </section>
+
+          <section class="seo-section" id="motivacao">
+            <p class="seo-kicker">${_text(content.motivationKicker)}</p>
+            <h2>${_text(content.motivationTitle)}</h2>
+            <p class="seo-lede">${_text(content.motivationBody)}</p>
+            <div class="seo-actions">
+              <a class="seo-btn" href="#flor">${_text(content.motivationCta)}</a>
+            </div>
+          </section>
         </main>
-        <footer class="seo-footer">
+        <footer class="seo-footer" id="flor">
+          <p class="seo-note">${_text(content.flowerCaption)}</p>
           <a href="#inicio">Entrar</a>
           <a href="$siteUrl/termos">Termos</a>
           <a href="$siteUrl/privacidade">Privacidade</a>

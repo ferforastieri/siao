@@ -197,6 +197,17 @@ const landingPlans = [
 
 const pricingNote = 'Valores atuais do app. Cancele quando quiser.';
 
+const motivationKicker = 'A nossa motivação';
+const motivationTitle = 'Nasceu do amor por Jade.';
+const motivationBody =
+    'O Sião nasceu do amor e da saudade da minha filha Jade. Depois da sua '
+    'partida, senti que as memórias da nossa família precisavam de um lugar '
+    'seguro para continuar vivendo — as fotos, as cartas, a história e os '
+    'pequenos momentos que nos formaram. Que este espaço também ajude outras '
+    'famílias a guardar o que é sagrado e a manter viva a memória de quem amam.';
+const motivationCta = 'Ir até a flor';
+const flowerCaption = 'Em memória de Jade';
+
 const footerCopyright = '© 2026 Sião. Projeto independente.';
 
 const androidDownloadUrl =

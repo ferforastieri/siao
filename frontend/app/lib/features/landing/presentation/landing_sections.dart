@@ -897,3 +897,70 @@ class _PlanCard extends StatelessWidget {
     );
   }
 }
+
+class LandingMotivation extends StatelessWidget {
+  const LandingMotivation({super.key, required this.onFlower});
+
+  final VoidCallback onFlower;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppPalette>()!;
+    final text = Theme.of(context).extension<AppTextThemes>()!;
+    final compact = MediaQuery.sizeOf(context).width < 700;
+    return LandingPageWidth(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: FamilyCard(
+            padding: EdgeInsets.fromLTRB(
+              compact ? 20 : 30,
+              compact ? 22 : 28,
+              compact ? 20 : 30,
+              compact ? 22 : 26,
+            ),
+            color: Color.lerp(palette.card, palette.primary, .055),
+            borderColor: palette.primary.withValues(alpha: .22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const LandingKicker(motivationKicker),
+                const SizedBox(height: 12),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    motivationTitle,
+                    textAlign: TextAlign.center,
+                    style: text.display.copyWith(
+                      color: palette.foreground,
+                      fontSize: compact ? 28 : 34,
+                      height: 1.1,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 13),
+                Text(
+                  motivationBody,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: palette.muted,
+                    fontSize: compact ? 14 : 15,
+                    height: 1.6,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FamilyFilledButton.icon(
+                  onPressed: onFlower,
+                  icon: const Icon(FamilyIcons.arrowDownward, size: 18),
+                  label: const Text(motivationCta),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
