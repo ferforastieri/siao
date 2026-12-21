@@ -8,6 +8,7 @@ import '../../../core/auth/auth_controller.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/toast/toast_controller.dart';
 import '../../../core/widgets/app_sheet.dart';
+import '../../../core/widgets/jade_bloom_flower.dart';
 import '../../../core/widgets/love_background.dart';
 import '../../auth/presentation/auth_sheet.dart';
 import '../landing_content.dart';
@@ -461,6 +462,8 @@ class _LandingFooter extends StatelessWidget {
     return LandingPageWidth(
       child: Column(
         children: [
+          const Center(child: JadeBloomFlower()),
+          const SizedBox(height: 4),
           Divider(color: palette.border.withValues(alpha: .6), height: 1),
           const SizedBox(height: 16),
           Wrap(
